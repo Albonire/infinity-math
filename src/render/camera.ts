@@ -306,6 +306,11 @@ function lookAt(o: { at: Pt; r: number }, t: number, target: Pt | undefined, out
  * turn, what rocks rocks hard, what drifts jumps, eyelids shut for a moment.
  */
 function react(an: Anim, u: number, out: Pose): void {
+  if (an.shy !== undefined) {
+    // in at once, out again slowly once the danger has passed
+    if (an.shy) out.show *= 1 - smoothstep(0, 0.06, u) * (1 - smoothstep(0.6, 1, u));
+    return;
+  }
   const fade = (1 - u) * (1 - u);
   // eyelids shut for a moment, and still move with the head they sit on
   if (an.blink) out.show = Math.max(out.show, u < 0.3 ? 1 : 0);

@@ -9,6 +9,7 @@ import { candle, candleHalo, gear } from '../kit/props';
 import { motes } from '../kit/life';
 import { SceneDef, portalOf } from './types';
 import { offset } from './shapes';
+import { snail, tally } from '../kit/motif';
 
 const ID = 'lovelace';
 const P = portalOf(ID);
@@ -325,6 +326,10 @@ function draw(p: Painter): void {
   p.wax([[502, 735], [618, 735]], C.red, { w: 10, p: 1, hand: 0 });
   p.outline(hat, { w: 1.8, p: 0.8 });
   void R;
+
+  // the snail and the five notches that turn up in every drawing
+  snail(p, 260, 160, 15, { f: -1 });
+  tally(p, -300, 120, 22, { ink: C.cream });
 }
 
 export const lovelace: SceneDef = { id: ID, hole: GEAR, draw };

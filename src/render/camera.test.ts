@@ -4,6 +4,7 @@ import { ERAS, LINKS } from '../data/eras';
 import { RasterPainter } from '../engine/painter';
 import { SCENES } from '../scenes';
 import { clearRadius } from '../scenes/types';
+import { SNAIL, TALLY } from '../kit/motif';
 import { clearance, inside, offset } from '../scenes/shapes';
 import {
   POKE_TIME,
@@ -187,8 +188,23 @@ test('every drawing has a veil over its whole portal, a rim, and stays inside th
   });
 });
 
+test('every drawing hides the snail and the five notches where both screens can see them', () => {
+  SCENES.forEach((scene, i) => {
+    const layers = dryLayers(i);
+    for (const name of [SNAIL, `${SNAIL}:body`, `${SNAIL}:eyes`, TALLY]) {
+      assert.equal(layers.filter((l) => l.name === name).length, 1, `${scene.id}: expected one ${name} layer`);
+    }
+    const shell = layers.find((l) => l.name === SNAIL)!.box!;
+    const cx = (shell.x0 + shell.x1) / 2;
+    const cy = (shell.y0 + shell.y1) / 2;
+    // inside what a phone (about 437 across) and a wide screen (about 441 up and down) both show
+    assert.ok(Math.abs(cx) <= 430 && Math.abs(cy) <= 430, `${scene.id}: snail at ${cx.toFixed(0)}, ${cy.toFixed(0)} is off one of the screens`);
+    assert.ok(!inside(offset(scene.hole, 12), cx, cy), `${scene.id}: the snail sits in the portal`);
+  });
+});
+
 test('eras are complete and consistent', () => {
-  assert.equal(ERAS.length, 14);
+  assert.equal(ERAS.length, 20);
   assert.equal(SCENES.length, ERAS.length);
   const ids = new Set(ERAS.map((e) => e.id));
   assert.equal(ids.size, ERAS.length);

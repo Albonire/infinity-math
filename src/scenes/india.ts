@@ -8,6 +8,7 @@ import { person } from '../kit/people';
 import { butterfly } from '../kit/life';
 import { SceneDef, portalOf } from './types';
 import { offset } from './shapes';
+import { snail, tally } from '../kit/motif';
 
 const ID = 'india';
 const P = portalOf(ID);
@@ -360,6 +361,10 @@ function draw(p: Painter): void {
   void blob;
   void spline;
   void R;
+
+  // the snail and the five notches that turn up in every drawing
+  snail(p, 130, 165, 15, { f: 1 });
+  tally(p, 330, 60, 24, { ink: 'dark' });
 }
 
 export const india: SceneDef = { id: ID, hole: DOORWAY, draw };

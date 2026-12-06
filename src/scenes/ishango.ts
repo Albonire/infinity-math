@@ -7,6 +7,7 @@ import { person } from '../kit/people';
 import { fireflies, steam } from '../kit/life';
 import { SceneDef, portalOf } from './types';
 import { offset, organic } from './shapes';
+import { snail, tally } from '../kit/motif';
 
 const ID = 'ishango';
 const P = portalOf(ID);
@@ -522,6 +523,10 @@ function draw(p: Painter): void {
   reeds(p, 720, 840, 480, 14, { papyrus: true, seed: 'fg2' });
   void thicken;
   void circle;
+
+  // the snail and the five notches that turn up in every drawing
+  snail(p, 200, 300, 15, { f: -1 });
+  tally(p, 230, 90, 26, { ink: 'dark' });
 }
 
 export const ishango: SceneDef = { id: ID, hole: MOUTH, draw };

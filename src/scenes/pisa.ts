@@ -9,6 +9,7 @@ import { barrelEnd, scroll, ship } from '../kit/props';
 import { butterfly } from '../kit/life';
 import { SceneDef, portalOf } from './types';
 import { offset } from './shapes';
+import { snail, tally } from '../kit/motif';
 
 const ID = 'pisa';
 const P = portalOf(ID);
@@ -251,6 +252,10 @@ function draw(p: Painter): void {
   void shade;
   void circle;
   void scroll;
+
+  // the snail and the five notches that turn up in every drawing
+  snail(p, 60, 300, 15, { f: -1 });
+  tally(p, 660, 140, 22, { ink: 'dark' });
 }
 
 export const pisa: SceneDef = { id: ID, hole: PAGE, draw };

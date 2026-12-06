@@ -9,6 +9,7 @@ import { astrolabe, balance, book } from '../kit/props';
 import { motes } from '../kit/life';
 import { SceneDef, portalOf } from './types';
 import { offset } from './shapes';
+import { snail, tally } from '../kit/motif';
 
 const ID = 'bagdad';
 const P = portalOf(ID);
@@ -294,6 +295,10 @@ function draw(p: Painter): void {
   void shade;
   void smooth;
   void disc;
+
+  // the snail and the five notches that turn up in every drawing
+  snail(p, 215, 128, 14, { f: 1 });
+  tally(p, 300, -40, 24, { ink: 'dark' });
 }
 
 export const bagdad: SceneDef = { id: ID, hole: ARCH, draw };

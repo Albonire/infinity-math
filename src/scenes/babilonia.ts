@@ -9,6 +9,7 @@ import { clayTablet, ybc7289 } from '../kit/props';
 import { butterfly } from '../kit/life';
 import { SceneDef, portalOf } from './types';
 import { offset, roundRect } from './shapes';
+import { snail, tally } from '../kit/motif';
 
 const ID = 'babilonia';
 const P = portalOf(ID);
@@ -302,6 +303,10 @@ function draw(p: Painter): void {
   reeds(p, -760, 840, 460, 12, { seed: 'bab-fg' });
   p.layer('palm', { rho: 1.5, anim: { pivot: [770, 820], rot: [0.012, 5, 0] } });
   palm(p, 770, 820, 940, -0.08, 'bigpalm');
+
+  // the snail and the five notches that turn up in every drawing
+  snail(p, 300, 150, 15, { f: 1 });
+  tally(p, -600, 40, 24, { ink: 'dark' });
 }
 
 export const babilonia: SceneDef = { id: ID, hole: TABLET, draw };

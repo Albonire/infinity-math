@@ -2,13 +2,14 @@ import { Pt, blob, circle, ellipse, rect, spline } from '../engine/geom';
 import { C, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
 import { TAU, rng } from '../engine/rng';
-import { mug, stool, table } from '../kit/build';
+import { groundShadow, mug, stool, table } from '../kit/build';
 import { cloud, sky, stars } from '../kit/nature';
 import { cat, person } from '../kit/people';
 import { blackboard, fairyLights, laptop, potPlant } from '../kit/props';
 import { fireflies, steam } from '../kit/life';
 import { SceneDef, clearRadius, portalOf } from './types';
 import { offset } from './shapes';
+import { snail, tally } from '../kit/motif';
 
 const ID = 'hoy';
 const P = portalOf(ID);
@@ -31,6 +32,26 @@ function skyline(p: Painter, base: number): void {
       }
     }
     p.outline(b, { ink: 'light', w: 1.4, p: 0.6 });
+    // what stands on the roofs: water tanks on legs, a setback, the boxes of the machines
+    const roll = R();
+    if (roll < 0.3 && w > 70) {
+      const tx = x + 14 + R() * (w - 50);
+      for (const lx of [tx + 4, tx + 26]) p.pen([[lx, base - h], [lx, base - h - 18]], { ink: C.night, w: 2.4, p: 1, dots: false, wobble: 0 });
+      const tank: Pt[] = [[tx, base - h - 18], [tx + 30, base - h - 18], [tx + 30, base - h - 50], [tx + 15, base - h - 62], [tx, base - h - 50]];
+      p.fill(tank, C.dusk, { w: 3, p: 1, passes: 1 });
+      p.outline(tank, { ink: 'light', w: 1.2, p: 0.6 });
+    } else if (roll < 0.55 && w > 90) {
+      const sb = rect(x + w * 0.25, base - h - 50, w * 0.5, 52);
+      p.fill(sb, shade(C.indigo, -0.1), { w: 4, p: 0.95, passes: 1 });
+      for (let wx = x + w * 0.25 + 8; wx < x + w * 0.75 - 10; wx += 20) if (R() < 0.5) p.glaze(rect(wx, base - h - 38, 10, 12), C.butter, 0.85);
+      p.outline(sb, { ink: 'light', w: 1.2, p: 0.6 });
+    } else if (roll < 0.8) {
+      for (let k = 0; k < 2; k++) {
+        const bx = rect(x + 10 + k * (w * 0.45), base - h - 14, 24, 14);
+        p.fill(bx, C.dusk, { w: 3, p: 1, passes: 1 });
+        p.outline(bx, { ink: 'light', w: 1, p: 0.5 });
+      }
+    }
     if (R() < 0.2) {
       p.wax([[x + w / 2, base - h], [x + w / 2, base - h - 60]], C.slate, { w: 4, p: 1, hand: 0 });
       p.with({ glow: 1 }, () => p.spot(x + w / 2, base - h - 62, 5, C.red));
@@ -232,16 +253,38 @@ function draw(p: Painter): void {
     for (let i = 0; i < n; i++) p.pen([[-240 + i * 5.4, 694 + g * 24], [-238 + i * 5.4, 710 + g * 24]], { ink: 'blue', w: 1.6, p: 0.8, dots: false });
     p.text(String(n), -40, 702 + g * 24, { size: 18, ink: 'blue' });
   });
-  const box = rect(80, 690, 200, 70);
-  p.fill(box, C.wheat, { w: 6, p: 1, passes: 1, angle: 0 });
-  p.outline(box, { w: 1.6, p: 0.8 });
-  p.text('π', 180, 726, { size: 40, ink: 'red' });
+  // the pizza box: corrugated card, the lid stamped with π, one slice left out on a napkin
+  const lid: Pt[] = [[96, 664], [276, 656], [300, 700], [74, 710]];
+  const front: Pt[] = [[74, 710], [300, 700], [300, 726], [74, 738]];
+  groundShadow(p, 190, 738, 130, 10);
+  p.fill(front, shade(C.wheat, -0.12), { w: 5, p: 1, passes: 1, angle: 0 });
+  p.clip(front, () => {
+    for (let x = 78; x < 300; x += 6) p.pen([[x, 704], [x, 740]], { ink: shade(C.wheat, -0.35), w: 1, p: 0.5, dots: false, wobble: 0 });
+  });
+  p.outline(front, { w: 1.5, p: 0.8 });
+  p.fill(lid, C.wheat, { w: 6, p: 1, passes: 1, angle: 0 });
+  p.glaze(ellipse(130, 690, 18, 8, 12), C.ochre, 0.35);
+  p.outline(lid, { w: 1.6, p: 0.8 });
+  p.pen(ellipse(187, 682, 34, 16, 24), { ink: 'red', w: 2, p: 0.85, dots: false, closed: true });
+  p.text('π', 187, 684, { size: 30, ink: 'red' });
+  const napkin: Pt[] = [[150, 750], [262, 742], [272, 798], [144, 806]];
+  p.fill(napkin, C.white, { w: 4, p: 1, passes: 1 });
+  p.outline(napkin, { w: 1.2, p: 0.6 });
+  const slice: Pt[] = [[170, 760], [250, 754], [214, 796]];
+  p.fill(slice, C.marigold, { w: 4, p: 1, passes: 1 });
+  p.wax([[168, 758], [252, 752]], C.ochre, { w: 9, p: 1, hand: 0.3 });
+  for (const [sx, sy] of [[200, 770], [224, 768], [214, 784]]) p.spot(sx, sy, 5, C.vermilion);
+  p.outline(slice, { w: 1.3, p: 0.8 });
   p.layer('plants', { rho: 1.45 });
   p.with({ wind: 0.4 }, () => {
     potPlant(p, -700, 800, 200, C.leaf);
     potPlant(p, 720, 790, 180, C.moss);
   });
   void shade;
+
+  // the snail and the five notches that turn up in every drawing
+  snail(p, 230, 140, 15, { f: -1 });
+  tally(p, -300, 140, 22, { ink: 'dark' });
 }
 
 export const hoy: SceneDef = { id: ID, hole: MOON, draw };

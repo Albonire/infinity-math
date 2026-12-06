@@ -8,6 +8,7 @@ import { scroll, ship } from '../kit/props';
 import { butterfly, motes } from '../kit/life';
 import { SceneDef, portalOf } from './types';
 import { offset } from './shapes';
+import { snail, tally } from '../kit/motif';
 
 const ID = 'egipto';
 const P = portalOf(ID);
@@ -293,6 +294,10 @@ function draw(p: Painter): void {
   palm(p, -780, 820, 900, 0.1, 'eg-big');
   void shade;
   void lerp;
+
+  // the snail and the five notches that turn up in every drawing
+  snail(p, 300, 330, 15, { f: -1 });
+  tally(p, 320, 100, 24, { ink: 'dark' });
 }
 
 export const egipto: SceneDef = { id: ID, hole: DOORWAY, draw };

@@ -9,6 +9,7 @@ import { potPlant } from '../kit/props';
 import { butterfly } from '../kit/life';
 import { SceneDef, portalOf } from './types';
 import { offset, organic, roundRect } from './shapes';
+import { snail, tally } from '../kit/motif';
 
 const ID = 'mandelbrot';
 const P = portalOf(ID);
@@ -368,6 +369,10 @@ function draw(p: Painter): void {
   }
   p.text('fractal, 1975', -600, 720, { size: 28, ink: 'sepia' });
   void shade;
+
+  // the snail and the five notches that turn up in every drawing
+  snail(p, 60, 290, 15, { f: -1 });
+  tally(p, -600, 150, 24, { ink: 'dark' });
 }
 
 export const mandelbrot: SceneDef = { id: ID, hole: CARDIOID, draw };

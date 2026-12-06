@@ -91,6 +91,11 @@ export interface Anim {
   look?: { at: Pt; r: number };
   /** Layers of one puppet share a group: a tap on it sets them all off together. */
   group?: string;
+  /**
+   * How a tap is taken: true hides the layer for a moment (a snail pulling in its
+   * head), false leaves it still. Unset: the usual burst of what the layer does.
+   */
+  shy?: boolean;
 }
 
 /** Where a tap sets a puppet off, in the units of the layer it was drawn in. */
