@@ -1,5 +1,5 @@
-import { Pt, arc, ellipse, rect, spline } from '../engine/geom';
-import { C } from '../engine/palette';
+import { Pt, arc, circle, ellipse, rect, spline } from '../engine/geom';
+import { C, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
 import { TAU, rng } from '../engine/rng';
 import { house } from '../kit/build';
@@ -255,17 +255,59 @@ function draw(p: Painter): void {
     p.wax([[-300, -40], [160, -50]], C.wheat, { w: 18, p: 1, hand: 0.3 });
     for (const [x0, x1, y, h] of [[-280, 160, -150, 34], [-300, 160, -90, 34], [-300, 160, -10, 34], [-300, 160, 60, 34], [-260, 120, 120, 32]] as const) row(p, x0, x1, y, h, `isle${y}`, (x) => Math.abs(x + 50) < 24 || x > 70);
     // the cathedral at the east end, with the university beside it
-    const nave = rect(90, -110, 120, 90);
+    // brick Gothic: a steep tiled roof over pointed windows; of the two west towers
+    // only the southern kept its tall spire after the fire of 1544
+    const nave = rect(96, -110, 120, 90);
     p.fill(nave, C.brick, { w: 8, p: 1, angle: 80 });
-    p.fill([[84, -110], [150, -150], [216, -110]], C.teal, { w: 5, p: 1, passes: 1 });
+    p.clip(nave, () => {
+      for (let yy = -104; yy < -20; yy += 9) p.pen([[96, yy], [216, yy]], { ink: shade(C.brick, -0.35), w: 1, p: 0.35, dots: false, wobble: 0 });
+      p.glaze(rect(176, -110, 40, 90), C.night, 0.18);
+    });
+    for (let i = 0; i < 4; i++) {
+      const wx = 112 + i * 27;
+      const win = [[wx - 7, -36], [wx - 7, -76], [wx, -90], [wx + 7, -76], [wx + 7, -36]] as Pt[];
+      p.fill(win, i === 1 ? C.butter : C.indigo, { w: 3, p: 1, passes: 1 });
+      p.pen([[wx, -88], [wx, -36]], { ink: C.ivory, w: 1, p: 0.6, dots: false, wobble: 0 });
+      p.outline(win, { w: 1.2, p: 0.75 });
+    }
+    const roofN: Pt[] = [[90, -110], [120, -168], [192, -168], [222, -110]];
+    p.fill(roofN, C.rust, { w: 5, p: 1, passes: 1, angle: 20 });
+    p.clip(roofN, () => {
+      for (let k = 1; k < 6; k++) p.pen([[80, -110 - k * 10], [232, -110 - k * 10]], { ink: shade(C.rust, -0.4), w: 1, p: 0.45, dots: false, wobble: 0.2 });
+    });
+    p.outline(roofN, { w: 1.6, p: 0.8 });
     p.outline(nave, { w: 1.8, p: 0.8 });
-    const tw = rect(70, -190, 44, 170);
-    p.fill(tw, C.brick, { w: 6, p: 1, angle: 88 });
-    p.fill([[64, -190], [92, -250], [120, -190]], C.teal, { w: 5, p: 1, passes: 1 });
-    p.outline(tw, { w: 1.8, p: 0.8 });
-    for (let i = 0; i < 3; i++) p.fill(ellipse(110 + i * 30, -60, 8, 14, 10), C.butter, { w: 3, p: 1, passes: 1 });
+    // the north tower, cut short under a saddle roof
+    const tN = rect(92, -176, 36, 156);
+    p.fill(tN, shade(C.brick, -0.08), { w: 6, p: 1, angle: 88 });
+    p.fill([[88, -176], [110, -204], [132, -176]], C.rust, { w: 4, p: 1, passes: 1 });
+    p.outline(tN, { w: 1.6, p: 0.8 });
+    // the south tower, taller, with its copper spire and a clock
+    const tS = rect(58, -200, 44, 180);
+    p.fill(tS, C.brick, { w: 6, p: 1, angle: 88 });
+    p.glaze(rect(86, -200, 16, 180), C.night, 0.2);
+    for (const yy of [-180, -140]) {
+      const bw = [[72, yy + 26], [72, yy + 6], [80, yy - 4], [88, yy + 6], [88, yy + 26]] as Pt[];
+      p.fill(bw, C.charcoal, { w: 3, p: 1, passes: 1 });
+    }
+    p.fill(circle(80, -96, 9, 14), C.ivory, { w: 3, p: 1, passes: 1 });
+    p.pen([[80, -96], [80, -102]], { ink: 'dark', w: 1.2, p: 0.9, dots: false, wobble: 0 });
+    p.pen([[80, -96], [85, -94]], { ink: 'dark', w: 1.2, p: 0.9, dots: false, wobble: 0 });
+    p.outline(tS, { w: 1.8, p: 0.8 });
+    const spire: Pt[] = [[52, -200], [80, -300], [108, -200]];
+    p.fill(spire, C.teal, { w: 5, p: 1, passes: 1, angle: 80 });
+    p.glaze([[80, -300], [108, -200], [86, -200]], C.night, 0.2);
+    p.outline(spire, { w: 1.6, p: 0.8 });
+    p.pen([[80, -300], [80, -318]], { ink: 'dark', w: 1.6, p: 0.9, dots: false, wobble: 0 });
+    p.spot(80, -320, 3.5, C.gold);
+    // the Albertina, the university, beside it
     const uni = rect(100, 0, 110, 60);
     p.fill(uni, C.cream, { w: 6, p: 1, angle: 80 });
+    p.fill([[96, 0], [155, -22], [214, 0]], C.brick, { w: 4, p: 1, passes: 1 });
+    for (let i = 0; i < 5; i++) {
+      p.fill(rect(108 + i * 20, 12, 9, 16), C.indigo, { w: 2, p: 1, passes: 1 });
+      p.fill(rect(108 + i * 20, 36, 9, 16), C.indigo, { w: 2, p: 1, passes: 1 });
+    }
     p.outline(uni, { w: 1.6, p: 0.8 });
     for (let i = 0; i < 5; i++) tree(p, -260 + i * 30, 120, 40, { kind: 'round', colors: [C.leaf, C.moss], seed: `isle-tree${i}` });
   });

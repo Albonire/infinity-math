@@ -2,7 +2,7 @@ import { Pt, arc, circle, ellipse, rect } from '../engine/geom';
 import { C, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
 import { rng } from '../engine/rng';
-import { floor, house } from '../kit/build';
+import { floor, groundShadow, house, woodGrain } from '../kit/build';
 import { cloud, sky, tree } from '../kit/nature';
 import { person } from '../kit/people';
 import { book } from '../kit/props';
@@ -125,6 +125,11 @@ function draw(p: Painter): void {
   p.layer('near', { rho: 1.2 });
   const lectern: Pt[] = [[220, 500], [250, 250], [410, 250], [440, 500]];
   p.fill(lectern, C.umber, { w: 10, angle: 88, p: 1 });
+  p.clip(lectern, () => {
+    p.glaze(rect(360, 250, 80, 250), C.night, 0.2);
+    for (const [x0, y0] of [[262, 280], [262, 390]]) p.outline([[x0, y0], [x0 + 140, y0], [x0 + 146, y0 + 90], [x0 - 6, y0 + 90]], { ink: shade(C.umber, -0.4), w: 1.4, p: 0.6 });
+  });
+  groundShadow(p, 330, 504, 140, 12);
   p.outline(lectern, { w: 2, p: 0.8 });
   book(p, 330, 220, 200, 90, { cover: C.brick, left: ['Invariante', 'Variations-'], right: ['probleme', '1918'], size: 20 });
   person(p, {
@@ -150,29 +155,71 @@ function draw(p: Painter): void {
   // ---------------------------------------------------------------- students, seen from behind
   motes(p, 'chalk', { x0: -520, x1: 480, y0: 120, y1: 300 }, 28, { rho: 1.15, color: C.ivory, size: 2 });
   p.layer('fore', { rho: 1.35 });
+  // a long desk of oak, its top worn pale where elbows rest, an inkwell at each place
   const desk = rect(-820, 620, 1640, 200);
   p.fill(desk, C.cocoa, { w: 14, p: 1, angle: 2 });
+  p.fill(rect(-820, 620, 1640, 26), shade(C.cocoa, 0.18), { w: 6, p: 1, passes: 1, angle: 1 });
+  woodGrain(p, rect(-820, 650, 1640, 170), C.cocoa, { vertical: false, n: 6, seed: 'desk' });
+  p.pen([[-820, 646], [820, 646]], { w: 1.4, p: 0.7, dots: false });
   p.outline(desk, { w: 2, p: 0.8 });
-  const students: Array<[number, string, string, 'short' | 'bob' | 'bun']> = [
-    [-620, C.charcoal, C.umber, 'short'],
-    [-300, C.forest, C.cocoa, 'bob'],
-    [40, C.brick, C.ochre, 'short'],
-    [360, C.slate, C.charcoal, 'bun'],
-    [660, C.plum, C.umber, 'short'],
+  const students: Array<[number, string, string, 'short' | 'bob' | 'bun', string]> = [
+    [-620, C.charcoal, C.umber, 'short', C.skin1],
+    [-300, C.forest, C.cocoa, 'bob', C.skin2],
+    [40, C.brick, C.ochre, 'short', C.skin1],
+    [360, C.slate, C.charcoal, 'bun', C.skin2],
+    [660, C.plum, C.umber, 'short', C.skin1],
   ];
-  for (const [x, coat, hair, style] of students) {
+  for (const [x, coat, hair, style, skin] of students) {
+    // a jacket over the shoulders with its centre seam, a collar, the ears
     const back = ellipse(x, 620, 110, 120, 24).filter(([, y]) => y <= 620);
     p.fill(back, coat, { w: 8, p: 1, angle: 80 });
+    p.clip(back, () => {
+      p.glaze(rect(x - 110, 500, 60, 130), shade(coat, 0.3), 0.3);
+      p.glaze(rect(x + 50, 500, 60, 130), C.night, 0.2);
+      p.pen([[x, 530], [x + 2, 620]], { ink: shade(coat, -0.4), w: 1.4, p: 0.6, dots: false });
+    });
     p.outline(back, { w: 1.8, p: 0.8 });
+    const collar: Pt[] = [[x - 40, 520], [x, 534], [x + 40, 520], [x + 36, 506], [x - 36, 506]];
+    p.fill(collar, style === 'bun' ? C.ivory : shade(coat, -0.15), { w: 3, p: 1, passes: 1 });
+    p.outline(collar, { w: 1.3, p: 0.7 });
     const head = ellipse(x, 470, 56, 62, 24);
-    p.fill(head, C.skin1, { w: 5, p: 1, passes: 1 });
-    p.fill(ellipse(x, 452, 60, 50, 24), hair, { w: 6, p: 1, passes: 1 });
-    if (style === 'bun') p.fill(circle(x, 410, 24, 14), hair, { w: 4, p: 1, passes: 1 });
+    p.fill(head, skin, { w: 5, p: 1, passes: 1 });
+    const hairShape = ellipse(x, 452, 60, 50, 24);
+    p.fill(hairShape, hair, { w: 6, p: 1, passes: 1 });
+    p.clip(hairShape, () => {
+      // strands combed down the back of the head, and the light on the crown
+      for (let k = -4; k <= 4; k++) p.pen([[x + k * 12, 404], [x + k * 13, 500]], { ink: shade(hair, -0.35), w: 1.2, p: 0.5, dots: false, smooth: 1 });
+      p.glaze(ellipse(x - 16, 424, 24, 12, 12), shade(hair, 0.4), 0.35);
+    });
+    if (style === 'bun') {
+      p.fill(circle(x, 410, 24, 14), hair, { w: 4, p: 1, passes: 1 });
+      p.pen(arc(x, 410, 16, 16, 0.3, 2.6, 8), { ink: shade(hair, -0.35), w: 1.2, p: 0.6, dots: false });
+      p.outline(circle(x, 410, 24, 14), { w: 1.3, p: 0.7 });
+    }
     if (style === 'bob') p.fill(ellipse(x, 486, 64, 34, 20).filter(([, y]) => y > 480), hair, { w: 4, p: 1, passes: 1 });
+    if (style !== 'bob') {
+      // the ears stand out from under the hair
+      for (const s of [-1, 1]) {
+        const ear = ellipse(x + s * 58, 488, 8, 14, 10);
+        p.fill(ear, shade(skin, -0.06), { w: 2, p: 1, passes: 1 });
+        p.outline(ear, { w: 1.1, p: 0.7 });
+      }
+    }
     p.outline(head, { w: 1.8, p: 0.8 });
-    const nb = rect(x - 60 + 70, 650, 120, 70);
+    // the notebook, written in, a pen across it, and an inkwell
+    const nb: Pt[] = [[x + 10, 652], [x + 130, 648], [x + 134, 718], [x + 12, 722]];
     p.fill(nb, C.ivory, { w: 4, p: 1, passes: 1 });
-    for (let k = 0; k < 3; k++) p.pen([[nb[0][0] + 10, 668 + k * 16], [nb[0][0] + 100, 668 + k * 16]], { ink: 'blue', w: 1.4, p: 0.6, dots: false });
+    p.pen([[x + 70, 650], [x + 72, 720]], { ink: 'sepia', w: 1, p: 0.5, dots: false });
+    for (let k = 0; k < 3; k++) {
+      p.pen([[x + 18, 666 + k * 16], [x + 64, 665 + k * 16]], { ink: 'blue', w: 1.3, p: 0.6, dots: false });
+      p.pen([[x + 78, 664 + k * 16], [x + 124, 663 + k * 16]], { ink: 'blue', w: 1.3, p: 0.6, dots: false });
+    }
+    p.outline(nb, { ink: 'sepia', w: 1.3, p: 0.7 });
+    p.wax([[x + 96, 700], [x + 150, 676]], C.charcoal, { w: 5, p: 1, hand: 0 });
+    const well = ellipse(x - 70, 664, 18, 7, 12);
+    p.fill(rect(x - 88, 640, 36, 24), C.mist, { w: 3, p: 1, passes: 1 });
+    p.fill(well, C.night, { w: 2, p: 1, passes: 1 });
+    p.outline(rect(x - 88, 640, 36, 24), { w: 1.2, p: 0.7 });
   }
   void shade;
   void person;
