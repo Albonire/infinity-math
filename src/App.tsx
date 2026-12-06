@@ -191,27 +191,29 @@ export default function App() {
       )}
 
       <footer className="dock">
-        <button
-          type="button"
-          className="tag"
-          onClick={() => setStory(era)}
-          aria-haspopup="dialog"
-          aria-expanded={storyOpen}
-        >
-          <span className="when">{current.when}</span>
-          <span className="title">{current.title}</span>
-          <span className="more">Historia</span>
-        </button>
-        <div className="controls">
-          <button type="button" onClick={() => viewRef.current?.step(-1)} aria-label="Dibujo anterior">
-            ‹
+        <div className="dock-row">
+          <button
+            type="button"
+            className="tag"
+            onClick={() => setStory(era)}
+            aria-haspopup="dialog"
+            aria-expanded={storyOpen}
+          >
+            <span className="when">{current.when}</span>
+            <span className="title">{current.title}</span>
+            <span className="more">Historia</span>
           </button>
-          <button type="button" onClick={togglePause} aria-pressed={paused}>
-            {paused ? 'Seguir' : 'Pausar'}
-          </button>
-          <button type="button" onClick={() => viewRef.current?.step(1)} aria-label="Dibujo siguiente">
-            ›
-          </button>
+          <div className="controls">
+            <button type="button" onClick={() => viewRef.current?.step(-1)} aria-label="Dibujo anterior">
+              ‹
+            </button>
+            <button type="button" onClick={togglePause} aria-pressed={paused}>
+              {paused ? 'Seguir' : 'Pausar'}
+            </button>
+            <button type="button" onClick={() => viewRef.current?.step(1)} aria-label="Dibujo siguiente">
+              ›
+            </button>
+          </div>
         </div>
         <nav className="timeline" aria-label="Épocas">
           {ERAS.map((e, i) => (

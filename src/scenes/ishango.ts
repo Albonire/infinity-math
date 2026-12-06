@@ -14,6 +14,7 @@ const P = portalOf(ID);
 const MOUTH: Pt[] = organic(P.x, P.y - 6, 222, 196, 'ishango-cave', 0.07).map(([x, y]) => [x, Math.min(y, P.y + 172)] as Pt);
 
 function hut(p: Painter, x: number, y: number, s: number): void {
+  p.glaze(ellipse(x + s * 0.08, y + 4, s * 1.04, s * 0.16, 20), C.cocoa, 0.22);
   const dome = smooth(
     [
       [x - s, y],
@@ -28,6 +29,10 @@ function hut(p: Painter, x: number, y: number, s: number): void {
     2
   );
   p.fill(dome, C.wheat, { w: 9, angle: 80, p: 1, cross: true });
+  p.clip(dome, () => {
+    p.glaze(rect(x + s * 0.12, y - s * 1.05, s, s * 1.1), C.umber, 0.22);
+    p.glaze(ellipse(x - s * 0.32, y - s * 0.62, s * 0.42, s * 0.34, 16), C.ivory, 0.28);
+  });
   const R = rng('hut', x);
   for (let i = 0; i < 26; i++) {
     const a = Math.PI + (i / 25) * Math.PI;
@@ -77,12 +82,15 @@ function canoe(p: Painter, x: number, y: number, s: number): void {
 }
 
 function fire(p: Painter, x: number, y: number, s: number): void {
-  p.light(x, y - s * 0.6, s * 4.5, C.marigold, 0.38);
+  p.glaze(ellipse(x, y + s * 0.14, s * 1.15, s * 0.26, 20), C.cocoa, 0.26);
+  p.light(x, y - s * 0.4, s * 5.2, C.marigold, 0.34);
+  p.light(x, y + s * 0.05, s * 2.2, C.tangerine, 0.28);
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI;
-    const l = s * 0.9;
+    const l = s * 0.92;
     p.wax([[x - Math.cos(a) * l, y + s * 0.15 - Math.sin(a) * s * 0.1], [x + Math.cos(a) * l * 0.4, y - s * 0.1]], C.bark, { w: s * 0.18, p: 1, hand: 0.2 });
   }
+  p.glaze(ellipse(x, y + s * 0.04, s * 0.56, s * 0.16, 16), C.red, 0.42);
   const R = rng('fire', x);
   const flame = (sc: number, color: string) => {
     const pts: Pt[] = [
@@ -98,11 +106,12 @@ function fire(p: Painter, x: number, y: number, s: number): void {
     p.fill(sh, color, { w: 6, p: 1, angle: 80, under: 0.9 });
     return sh;
   };
-  const outer = flame(1, C.tangerine);
-  flame(0.7, C.marigold);
-  flame(0.4, C.lemon);
-  p.outline(outer, { ink: 'red', w: 2, p: 0.7 });
-  for (let i = 0; i < 7; i++) p.spot(x + (R() - 0.5) * s * 1.5, y - s * (1.8 + R() * 1.3), 3, C.marigold);
+  const outer = flame(1.04, C.tangerine);
+  flame(0.74, C.marigold);
+  flame(0.46, C.lemon);
+  p.fill(ellipse(x, y - s * 0.28, s * 0.18, s * 0.26, 14), C.ivory, { w: 3, p: 1, passes: 1 });
+  p.outline(outer, { ink: 'red', w: 1.8, p: 0.65 });
+  for (let i = 0; i < 8; i++) p.spot(x + (R() - 0.5) * s * 1.5, y - s * (1.75 + R() * 1.35), 2.8, i % 2 ? C.marigold : C.lemon);
 }
 
 /** The Ishango bone with notch groups 11, 13, 17, 19 along one side and a quartz tip. */
@@ -284,9 +293,13 @@ function draw(p: Painter): void {
   rockFace(p, rock, R, -410, 360, -440, 540);
   // boulders at the foot
   for (const [bx, by, br] of [[-400, 330, 70], [-300, 345, 50], [470, 330, 80], [380, 350, 46]] as const) {
+    p.glaze(ellipse(bx + br * 0.08, by + br * 0.12, br * 1.06, br * 0.22, 18), C.cocoa, 0.22);
     const b = blob(bx, by - br * 0.4, br, br * 0.62, R, 0.1, 22);
     p.fill(b, C.clay, { w: 8, p: 1, angle: 30 });
-    p.fill(blob(bx - br * 0.2, by - br * 0.6, br * 0.55, br * 0.3, R, 0.1, 16), C.sand, { w: 6, p: 0.9, passes: 1 });
+    p.clip(b, () => {
+      p.fill(blob(bx - br * 0.2, by - br * 0.6, br * 0.55, br * 0.3, R, 0.1, 16), C.sand, { w: 6, p: 0.9, passes: 1 });
+      p.glaze(ellipse(bx + br * 0.24, by - br * 0.1, br * 0.6, br * 0.36, 16), C.umber, 0.26);
+    });
     p.outline(b, { ink: 'sepia', w: 2, p: 0.8 });
   }
   p.pen(hill, { ink: 'sepia', w: 2.6, p: 0.85, dots: false });
@@ -386,8 +399,13 @@ function draw(p: Painter): void {
 
   // ---------------------------------------------------------------- people by the fire
   p.layer('near', { rho: 1.2 });
+  p.glaze(ellipse(-292, 412, 128, 30, 20), C.cocoa, 0.24);
   const seat = blob(-300, 380, 120, 50, R, 0.08);
   p.fill(seat, C.stone, { w: 8, p: 1 });
+  p.clip(seat, () => {
+    p.glaze(ellipse(-320, 356, 86, 22, 16), C.ivory, 0.25);
+    p.glaze(ellipse(-275, 405, 95, 24, 16), C.umber, 0.24);
+  });
   p.outline(seat, { w: 2, p: 0.8 });
   person(p, {
     x: -280,
@@ -469,6 +487,7 @@ function draw(p: Painter): void {
   grassTufts(p, { x0: -820, x1: 820, y0: 520, y1: 820 }, 120, [C.moss, C.olive, C.grass, C.leaf], 'ishango-grass', 30);
   flowers(p, { x0: -820, x1: 820, y0: 540, y1: 820 }, 40, [C.butter, C.coral, C.ivory], 'ishango-fl');
   // an antelope hide with a second notched bone
+  p.glaze(ellipse(-4, 694, 366, 94, 24), C.cocoa, 0.22);
   const hide = blob(-10, 680, 360, 92, rng('hide'), 0.1);
   p.fill(hide, C.sand, { w: 14, p: 1, angle: 10, cross: true });
   for (let i = 0; i < 12; i++) p.spot(-280 + R() * 540, 640 + R() * 90, 10 + R() * 12, C.clay, 0.8);

@@ -240,16 +240,24 @@ export function blackboard(p: Painter, x: number, y: number, w: number, h: numbe
 }
 
 export function candle(p: Painter, x: number, y: number, s: number): void {
+  p.glaze(ellipse(x, y + 2, s * 0.5, s * 0.12, 16), C.cocoa, 0.2);
   p.glow(1);
-  p.light(x, y - s * 1.6, s * 5, C.marigold, 0.4);
+  p.light(x, y - s * 1.45, s * 5.2, C.marigold, 0.36);
   const body = rect(x - s * 0.18, y - s, s * 0.36, s);
   p.fill(body, C.ivory, { w: 4, p: 1, passes: 1, angle: 88 });
-  p.outline(body, { w: 1.6, p: 0.8 });
-  const flame = smooth([[x, y - s * 1.5], [x + s * 0.12, y - s * 1.15], [x, y - s * 1.02], [x - s * 0.12, y - s * 1.15]], true, 2);
-  p.fill(flame, C.marigold, { w: 3, p: 1, passes: 1 });
-  p.outline(flame, { ink: 'red', w: 1.4, p: 0.7 });
+  p.glaze(rect(x + s * 0.03, y - s, s * 0.15, s), C.sand, 0.45);
+  // melted wax drip & wick
+  p.wax([[x - s * 0.1, y - s], [x - s * 0.11, y - s * 0.72]], C.cream, { w: Math.max(3, s * 0.08), p: 0.95, hand: 0.15 });
+  p.pen([[x, y - s], [x, y - s * 1.07]], { ink: 'dark', w: 1.4, p: 0.85, dots: false, wobble: 0 });
+  p.outline(body, { w: 1.5, p: 0.8 });
+  const outer = smooth([[x, y - s * 1.58], [x + s * 0.15, y - s * 1.18], [x, y - s * 1.03], [x - s * 0.15, y - s * 1.18]], true, 2);
+  const mid = smooth([[x, y - s * 1.46], [x + s * 0.1, y - s * 1.18], [x, y - s * 1.05], [x - s * 0.1, y - s * 1.18]], true, 2);
+  const core = ellipse(x, y - s * 1.17, s * 0.055, s * 0.11, 12);
+  p.fill(outer, C.tangerine, { w: 3, p: 1, passes: 1 });
+  p.fill(mid, C.marigold, { w: 3, p: 1, passes: 1 });
+  p.fill(core, C.ivory, { w: 2, p: 1, passes: 1 });
   p.glow(0);
-  const plate = ellipse(x, y, s * 0.45, s * 0.1, 14);
+  const plate = ellipse(x, y, s * 0.46, s * 0.1, 16);
   p.fill(plate, C.brass, { w: 3, p: 1, passes: 1 });
   p.outline(plate, { w: 1.5, p: 0.8 });
 }
@@ -270,10 +278,15 @@ export function barrelEnd(p: Painter, x: number, y: number, r: number, depth: nu
 
 /** Glass prism, side view (a triangle with a light edge). */
 export function prism(p: Painter, x: number, y: number, s: number): Pt[] {
+  p.glaze(ellipse(x, y + s * 0.43, s * 0.62, s * 0.1, 18), C.indigo, 0.16);
   const tri: Pt[] = [[x - s * 0.6, y + s * 0.4], [x, y - s * 0.65], [x + s * 0.6, y + s * 0.4]];
-  p.glaze(tri, C.mist, 0.7);
-  p.fill(tri.map(([a, b]) => [lerp(a, x, 0.35), lerp(b, y - s * 0.1, 0.35)] as Pt), C.white, { w: 4, p: 0.5, passes: 1, under: 0.2 });
-  p.outline(tri, { w: 2, p: 0.9 });
+  p.glaze(tri, C.mist, 0.72);
+  p.clip(tri, () => {
+    p.glaze([[x, y - s * 0.65], [x + s * 0.6, y + s * 0.4], [x + s * 0.08, y + s * 0.4]], C.aqua, 0.25);
+    p.wax([[x - s * 0.38, y + s * 0.3], [x - s * 0.04, y - s * 0.48]], C.white, { w: Math.max(4, s * 0.08), p: 0.75, hand: 0.1 });
+    p.wax([[x - s * 0.16, y + s * 0.3], [x + s * 0.06, y - s * 0.22]], C.ivory, { w: Math.max(3, s * 0.05), p: 0.55, hand: 0.1 });
+  });
+  p.outline(tri, { w: 2, p: 0.88 });
   return tri;
 }
 
@@ -304,7 +317,9 @@ export function laptop(p: Painter, x: number, y: number, w: number, lines: strin
   }));
   p.outline(screen, { w: 2, p: 0.85 });
   const kb: Pt[] = [[x - w / 2 + 6, y], [x + w / 2 - 6, y], [x + w / 2 + w * 0.1, y + w * 0.22], [x - w / 2 - w * 0.1, y + w * 0.22]];
+  p.glaze(ellipse(x, y + w * 0.23, w * 0.6, w * 0.06, 18), C.indigo, 0.18);
   p.fill(kb, C.ash, { w: 5, p: 1, passes: 1 });
+  p.glaze(kb, C.sky, 0.14);
   p.hatch(kb.map(([a, b]) => [lerp(a, x, 0.12), lerp(b, y + w * 0.1, 0.3)] as Pt), { angle: 0, gap: 5, ink: 'dark', p: 0.35 });
   p.outline(kb, { w: 2, p: 0.85 });
 }
@@ -329,9 +344,17 @@ export function potPlant(p: Painter, x: number, y: number, s: number, leaf: stri
     p.fill(leafShape, R() < 0.5 ? leaf : shade(leaf, 0.15), { w: 4, p: 1, passes: 1 });
     p.outline(leafShape, { w: 1.4, p: 0.7 });
   }
+  p.glaze(ellipse(x, y + 4, s * 0.42, s * 0.09, 18), C.indigo, 0.2);
   const pot: Pt[] = [[x - s * 0.4, y - s * 0.6], [x + s * 0.4, y - s * 0.6], [x + s * 0.3, y], [x - s * 0.3, y]];
   p.fill(pot, C.terracotta, { w: 5, p: 1, passes: 1, angle: 80 });
+  p.clip(pot, () => {
+    p.glaze(rect(x + s * 0.08, y - s * 0.6, s * 0.35, s * 0.62), shade(C.terracotta, -0.22), 0.32);
+    p.glaze(rect(x - s * 0.36, y - s * 0.6, s * 0.2, s * 0.62), shade(C.terracotta, 0.18), 0.25);
+  });
   p.outline(pot, { w: 1.8, p: 0.85 });
+  const lip = rect(x - s * 0.44, y - s * 0.66, s * 0.88, s * 0.11);
+  p.fill(lip, shade(C.terracotta, 0.08), { w: 4, p: 1, passes: 1 });
+  p.outline(lip, { w: 1.6, p: 0.82 });
 }
 
 /** Sailing ship, side view. */

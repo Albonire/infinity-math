@@ -64,9 +64,29 @@ uniform float uUnitsPerPx;
 uniform float uWind;
 uniform float uFlick;
 uniform float uClamp;
+uniform vec3 uLightDir;
 out vec4 frag;
 ${NOISE}
 vec2 auxUV(vec2 p) { return (p - uAuxCrop.xy) / (uAuxCrop.zw - uAuxCrop.xy); }
+
+// Fast analytic zoom-invariant woven linen / cotton-paper height & gradient
+vec3 canvasWeaveGrad(vec2 sc) {
+  float x = sc.x * 1.45;
+  float y = sc.y * 1.45;
+  float sx = sin(x);
+  float sy = sin(y);
+  float h = 0.5 + 0.25 * sx + 0.25 * sy;
+  return vec3(h, 0.36 * cos(x), 0.36 * cos(y));
+}
+
+float pigmentHeight(vec4 s) {
+  if (s.a < 0.02) return 0.0;
+  vec3 un = s.rgb / max(0.02, s.a);
+  float luma = dot(un, vec3(0.299, 0.587, 0.114));
+  float chroma = max(un.r, max(un.g, un.b)) - min(un.r, min(un.g, un.b));
+  return s.a * (0.45 + chroma * 0.42 + (1.0 - abs(luma - 0.55)) * 0.18);
+}
+
 void main() {
   if (uReveal <= 0.0) discard;
   vec2 p = v_p;
@@ -83,6 +103,8 @@ void main() {
   vec2 uv = (q - uCrop.xy) / (uCrop.zw - uCrop.xy);
   if (uClamp < 0.5 && (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0)) discard;
   vec4 c = texture(uTex, uv);
+  if (c.a < 0.004) discard;
+
   float a = uFade;
   if (uReveal < 0.999) {
     if (uHasAux > 0.5) {
@@ -92,6 +114,34 @@ void main() {
       a *= uReveal;
     }
   }
+
+  // Tactile canvas linen tooth & oil/crayon pigment thickness relief
+  vec2 span = max(vec2(1.0), uCrop.zw - uCrop.xy);
+  vec2 stepUv = vec2(uUnitsPerPx * 1.35) / span;
+  float h0 = pigmentHeight(c);
+  float hR = pigmentHeight(texture(uTex, clamp(uv + vec2(stepUv.x, 0.0), 0.0, 1.0)));
+  float hD = pigmentHeight(texture(uTex, clamp(uv + vec2(0.0, stepUv.y), 0.0, 1.0)));
+
+  // Zoom-invariant woven linen across octaves using analytic derivatives
+  float lod = log2(max(0.25, uUnitsPerPx));
+  float oct = floor(lod);
+  float freqA = 0.95 / pow(2.0, oct);
+  vec3 wg = mix(canvasWeaveGrad(q * freqA), canvasWeaveGrad(q * (freqA * 0.5)), smoothstep(0.2, 0.8, fract(lod)));
+
+  float dHx = (h0 - hR) * 1.55 - wg.y * 0.34;
+  float dHy = (h0 - hD) * 1.55 - wg.z * 0.34;
+  vec3 N = normalize(vec3(dHx, dHy, 1.0));
+  vec3 L = normalize(uLightDir);
+  vec3 H = normalize(L + vec3(0.0, 0.0, 1.0));
+
+  float diffuse = clamp((dot(N, L) + 0.85) / 1.85, 0.0, 1.0);
+  float weaveShade = mix(0.955, 1.045, wg.x);
+  float shadeFactor = (0.76 + 0.29 * diffuse) * weaveShade;
+  float oilSheen = pow(max(dot(N, H), 0.0), 26.0) * smoothstep(0.32, 0.85, h0) * 0.085;
+
+  // Preserve premultiplied alpha cleanly while applying impasto light & warm oil sheen
+  c.rgb = c.rgb * shadeFactor + vec3(1.0, 0.97, 0.90) * (oilSheen * c.a);
+
   float g = ax.b;
   if (g > 0.0) c.rgb *= 1.0 + g * uFlick * (0.75 + 0.25 * n2(p * 0.03 + uTime * 3.0));
   frag = c * a;
@@ -230,15 +280,16 @@ export class GLCompositor {
   time = 0;
   boilK = 0;
   boil = 1;
+  lightDir: [number, number, number] = [-0.36, -0.42, 0.83];
   bytes = 0;
 
   constructor(canvas: HTMLCanvasElement) {
-    const gl = canvas.getContext('webgl2', { antialias: true, stencil: true, alpha: false, depth: false, premultipliedAlpha: true, powerPreference: 'high-performance' });
+    const gl = canvas.getContext('webgl2', { antialias: false, stencil: true, alpha: false, depth: false, premultipliedAlpha: true, powerPreference: 'high-performance' });
     if (!gl) throw new Error('no webgl2');
     this.gl = gl;
     this.layerProg = compile(gl, LAYER_VS, LAYER_FS);
     this.flatProg = compile(gl, FLAT_VS, FLAT_FS);
-    this.lu = uniforms(gl, this.layerProg, ['uCrop', 'uAff', 'uScreen', 'uAnim', 'uMove', 'uTex', 'uAux', 'uAuxCrop', 'uHasAux', 'uReveal', 'uFade', 'uTime', 'uBoilK', 'uBoil', 'uUnitsPerPx', 'uWind', 'uFlick', 'uQuad', 'uClamp']);
+    this.lu = uniforms(gl, this.layerProg, ['uCrop', 'uAff', 'uScreen', 'uAnim', 'uMove', 'uTex', 'uAux', 'uAuxCrop', 'uHasAux', 'uReveal', 'uFade', 'uTime', 'uBoilK', 'uBoil', 'uUnitsPerPx', 'uWind', 'uFlick', 'uQuad', 'uClamp', 'uLightDir']);
     this.fu = uniforms(gl, this.flatProg, ['uAff', 'uScreen', 'uColor']);
     const vao = gl.createVertexArray()!;
     gl.bindVertexArray(vao);
@@ -383,6 +434,7 @@ export class GLCompositor {
     gl.uniform1f(u.uUnitsPerPx, 1 / d.aff.s);
     gl.uniform1f(u.uWind, d.wind);
     gl.uniform1f(u.uFlick, d.flick);
+    gl.uniform3f(u.uLightDir, this.lightDir[0], this.lightDir[1], this.lightDir[2]);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, d.tex.tex);
     gl.uniform1i(u.uTex, 0);

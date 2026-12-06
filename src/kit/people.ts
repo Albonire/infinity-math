@@ -81,6 +81,11 @@ export function person(p: Painter, o: PersonOpts): PersonInfo {
   } else {
     hipY = y - 4.6 * u;
   }
+  // Soft warm ground contact shadow anchors every person naturally to the floor/earth
+  const shX = pose === 'sit' ? hipX + f * 1.1 * u : hipX;
+  const shRx = pose === 'sit' ? 2.1 * u : pose === 'walk' ? 2.0 * u : 1.65 * u;
+  p.glaze(ellipse(shX, y + 0.08 * u, shRx, 0.34 * u, 20), C.indigo, 0.16);
+  p.glaze(ellipse(shX, y + 0.04 * u, shRx * 0.68, 0.2 * u, 16), C.cocoa, 0.14);
   const torsoLen = child ? 2.6 * u : 3.2 * u;
   const waistY = hipY - torsoLen * 0.32;
   const shoulderY = hipY - torsoLen;
@@ -244,9 +249,13 @@ export function person(p: Painter, o: PersonOpts): PersonInfo {
     }
   } else {
     p.fill(body, color, { w: 7, p: 0.95, angle: 65, cross: true });
-    // fold shading on the side away from light
-    const side = body.map(([bx, by]) => [lerp(bx, hipX + f * flare * 0.9, 0.35), by] as Pt);
-    p.fill(side, shade(color, -0.12), { w: 6, p: 0.6, passes: 1, under: 0 });
+    // Rich storybook dual-tone drapery: cool shadow side + sunlit warm highlight rib
+    p.clip(body, () => {
+      const side = body.map(([bx, by]) => [lerp(bx, hipX - f * flare * 1.05, 0.42), by] as Pt);
+      p.fill(side, shade(color, -0.18), { w: 6, p: 0.65, passes: 1, under: 0.25 });
+      const lit = body.map(([bx, by]) => [lerp(bx, hipX + f * flare * 0.95, 0.56), lerp(by, shoulderY, 0.18)] as Pt);
+      p.fill(lit, shade(color, 0.18), { w: 5, p: 0.52, passes: 1, under: 0 });
+    });
     if (outfit === 'coat' || outfit === 'suit') {
       const front: Pt[] = [
         [hipX - 0.35 * u, shoulderY - 0.2 * u],
@@ -318,54 +327,79 @@ export function person(p: Painter, o: PersonOpts): PersonInfo {
     2
   );
   p.fill(head, skin, { w: 5, p: 1, angle: 40, under: 0.95 });
-  p.fill(head.map(([a, b]) => [lerp(a, hx - f * headR, 0.45), b] as Pt), shade(skin, -0.1), { w: 4, p: 0.55, passes: 1, under: 0 });
-  p.outline(head, ink);
-  p.fill(ear, shade(skin, -0.05), { w: 3, p: 1, passes: 1 });
-  p.outline(ear, { ...ink, w: ink.w * 0.8 });
+  p.clip(head, () => {
+    // Soft cheek/jaw shadow on the side away from light + warm forehead/cheekbone glow
+    p.fill(head.map(([a, b]) => [lerp(a, hx - f * headR * 1.1, 0.46), lerp(b, hy + headR * 0.7, 0.25)] as Pt), shade(skin, -0.14), { w: 5, p: 0.55, passes: 1, under: 0.15 });
+    p.glaze(ellipse(hx + f * headR * 0.25, hy - headR * 0.3, headR * 0.55, headR * 0.4, 16), C.ivory, 0.16);
+    // Soft glazed rosy cheek blush (subtle watercolor feel instead of a flat sticker dot)
+    p.glaze(ellipse(hx + f * headR * 0.24, hy + headR * 0.34, headR * 0.26, headR * 0.16, 14), C.coral, 0.3);
+    p.glaze(ellipse(hx + f * headR * 0.24, hy + headR * 0.34, headR * 0.15, headR * 0.09, 12), C.rose, 0.25);
+  });
+  p.outline(head, { ...ink, w: ink.w * 0.92, p: 0.78 });
+  p.fill(ear, shade(skin, -0.06), { w: 3, p: 1, passes: 1 });
+  p.outline(ear, { ...ink, w: ink.w * 0.72, p: 0.72 });
+  p.pen([[hx - f * headR * 0.8, hy + headR * 0.02], [hx - f * headR * 0.84, hy + headR * 0.16]], { ink: 'sepia', w: Math.max(1.1, ink.w * 0.5), p: 0.55, dots: false, wobble: 0 });
 
-  // face
+  // Warm expressive storybook face (gentle almond/oval eyes with lashes, soft nose bridge, warm smile)
   const eyeY = hy - headR * 0.02;
-  const e1: Pt = [hx + f * headR * 0.12, eyeY];
+  const e1: Pt = [hx + f * headR * 0.14, eyeY];
   const e2: Pt = [hx + f * headR * 0.58, eyeY - headR * 0.02];
-  const er = Math.max(1.6, headR * 0.1);
+  const er = Math.max(1.5, headR * 0.088);
   for (const e of [e1, e2]) {
-    p.dot(e[0], e[1], er * 1.55, '#fffaf0', 0.95);
-    p.dot(e[0] + f * er * 0.3, e[1] + er * 0.1, er, 'dark', 0.95);
-    p.dot(e[0] + f * er * 0.55, e[1] - er * 0.2, er * 0.3, 'white', 0.9);
+    // Subtle sclera highlight crescent & warm dark iris with tiny bright sparkle
+    p.glaze(ellipse(e[0], e[1], er * 1.25, er * 1.05, 12), '#fffaf0', 0.82);
+    p.dot(e[0] + f * er * 0.22, e[1] + er * 0.05, er * 0.96, 'dark', 0.95);
+    p.dot(e[0] + f * er * 0.42, e[1] - er * 0.28, er * 0.34, 'white', 0.94);
+    // Delicate upper eyelid arc
+    p.pen(
+      [
+        [e[0] - er * 1.35, e[1] - er * 0.25],
+        [e[0], e[1] - er * 1.1],
+        [e[0] + er * 1.35, e[1] - er * 0.3],
+      ],
+      { ink: 'dark', w: Math.max(1.2, headR * 0.052), p: 0.85, dots: false, wobble: 0, smooth: 1 }
+    );
   }
   const browC = o.hairColor && o.hair !== 'bald' ? o.hairColor : C.cocoa;
   for (const e of [e1, e2]) {
-    p.pen([[e[0] - headR * 0.14, e[1] - headR * 0.25], [e[0] + headR * 0.14, e[1] - headR * 0.29]], { ink: browC, w: Math.max(1.4, headR * 0.07), p: 0.75, dots: false, wobble: 0 });
+    p.pen(
+      [
+        [e[0] - headR * 0.15, e[1] - headR * 0.24],
+        [e[0], e[1] - headR * 0.31],
+        [e[0] + headR * 0.16, e[1] - headR * 0.25],
+      ],
+      { ink: browC, w: Math.max(1.4, headR * 0.068), p: 0.78, dots: false, wobble: 0, smooth: 1 }
+    );
   }
+  // Gentle curved nose (never a protruding beak)
   p.pen(
     [
-      [hx + f * headR * 0.8, eyeY + headR * 0.08],
-      [hx + f * headR * 1.0, eyeY + headR * 0.36],
-      [hx + f * headR * 0.78, eyeY + headR * 0.42],
+      [hx + f * headR * 0.44, eyeY + headR * 0.14],
+      [hx + f * headR * 0.56, eyeY + headR * 0.29],
+      [hx + f * headR * 0.45, eyeY + headR * 0.34],
     ],
-    { ...ink, w: ink.w * 0.8, dots: false, wobble: 0 }
+    { ink: shade(skin, -0.38), w: Math.max(1.2, ink.w * 0.68), p: 0.78, dots: false, wobble: 0, smooth: 1 }
   );
-  p.spot(hx + f * headR * 0.2, hy + headR * 0.42, headR * 0.17, C.rose, 0.5);
   const mouth = o.mouth ?? 'smile';
-  const mx = hx + f * headR * 0.5;
-  const my = hy + headR * 0.62;
+  const mx = hx + f * headR * 0.46;
+  const my = hy + headR * 0.58;
   if (mouth === 'open') {
-    const m = ellipse(mx, my, headR * 0.12, headR * 0.1, 10);
+    const m = ellipse(mx, my, headR * 0.12, headR * 0.095, 10);
     p.fill(m, C.brick, { w: 3, p: 1, passes: 1 });
-    p.outline(m, { ...ink, w: ink.w * 0.7 });
+    p.outline(m, { ...ink, w: ink.w * 0.65, p: 0.78 });
   } else {
     p.pen(
       mouth === 'smile'
         ? [
-            [mx - headR * 0.16, my - headR * 0.04],
-            [mx, my + headR * 0.06],
-            [mx + headR * 0.14, my - headR * 0.05],
+            [mx - headR * 0.18, my - headR * 0.05],
+            [mx, my + headR * 0.08],
+            [mx + headR * 0.16, my - headR * 0.06],
           ]
         : [
             [mx - headR * 0.14, my],
             [mx + headR * 0.14, my],
           ],
-      { ...ink, w: ink.w * 0.75, dots: false, wobble: 0, smooth: 1 }
+      { ink: C.rust, w: Math.max(1.4, ink.w * 0.78), p: 0.85, dots: false, wobble: 0, smooth: 1 }
     );
   }
   if (o.glasses) {
@@ -598,44 +632,68 @@ function drawHat(p: Painter, o: PersonOpts, c: Pt, r: number, f: number, w: numb
   }
 }
 
-/** Little cat, sitting. */
+/** Little cat, sitting, with warm shadow, inner ears, bright eyes & whiskers. */
 export function cat(p: Painter, x: number, y: number, s: number, color: string = C.tangerine, f = 1): void {
+  p.glaze(ellipse(x, y + s * 0.02, s * 0.56, s * 0.12, 16), C.indigo, 0.18);
   const body = ellipse(x, y - s * 0.45, s * 0.42, s * 0.45, 20);
   const head = ellipse(x + f * s * 0.15, y - s * 1.0, s * 0.3, s * 0.27, 16);
-  const tail = [[x - f * s * 0.35, y - s * 0.1], [x - f * s * 0.7, y - s * 0.25], [x - f * s * 0.65, y - s * 0.6]] as Pt[];
+  const tail = [[x - f * s * 0.35, y - s * 0.1], [x - f * s * 0.72, y - s * 0.28], [x - f * s * 0.65, y - s * 0.65]] as Pt[];
   p.wax(smooth(tail, false, 2), color, { w: s * 0.12, p: 1, hand: 0 });
+  p.pen(smooth(tail, false, 2), { w: 1.4, p: 0.6, dots: false });
   p.fill(body, color, { w: 5, p: 1 });
+  p.clip(body, () => {
+    p.fill(ellipse(x + f * s * 0.12, y - s * 0.45, s * 0.22, s * 0.32, 14), shade(color, 0.2), { w: 4, p: 0.55, passes: 1, under: 0 });
+  });
   p.fill(head, color, { w: 4, p: 1, passes: 1 });
   for (const e of [-1, 1]) {
     const ear: Pt[] = [
-      [x + f * s * 0.15 + e * s * 0.22, y - s * 1.15],
-      [x + f * s * 0.15 + e * s * 0.2, y - s * 1.35],
-      [x + f * s * 0.15 + e * s * 0.05, y - s * 1.22],
+      [x + f * s * 0.15 + e * s * 0.23, y - s * 1.15],
+      [x + f * s * 0.15 + e * s * 0.2, y - s * 1.38],
+      [x + f * s * 0.15 + e * s * 0.04, y - s * 1.22],
     ];
     p.fill(ear, color, { w: 3, p: 1, passes: 1 });
-    p.outline(ear, { w: 1.6, p: 0.8 });
+    p.glaze(ear.map(([ax, ay]) => [lerp(ax, x + f * s * 0.15 + e * s * 0.16, 0.35), lerp(ay, y - s * 1.24, 0.35)] as Pt), C.blush, 0.55);
+    p.outline(ear, { w: 1.5, p: 0.8 });
   }
-  p.outline(body, { w: 1.8, p: 0.8 });
-  p.outline(head, { w: 1.8, p: 0.8 });
-  p.dot(x + f * s * 0.08, y - s * 1.02, 1.8, 'dark');
-  p.dot(x + f * s * 0.26, y - s * 1.02, 1.8, 'dark');
+  p.outline(body, { w: 1.7, p: 0.8 });
+  p.outline(head, { w: 1.7, p: 0.8 });
+  for (const dx of [0.06, 0.26]) {
+    p.dot(x + f * s * dx, y - s * 1.02, Math.max(2, s * 0.04), C.lemon, 0.95);
+    p.dot(x + f * s * dx, y - s * 1.02, Math.max(1.2, s * 0.022), 'dark', 0.95);
+  }
+  p.dot(x + f * s * 0.16, y - s * 0.94, Math.max(1.4, s * 0.024), C.blush, 0.95);
+  // Whiskers
+  for (const side of [-1, 1]) {
+    for (const dy of [-0.03, 0.03]) {
+      p.pen(
+        [
+          [x + f * s * 0.16 + side * s * 0.14, y - s * (0.94 + dy)],
+          [x + f * s * 0.16 + side * s * 0.42, y - s * (0.93 + dy * 1.6)],
+        ],
+        { ink: color === C.charcoal ? 'white' : 'dark', w: 1.1, p: 0.55, dots: false, wobble: 0 }
+      );
+    }
+  }
 }
 
-/** Hopping rabbit. */
+/** Hopping rabbit with ground shadow & soft inner ears. */
 export function rabbit(p: Painter, x: number, y: number, s: number, color: string = C.stone, f = 1): void {
+  p.glaze(ellipse(x, y + s * 0.02, s * 0.55, s * 0.11, 16), C.indigo, 0.16);
   const body = ellipse(x, y - s * 0.35, s * 0.5, s * 0.35, 20);
   const head = ellipse(x + f * s * 0.45, y - s * 0.65, s * 0.24, s * 0.22, 14);
   for (const k of [0, 1]) {
-    const ear = ellipse(x + f * s * (0.38 + k * 0.1), y - s * 1.05, s * 0.07, s * 0.24, 10, f * (0.2 + k * 0.2));
+    const ear = ellipse(x + f * s * (0.38 + k * 0.1), y - s * 1.05, s * 0.075, s * 0.25, 10, f * (0.2 + k * 0.2));
     p.fill(ear, color, { w: 3, p: 1, passes: 1 });
-    p.outline(ear, { w: 1.5, p: 0.8 });
+    p.glaze(ellipse(x + f * s * (0.38 + k * 0.1), y - s * 1.04, s * 0.035, s * 0.15, 8, f * (0.2 + k * 0.2)), C.blush, 0.6);
+    p.outline(ear, { w: 1.4, p: 0.8 });
   }
   p.fill(body, color, { w: 5, p: 1 });
   p.fill(head, color, { w: 3, p: 1, passes: 1 });
-  p.spot(x - f * s * 0.48, y - s * 0.38, s * 0.12, C.ivory);
-  p.outline(body, { w: 1.6, p: 0.8 });
-  p.outline(head, { w: 1.6, p: 0.8 });
-  p.dot(x + f * s * 0.52, y - s * 0.68, 1.6, 'dark');
+  p.spot(x - f * s * 0.48, y - s * 0.38, s * 0.13, C.ivory);
+  p.outline(body, { w: 1.5, p: 0.8 });
+  p.outline(head, { w: 1.5, p: 0.8 });
+  p.dot(x + f * s * 0.52, y - s * 0.68, 1.8, 'dark');
+  p.dot(x + f * s * 0.54, y - s * 0.7, 0.7, 'white', 0.9);
 }
 
 /** Long-legged wading bird (heron, ibis). */

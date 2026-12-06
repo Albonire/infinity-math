@@ -1,8 +1,8 @@
-import { Pt, circle, ellipse, rect, thicken } from '../engine/geom';
+import { Pt, circle, ellipse, rect, smooth, thicken } from '../engine/geom';
 import { C, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
 import { lerp, rng } from '../engine/rng';
-import { curtain, floor, shelf, table } from '../kit/build';
+import { archShape, curtain, floor, shelf, table } from '../kit/build';
 import { cloud, grassTufts, land, sky, tree } from '../kit/nature';
 import { cat, person } from '../kit/people';
 import { book, candle, prism } from '../kit/props';
@@ -96,19 +96,49 @@ function draw(p: Painter): void {
   const clock = circle(-760, -440, 50, 30);
   p.fill(clock, C.ivory, { w: 5, p: 1, passes: 1 });
   p.outline(clock, { ink: 'sepia', w: 2.4, p: 0.85 });
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    const inner = i % 3 === 0 ? 37 : 41;
+    p.pen([[-760 + Math.cos(a) * inner, -440 + Math.sin(a) * inner], [-760 + Math.cos(a) * 46, -440 + Math.sin(a) * 46]], { ink: 'sepia', w: i % 3 === 0 ? 2 : 1.3, p: 0.75, dots: false, wobble: 0 });
+  }
   p.pen([[-760, -440], [-760, -474]], { ink: 'dark', w: 2.4, p: 0.9, dots: false, wobble: 0 });
   p.pen([[-760, -440], [-736, -432]], { ink: 'dark', w: 2.4, p: 0.9, dots: false, wobble: 0 });
-  const fire = rect(-800, 230, 230, 200);
+  p.spot(-760, -440, 4, C.brass);
+  // stone-framed arched hearth fireplace with wooden mantelpiece
+  p.glaze(ellipse(-685, 438, 130, 22, 20), C.cocoa, 0.24);
+  const fire = rect(-800, 226, 232, 204);
   p.fill(fire, C.brick, { w: 10, p: 1 });
-  const hearth = rect(-760, 280, 150, 150);
+  p.clip(fire, () => {
+    for (let y = 248; y < 430; y += 26) {
+      p.pen([[-800, y], [-568, y]], { ink: 'sepia', w: 1.3, p: 0.42, dots: false });
+    }
+  });
+  p.outline(fire, { w: 2, p: 0.82 });
+  const mantel = rect(-812, 206, 256, 24);
+  p.fill(mantel, C.umber, { w: 7, p: 1, angle: 4 });
+  p.glaze(rect(-810, 208, 252, 6), shade(C.umber, 0.2), 0.35);
+  p.outline(mantel, { w: 2, p: 0.85 });
+  const stoneTrim = archShape(-684, 430, 166, 152, 'round');
+  p.fill(stoneTrim, C.stone, { w: 6, p: 1, passes: 1 });
+  p.outline(stoneTrim, { ink: 'sepia', w: 1.8, p: 0.78 });
+  const hearth = archShape(-684, 430, 138, 132, 'round');
   p.fill(hearth, C.cocoa, { w: 8, p: 1 });
-  p.outline(fire, { w: 2, p: 0.8 });
+  p.outline(hearth, { ink: 'dark', w: 1.8, p: 0.8 });
+  // crossed firewood logs in the grate
+  p.wax([[-738, 424], [-634, 404]], C.bark, { w: 14, p: 1, hand: 0.2 });
+  p.wax([[-732, 404], [-638, 424]], shade(C.bark, -0.15), { w: 13, p: 1, hand: 0.2 });
   p.layer('fire', { rho: 1 });
   p.with({ glow: 1 }, () => {
-    p.light(-685, 400, 160, C.tangerine, 0.4);
-    p.spot(-700, 410, 30, C.tangerine);
-    p.spot(-670, 400, 22, C.marigold);
-    p.spot(-690, 380, 14, C.lemon);
+    p.light(-684, 396, 210, C.tangerine, 0.34);
+    p.light(-684, 432, 160, C.marigold, 0.24);
+    const f1 = smooth([[-724, 418], [-718, 376], [-698, 344], [-684, 316], [-666, 352], [-648, 378], [-644, 418]], true, 2);
+    const f2 = smooth([[-710, 418], [-702, 382], [-686, 342], [-668, 374], [-660, 418]], true, 2);
+    const f3 = smooth([[-698, 416], [-692, 392], [-684, 368], [-674, 390], [-672, 416]], true, 2);
+    p.fill(f1, C.tangerine, { w: 6, p: 1, angle: 84 });
+    p.fill(f2, C.marigold, { w: 5, p: 1, angle: 84 });
+    p.fill(f3, C.lemon, { w: 4, p: 1, passes: 1 });
+    p.fill(ellipse(-684, 402, 12, 16, 12), C.ivory, { w: 3, p: 1, passes: 1 });
+    for (const [sx, sy] of [[-700, 326], [-674, 310], [-660, 336]] as const) p.spot(sx, sy, 3.2, C.lemon);
   });
 
   // ---------------------------------------------------------------- the way in: the shutters
@@ -147,6 +177,17 @@ function draw(p: Painter): void {
   p.layer('candle', { rho: 1.2 });
   candle(p, 380, 240, 60);
   p.layer('near');
+  // Newton's high-back wooden study chair
+  p.glaze(ellipse(492, 494, 72, 16, 18), C.indigo, 0.22);
+  p.wax([[534, 178], [542, 490]], C.bark, { w: 11, p: 1, hand: 0.15 });
+  p.wax([[446, 360], [438, 490]], shade(C.bark, -0.1), { w: 10, p: 1, hand: 0.15 });
+  p.wax([[442, 434], [538, 434]], shade(C.bark, -0.15), { w: 7, p: 0.95, hand: 0.15 });
+  for (const ry of [212, 258, 304]) {
+    p.wax([[506, ry], [538, ry]], C.umber, { w: 9, p: 1, hand: 0.15 });
+  }
+  const chairSeat = rect(434, 344, 114, 18);
+  p.fill(chairSeat, C.umber, { w: 6, p: 1, passes: 1 });
+  p.outline(chairSeat, { w: 1.8, p: 0.82 });
   person(p, {
     x: 480,
     y: 490,
@@ -168,7 +209,6 @@ function draw(p: Painter): void {
   p.layer('newton-arm');
   p.wax([[240, 220], [200, 170]], C.ivory, { w: 4, p: 1, hand: 0 });
   p.layer('near');
-  p.wax([[530, 350], [540, 490]], C.bark, { w: 10, p: 1 });
   p.layer('cat', { rho: 1.2, anim: { pivot: [-420, 500], rot: [0.03, 3.2, 0] } });
   cat(p, -420, 500, 90, C.charcoal, 1);
 

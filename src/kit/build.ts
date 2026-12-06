@@ -84,6 +84,7 @@ export function floor(
 
 /** Greek column with fluting, a capital and a base. */
 export function column(p: Painter, x: number, yBase: number, h: number, w: number, color: string = C.ivory, order: 'doric' | 'ionic' = 'ionic'): void {
+  p.glaze(ellipse(x + w * 0.08, yBase + 2, w * 0.78, Math.max(6, w * 0.16), 20), C.indigo, 0.18);
   const shaft: Pt[] = [
     [x - w * 0.5, yBase - h * 0.06],
     [x - w * 0.44, yBase - h * 0.9],
@@ -91,16 +92,19 @@ export function column(p: Painter, x: number, yBase: number, h: number, w: numbe
     [x + w * 0.5, yBase - h * 0.06],
   ];
   p.fill(shaft, color, { w: 10, angle: 88, p: 1 });
-  p.fill(
-    [
-      [x + w * 0.15, yBase - h * 0.06],
-      [x + w * 0.14, yBase - h * 0.9],
-      [x + w * 0.44, yBase - h * 0.9],
-      [x + w * 0.5, yBase - h * 0.06],
-    ],
-    shade(color, -0.12),
-    { w: 8, angle: 88, p: 0.8, passes: 1, under: 0.3 }
-  );
+  p.clip(shaft, () => {
+    p.glaze(rect(x - w * 0.5, yBase - h * 0.9, w * 0.34, h * 0.85), shade(color, 0.16), 0.32);
+    p.fill(
+      [
+        [x + w * 0.15, yBase - h * 0.06],
+        [x + w * 0.14, yBase - h * 0.9],
+        [x + w * 0.44, yBase - h * 0.9],
+        [x + w * 0.5, yBase - h * 0.06],
+      ],
+      shade(color, -0.14),
+      { w: 8, angle: 88, p: 0.8, passes: 1, under: 0.3 }
+    );
+  });
   for (let i = 1; i < 5; i++) {
     const t = i / 5 - 0.5;
     p.pen([[x + t * w * 0.95, yBase - h * 0.08], [x + t * w * 0.85, yBase - h * 0.88]], { ink: 'light', w: 1.5, p: 0.55, dots: false });
@@ -181,8 +185,10 @@ export function house(
 ): void {
   const wall = rect(x - w / 2, y - h, w, h);
   const wallC = o.wall ?? C.cream;
+  p.glaze(ellipse(x, y + 3, w * 0.54, Math.max(6, w * 0.06), 18), C.indigo, 0.16);
   p.fill(wall, wallC, { w: 10, angle: 75, p: 0.95 });
-  p.fill(rect(x + w * 0.2, y - h, w * 0.3, h), shade(wallC, -0.1), { w: 8, p: 0.6, passes: 1, under: 0.2 });
+  p.fill(rect(x + w * 0.2, y - h, w * 0.3, h), shade(wallC, -0.11), { w: 8, p: 0.6, passes: 1, under: 0.2 });
+  p.glaze(rect(x - w / 2, y - h, w, Math.max(8, h * 0.07)), C.indigo, 0.14);
   const roofC = o.roof ?? C.brick;
   const kind = o.roofKind ?? 'gable';
   let roof: Pt[] = [];
@@ -248,34 +254,45 @@ export function house(
 }
 
 export function table(p: Painter, x: number, y: number, w: number, h: number, color: string = C.umber, cloth?: string): Pt[] {
+  p.glaze(ellipse(x, y + 5, w * 0.52, Math.max(12, h * 0.095), 24), C.indigo, 0.18);
   const top = rect(x - w / 2, y - h, w, h * 0.12);
   for (const s of [-1, 1]) {
     const leg = rect(x + s * w * 0.42 - w * 0.025, y - h * 0.9, w * 0.05, h * 0.9);
-    p.fill(leg, shade(color, -0.1), { w: 5, angle: 88, p: 1, passes: 1 });
+    p.fill(leg, shade(color, -0.12), { w: 5, angle: 88, p: 1, passes: 1 });
+    p.glaze(rect(x + s * w * 0.42 - w * 0.025, y - h * 0.9, w * 0.05, h * 0.12), C.cocoa, 0.28);
     p.outline(leg, { w: 1.8, p: 0.8 });
   }
   p.fill(top, color, { w: 7, angle: 5, p: 1 });
+  p.glaze(rect(x - w / 2 + 2, y - h + 2, w - 4, Math.max(4, h * 0.035)), shade(color, 0.2), 0.36);
   p.outline(top, { w: 2, p: 0.85 });
   if (cloth) {
     const cl: Pt[] = [[x - w / 2 - 6, y - h], [x + w / 2 + 6, y - h], [x + w / 2 + 10, y - h * 0.55], [x - w / 2 - 10, y - h * 0.55]];
     p.fill(cl, cloth, { w: 7, angle: 80, p: 1 });
+    p.glaze(rect(x - w / 2 - 8, y - h * 0.65, w + 16, h * 0.1), shade(cloth, -0.18), 0.22);
     p.outline(cl, { w: 2, p: 0.8 });
   }
   return top;
 }
 
 export function stool(p: Painter, x: number, y: number, w: number, h: number, color: string = C.umber): void {
-  for (const s of [-1, 1]) p.wax([[x + s * w * 0.35, y - h], [x + s * w * 0.45, y]], shade(color, -0.1), { w: w * 0.12, p: 1, hand: 0.2 });
+  p.glaze(ellipse(x, y + 3, w * 0.56, Math.max(7, w * 0.14), 18), C.indigo, 0.2);
+  for (const s of [-1, 1]) p.wax([[x + s * w * 0.35, y - h], [x + s * w * 0.45, y]], shade(color, -0.12), { w: w * 0.12, p: 1, hand: 0.2 });
+  p.wax([[x - w * 0.4, y - h * 0.36], [x + w * 0.4, y - h * 0.36]], shade(color, -0.18), { w: Math.max(4, w * 0.08), p: 0.95, hand: 0.15 });
   const seat = rect(x - w / 2, y - h - h * 0.12, w, h * 0.14);
   p.fill(seat, color, { w: 5, p: 1, passes: 1 });
+  p.glaze(rect(x - w / 2 + 2, y - h - h * 0.12 + 1, w - 4, Math.max(3, h * 0.04)), shade(color, 0.2), 0.32);
   p.outline(seat, { w: 1.8, p: 0.8 });
 }
 
 export function shelf(p: Painter, x: number, y: number, w: number, h: number, rows: number, kind: 'books' | 'scrolls' | 'tablets' | 'jars', seed = 'shelf'): void {
   const R = rng(seed, x, y);
+  p.glaze(ellipse(x, y + 4, w * 0.54, 10, 18), C.indigo, 0.2);
   const frame = rect(x - w / 2, y - h, w, h);
   p.fill(frame, C.umber, { w: 9, angle: 85, p: 1 });
   p.outline(frame, { w: 2, p: 0.8 });
+  const cornice = rect(x - w / 2 - 8, y - h - 10, w + 16, 12);
+  p.fill(cornice, shade(C.umber, 0.12), { w: 5, p: 1, passes: 1 });
+  p.outline(cornice, { w: 1.6, p: 0.78 });
   const rh = h / rows;
   for (let r = 0; r < rows; r++) {
     const by = y - h + (r + 1) * rh - 6;
@@ -348,7 +365,16 @@ export function rug(p: Painter, x: number, y: number, w: number, h: number, colo
 
 export function curtain(p: Painter, x0: number, x1: number, y0: number, y1: number, color: string): void {
   const sh: Pt[] = [[x0, y0], [x1, y0], [lerp(x0, x1, 0.65), lerp(y0, y1, 0.55)], [lerp(x0, x1, 0.75), y1], [x0, y1]];
-  p.fill(smooth(sh, true, 2), color, { w: 8, angle: 85, p: 1 });
-  for (let i = 1; i < 4; i++) p.pen([[lerp(x0, x1, i / 5), y0], [lerp(x0, x1, i / 6) * 0.9 + x0 * 0.1, y1]], { ink: 'dark', w: 1.4, p: 0.4, dots: false });
-  p.outline(smooth(sh, true, 2), { w: 2, p: 0.8 });
+  const draped = smooth(sh, true, 2);
+  p.fill(draped, color, { w: 8, angle: 85, p: 1 });
+  p.clip(draped, () => {
+    for (let i = 1; i < 4; i++) {
+      const fx0 = lerp(x0, x1, i / 4.6);
+      const fx1 = lerp(x0, x1, i / 5.4) * 0.9 + x0 * 0.1;
+      p.wax([[fx0 - 5, y0], [fx1 - 5, y1]], shade(color, 0.18), { w: 8, p: 0.42, hand: 0.2 });
+      p.wax([[fx0 + 4, y0], [fx1 + 4, y1]], shade(color, -0.22), { w: 7, p: 0.36, hand: 0.2 });
+      p.pen([[fx0, y0], [fx1, y1]], { ink: 'dark', w: 1.3, p: 0.35, dots: false });
+    }
+  });
+  p.outline(draped, { w: 2, p: 0.8 });
 }

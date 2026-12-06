@@ -106,6 +106,9 @@ export class ZoomView {
   private pointer: [number, number] = [0, 0];
   private look: [number, number] = [0, 0];
   private lost = false;
+  private isSoftGL = false;
+  private softTimer = 0;
+  private softDrawn = '';
 
   constructor(canvas: HTMLCanvasElement, cb: Callbacks, opts: { era: number; paused: boolean; reducedMotion: boolean }) {
     this.canvas = canvas;
@@ -129,14 +132,22 @@ export class ZoomView {
     if (this.isGL) {
       canvas.addEventListener('webglcontextlost', this.onLost);
       canvas.addEventListener('webglcontextrestored', this.onRestored);
+      try {
+        const gl = (be as GLCompositor).gl;
+        const ext = gl.getExtension('WEBGL_debug_renderer_info');
+        const name = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || '');
+        this.isSoftGL = /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(name);
+      } catch {
+        this.isSoftGL = false;
+      }
     }
 
     const big = Math.max(window.screen?.width ?? 1280, window.screen?.height ?? 800) * Math.min(2, window.devicePixelRatio || 1);
     const small = big <= 1600 || (navigator as { deviceMemory?: number }).deviceMemory! <= 4;
-    this.sizes = small ? { base: 1536, hi: 1152 } : { base: 2048, hi: 1600 };
+    this.sizes = this.isSoftGL ? { base: 1024, hi: 768 } : small ? { base: 1536, hi: 1152 } : { base: 2048, hi: 1600 };
 
     const canWork = typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined' && 'transferToImageBitmap' in OffscreenCanvas.prototype;
-    const count = canWork ? Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1)) : 0;
+    const count = canWork ? (this.isSoftGL ? 1 : Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1))) : 0;
     for (let i = 0; i < count; i++) {
       try {
         const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
@@ -198,6 +209,7 @@ export class ZoomView {
   dispose(): void {
     this.disposed = true;
     cancelAnimationFrame(this.raf);
+    clearTimeout(this.softTimer);
     this.resizeObs?.disconnect();
     this.canvas.removeEventListener('webglcontextlost', this.onLost);
     this.canvas.removeEventListener('webglcontextrestored', this.onRestored);
@@ -249,6 +261,11 @@ export class ZoomView {
     const b = wrapIndex(base, COUNT);
     const at = (d: number) => wrapIndex(b + d, COUNT);
     const hi = (i: number) => this.lodsOf(i).filter((l) => l > 0).map((l) => [i, l] as [number, number]);
+    if (this.isSoftGL) {
+      const list: Array<[number, number]> = [[b, 0], [at(1), 0]];
+      if (f > 0.15) list.push(...hi(b));
+      return list;
+    }
     const list: Array<[number, number]> = [[b, 0], [at(1), 0], ...hi(b), [at(2), 0]];
     if (f > 0.5) list.push(...hi(at(1)));
     list.push([at(-1), 0]);
@@ -440,7 +457,7 @@ export class ZoomView {
     const b = wrapIndex(base, COUNT);
     const ready = this.has(b, 0) && this.has(wrapIndex(base + 1, COUNT), 0);
     if (!this.paused && ready && this.intro >= 1) this.target += dt * driftSpeed(f, DRIFT);
-    if (this.has(wrapIndex(Math.floor(this.z), COUNT), 0) && this.intro < 1) this.intro = Math.min(1, this.intro + dt * 0.24);
+    if (this.has(wrapIndex(Math.floor(this.z), COUNT), 0) && this.intro < 1) this.intro = Math.min(1, this.intro + dt * (this.isSoftGL ? 0.9 : 0.24));
 
     const prevZ = this.z;
     if (this.reducedMotion) {
@@ -457,7 +474,19 @@ export class ZoomView {
     const prevBase = Math.floor(prevZ);
     if (Math.floor(this.z) !== prevBase || Math.floor(this.target) !== prevBase) this.schedule();
 
-    if (!this.lost) this.draw();
+    const idle = this.paused && this.intro >= 1 && Math.abs(this.target - this.z) < 1e-4 && this.arrivals.length === 0;
+    if (!this.lost) {
+      if ((this.isSoftGL || !this.isGL || this.reducedMotion) && idle) {
+        const sig = `${this.z.toFixed(4)}:${this.canvas.width}x${this.canvas.height}:${this.scenes[wrapIndex(Math.floor(this.z), COUNT)].lods.size}`;
+        if (sig !== this.softDrawn) {
+          this.draw();
+          this.softDrawn = sig;
+        }
+      } else {
+        this.draw();
+        this.softDrawn = '';
+      }
+    }
 
     const zs = splitProgress(this.z);
     const era = wrapIndex(zs.f > SWITCH_AT ? zs.base + 1 : zs.base, COUNT);
@@ -465,7 +494,13 @@ export class ZoomView {
       this.lastEra = era;
       this.cb.onEra(era);
     }
-    this.raf = requestAnimationFrame(this.tick);
+    if (this.isSoftGL || (!this.isGL && idle)) {
+      this.softTimer = window.setTimeout(() => {
+        if (!this.disposed) this.raf = requestAnimationFrame(this.tick);
+      }, idle ? 250 : 120);
+    } else {
+      this.raf = requestAnimationFrame(this.tick);
+    }
   };
 
   private draw(): void {
@@ -477,7 +512,14 @@ export class ZoomView {
     const S = this.scenes[b];
     be.time = this.time;
     be.boilK = Math.floor(this.time * 6);
-    be.boil = this.reducedMotion ? 0 : 1.1 * this.dpr;
+    be.boil = this.reducedMotion ? 0 : 1.0 * this.dpr;
+    if (this.isGL) {
+      (be as GLCompositor).lightDir = [
+        -0.36 + this.look[0] * 0.22,
+        -0.42 + this.look[1] * 0.18,
+        0.84,
+      ];
+    }
     be.begin(W, H, S.paper);
     if (!S.meta || !S.lods.has(0)) return;
     const X = baseAffine(W, H, f, LINKS[b]);

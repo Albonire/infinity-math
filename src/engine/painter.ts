@@ -349,7 +349,9 @@ export class Painter {
       return { period, amp: o.amp, lattice };
     });
     const field = new Float32Array(S * S);
+    const weaveFreq = clamp(Math.round(S / Math.max(2.2, 2.8 * px)), 18, 96);
     for (let j = 0; j < S; j++) {
+      const wy = Math.sin((j / S) * weaveFreq * TAU);
       for (let i = 0; i < S; i++) {
         let v = 0;
         for (const o of octaves) {
@@ -368,16 +370,19 @@ export class Painter {
           const d = o.lattice[((y0 + 1) % P) * P + ((x0 + 1) % P)];
           v += o.amp * (a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy);
         }
-        field[j * S + i] = v;
+        // Subtle woven linen warp & weft tooth blended with organic cold-press cotton grain
+        const wx = Math.sin((i / S) * weaveFreq * TAU);
+        const weave = 0.5 + 0.5 * (wx * 0.55 + wy * 0.45 + 0.35 * wx * wy);
+        field[j * S + i] = v * 0.84 + weave * 0.16;
       }
     }
     // Three pressures: light leaves lots of paper, heavy covers almost all of it.
-    for (const th of [0.5, 0.4, 0.3]) {
+    for (const th of [0.49, 0.39, 0.29]) {
       const cv = this.makeCanvas(S, S);
       const cx = cv.getContext('2d') as Ctx2D;
       const img = cx.createImageData(S, S);
       for (let k = 0; k < S * S; k++) {
-        const a = clamp((field[k] - (th - 0.07)) / 0.14, 0, 1);
+        const a = clamp((field[k] - (th - 0.085)) / 0.17, 0, 1);
         img.data[k * 4] = 255;
         img.data[k * 4 + 1] = 255;
         img.data[k * 4 + 2] = 255;
@@ -566,12 +571,12 @@ export class Painter {
           ]);
         }
       }
-      ctx.lineWidth = w * (isCross ? 0.8 : 1);
-      ctx.globalAlpha = isCross ? 0.55 : 1;
+      ctx.lineWidth = w * (isCross ? 0.72 : pass === 0 ? 1.0 : 0.82);
+      ctx.globalAlpha = isCross ? 0.48 : pass === 0 ? 0.88 : 0.76;
       for (const [key, lines] of buckets) {
         const [color, v] = key.split('|');
-        const c = vary > 0 ? shade(color, (v === '0' ? 1 : -1) * vary * (pass % 2 === 0 ? 1 : 0.6)) : color;
-        ctx.strokeStyle = this.placePattern(this.pattern(c, isCross ? p * 0.7 : p), R);
+        const c = vary > 0 ? shade(color, (v === '0' ? 1 : -1) * vary * (pass % 2 === 0 ? 1.15 : 0.7)) : color;
+        ctx.strokeStyle = this.placePattern(this.pattern(c, isCross ? p * 0.65 : p * (pass === 0 ? 0.92 : 0.78)), R);
         ctx.beginPath();
         for (const [s, m, e] of lines) {
           ctx.moveTo(s[0], s[1]);
@@ -705,6 +710,9 @@ export class Painter {
     const [rr, gg, bb] = hexToRgb(color);
     const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
     g.addColorStop(0, `rgba(${rr},${gg},${bb},${alpha})`);
+    g.addColorStop(0.28, `rgba(${rr},${gg},${bb},${(alpha * 0.68).toFixed(4)})`);
+    g.addColorStop(0.58, `rgba(${rr},${gg},${bb},${(alpha * 0.28).toFixed(4)})`);
+    g.addColorStop(0.82, `rgba(${rr},${gg},${bb},${(alpha * 0.07).toFixed(4)})`);
     g.addColorStop(1, `rgba(${rr},${gg},${bb},0)`);
     ctx.save();
     ctx.fillStyle = g;

@@ -2,7 +2,7 @@ import { Pt, circle, ellipse, rect, spline } from '../engine/geom';
 import { C, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
 import { TAU, rng } from '../engine/rng';
-import { table } from '../kit/build';
+import { stool, table } from '../kit/build';
 import { cloud, sky, stars } from '../kit/nature';
 import { cat, person } from '../kit/people';
 import { blackboard, fairyLights, laptop, potPlant } from '../kit/props';
@@ -40,6 +40,7 @@ function skyline(p: Painter, base: number): void {
 
 function telescope(p: Painter, x: number, y: number, aim: Pt): Pt {
   const top = y - 320;
+  p.glaze(ellipse(x, y + 4, 96, 16, 20), C.indigo, 0.22);
   for (const dx of [-80, 0, 80]) p.wax([[x, top + 10], [x + dx, y]], C.charcoal, { w: 8, p: 1, hand: 0 });
   const dx = aim[0] - x;
   const dy = aim[1] - top;
@@ -80,9 +81,11 @@ function draw(p: Painter): void {
   p.layer('city', { rho: 0.78 });
   skyline(p, ROOF);
 
-  // the moon's glow over everything
+  // the moon's glow over everything — silky multi-layer atmospheric moonbeams
   p.layer('halo');
-  for (let i = 0; i < 6; i++) p.glaze(circle(P.x, P.y, MOON_R + 30 + i * 70, 60), [C.ivory, C.mist, C.lilac][i % 3], 0.1);
+  p.light(P.x, P.y, MOON_R * 3.1, C.lilac, 0.2);
+  p.light(P.x, P.y, MOON_R * 2.1, C.mist, 0.26);
+  p.light(P.x, P.y, MOON_R * 1.4, C.ivory, 0.34);
 
   // ---------------------------------------------------------------- the roof terrace
   p.layer('main');
@@ -119,15 +122,18 @@ function draw(p: Painter): void {
   p.layer('veil', { veil: true });
   const face = offset(MOON, 8);
   p.fill(face, '#f3ecd6', { w: 14, angle: 30, p: 1, under: 0.95 });
-  const maria: Array<[number, number, number, number]> = [[-0.35, -0.3, 0.32, 0.22], [0.1, -0.35, 0.26, 0.18], [0.25, 0.05, 0.3, 0.24], [-0.2, 0.25, 0.24, 0.14], [0.45, 0.45, 0.14, 0.12]];
-  for (const [u, v, a, b] of maria) p.fill(ellipse(P.x + u * MOON_R, P.y + v * MOON_R, a * MOON_R, b * MOON_R, 24, R() * 0.6), C.ash, { w: 8, p: 0.6, passes: 1, under: 0.5 });
-  for (let i = 0; i < 9; i++) {
-    const a = R() * TAU;
-    const d = R() * MOON_R * 0.75;
-    const r = MOON_R * (0.04 + R() * 0.06);
-    p.pen(circle(P.x + Math.cos(a) * d, P.y + Math.sin(a) * d, r, 14), { ink: 'sepia', w: 1.4, p: 0.4, dots: false, closed: true });
-  }
-  p.glaze(ellipse(P.x + MOON_R * 0.3, P.y + MOON_R * 0.25, MOON_R * 0.8, MOON_R * 0.8, 40), C.lilac, 0.18);
+  p.clip(face, () => {
+    const maria: Array<[number, number, number, number]> = [[-0.35, -0.3, 0.32, 0.22], [0.1, -0.35, 0.26, 0.18], [0.25, 0.05, 0.3, 0.24], [-0.2, 0.25, 0.24, 0.14], [0.45, 0.45, 0.14, 0.12]];
+    for (const [u, v, a, b] of maria) p.fill(ellipse(P.x + u * MOON_R, P.y + v * MOON_R, a * MOON_R, b * MOON_R, 24, R() * 0.6), C.ash, { w: 8, p: 0.55, passes: 1, under: 0.45 });
+    for (let i = 0; i < 9; i++) {
+      const a = R() * TAU;
+      const d = R() * MOON_R * 0.72;
+      const r = MOON_R * (0.04 + R() * 0.055);
+      p.pen(circle(P.x + Math.cos(a) * d, P.y + Math.sin(a) * d, r, 14), { ink: 'sepia', w: 1.3, p: 0.38, dots: false, closed: true });
+    }
+    p.glaze(ellipse(P.x + MOON_R * 0.36, P.y + MOON_R * 0.26, MOON_R * 0.92, MOON_R * 0.92, 40), C.lilac, 0.22);
+    p.glaze(ellipse(P.x - MOON_R * 0.3, P.y - MOON_R * 0.28, MOON_R * 0.56, MOON_R * 0.48, 32), C.white, 0.2);
+  });
 
   p.layer('rim');
   p.wax([...offset(MOON, 4), offset(MOON, 4)[0]], C.ivory, { w: 12, p: 1, hand: 0.3 });
@@ -153,9 +159,15 @@ function draw(p: Painter): void {
   });
   table(p, 360, 520, 460, 180, C.ivory);
   laptop(p, 370, 350, 300, ['theorem infinitos_primos (n : ℕ) :', '    ∃ p, n ≤ p ∧ p.Prime :=', '  Nat.exists_infinite_primes n', '-- sin errores']);
+  p.glaze(ellipse(580, 342, 24, 6, 14), C.indigo, 0.2);
   const mug = rect(560, 300, 40, 40);
   p.fill(mug, C.red, { w: 4, p: 1, passes: 1 });
+  p.pen(spline([[600, 308], [614, 314], [614, 326], [600, 332]], 4), { ink: 'dark', w: 2.2, p: 0.85, dots: false });
   p.outline(mug, { w: 1.6, p: 0.8 });
+  // warm coffee steam curls
+  p.pen(spline([[574, 294], [568, 280], [576, 268]], 4), { ink: C.ivory, w: 1.8, p: 0.55, dots: false });
+  p.pen(spline([[588, 292], [594, 278], [586, 264]], 4), { ink: C.ivory, w: 1.6, p: 0.45, dots: false });
+  stool(p, 640, 530, 88, 128, C.charcoal);
   person(p, {
     x: 640,
     y: 530,

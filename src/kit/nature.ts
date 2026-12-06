@@ -7,7 +7,7 @@ export const FULL: Pt[] = rect(-820, -820, 1640, 1640);
 
 /** Whole-canvas sky from top to a given y, as a dithered crayon gradient. */
 export function sky(p: Painter, stops: Stop[], bottom = 820, o: { angle?: number; w?: number } = {}): void {
-  p.bands(rect(-820, -820, 1640, bottom + 820), stops, { axis: 90, angle: o.angle ?? 8, w: o.w ?? 26, len: 220, under: 0.75, p: 0.95 });
+  p.bands(rect(-820, -820, 1640, bottom + 820), stops, { axis: 90, angle: o.angle ?? 4, w: o.w ?? 22, len: 260, under: 0.84, p: 0.92 });
 }
 
 /** Ridge line generator: a jagged or rolling horizon between x0 and x1. */
@@ -39,24 +39,28 @@ export function land(
 /** Puffy storybook cloud with a warm underside. */
 export function cloud(p: Painter, x: number, y: number, w: number, h: number, o: { under?: string; body?: string; seed?: string; ink?: boolean } = {}): void {
   const R = rng('cloud', x, y, o.seed ?? '');
-  const parts = 3 + Math.floor(R() * 3);
+  const parts = 4 + Math.floor(R() * 2);
   const shapes: Pt[][] = [];
   for (let i = 0; i < parts; i++) {
     const t = parts === 1 ? 0.5 : i / (parts - 1);
-    const cx = x - w / 2 + w * (0.15 + 0.7 * t);
-    const rr = h * (0.45 + 0.4 * Math.sin(t * Math.PI)) * (0.8 + R() * 0.3);
-    shapes.push(blob(cx, y - rr * 0.35, rr * 1.15, rr, R, 0.06));
+    const cx = x - w / 2 + w * (0.14 + 0.72 * t);
+    const rr = h * (0.42 + 0.42 * Math.sin(t * Math.PI)) * (0.84 + R() * 0.24);
+    shapes.push(blob(cx, y - rr * 0.34, rr * 1.22, rr * 0.94, R, 0.05));
   }
-  const base = ellipse(x, y + h * 0.1, w * 0.5, h * 0.32, 32);
-  const all = [base, ...shapes];
-  for (const s of all) p.fill(s, o.under ?? C.peach, { w: 12, p: 0.9, angle: 5, passes: 1, under: 0.7 });
+  const base = ellipse(x, y + h * 0.09, w * 0.5, h * 0.28, 32);
+  const underC = o.under ?? C.peach;
+  const bodyC = o.body ?? C.ivory;
+  p.glaze(base, underC, 0.42);
+  for (const s of shapes) p.fill(s, underC, { w: 11, p: 0.78, angle: 4, passes: 1, under: 0.65 });
   for (const s of shapes) {
-    const top = s.map(([sx, sy]) => [sx, sy - h * 0.12] as Pt);
-    p.fill(top, o.body ?? C.ivory, { w: 12, p: 1, angle: 8, under: 0.85 });
+    const top = s.map(([sx, sy]) => [sx - w * 0.015, sy - h * 0.1] as Pt);
+    p.fill(top, bodyC, { w: 11, p: 0.92, angle: 6, under: 0.82 });
   }
+  const crest = shapes[Math.floor(parts / 2)];
+  const rim = crest.map(([sx, sy]) => [lerp(sx, x - w * 0.06, 0.35), lerp(sy, y - h * 0.58, 0.35)] as Pt);
+  p.glaze(rim, shade(bodyC, 0.14), 0.34);
   if (o.ink !== false) {
-    const top = shapes[Math.floor(parts / 2)];
-    p.pen(top.slice(Math.floor(top.length * 0.55), Math.floor(top.length * 0.95)), { ink: 'light', w: 2, p: 0.55, dots: false });
+    p.pen(crest.slice(Math.floor(crest.length * 0.56), Math.floor(crest.length * 0.92)), { ink: 'light', w: 1.7, p: 0.42, dots: false });
   }
 }
 
@@ -165,11 +169,15 @@ export function flowers(p: Painter, region: { x0: number; x1: number; y0: number
 /** Palm tree with a curved trunk and drooping fronds. */
 export function palm(p: Painter, x: number, y: number, h: number, lean = 0.15, seed = 'palm'): void {
   const R = rng(seed, x, y);
+  p.glaze(ellipse(x + h * 0.04, y + 3, h * 0.2, h * 0.045, 20), C.cocoa, 0.18);
   const top: Pt = [x + lean * h, y - h];
   const trunk = spline([[x, y], [x + lean * h * 0.2, y - h * 0.4], [x + lean * h * 0.65, y - h * 0.75], top], 6);
   const widths = trunk.map((_, i) => lerp(h * 0.075, h * 0.045, i / (trunk.length - 1)));
   const shape = thicken(trunk, widths);
   p.fill(shape, C.umber, { w: 8, angle: 80, p: 0.95 });
+  p.clip(shape, () => {
+    p.wax(trunk.map(([tx, ty]) => [tx - h * 0.02, ty] as Pt), shade(C.umber, 0.18), { w: h * 0.035, p: 0.55, hand: 0.15 });
+  });
   for (let i = 1; i < trunk.length - 1; i += 2) {
     const [tx, ty] = trunk[i];
     const ww = widths[i] * 0.55;
@@ -212,6 +220,7 @@ export function tree(
   const trunkC = o.trunk ?? C.bark;
   const tw = h * (kind === 'cypress' ? 0.05 : kind === 'pine' ? 0.06 : 0.08);
   const crownY = y - h * (kind === 'acacia' ? 0.82 : kind === 'cypress' ? 0.12 : 0.6);
+  p.glaze(ellipse(x + h * 0.03, y + 3, h * (kind === 'cypress' ? 0.14 : 0.24), h * 0.05, 20), C.indigo, 0.15);
   const trunk: Pt[] = [
     [x - tw, y],
     [x - tw * 0.6, crownY + 10],
@@ -219,6 +228,10 @@ export function tree(
     [x + tw, y],
   ];
   p.fill(trunk, trunkC, { w: 7, angle: 85, p: 0.95 });
+  p.clip(trunk, () => {
+    p.glaze(rect(x + tw * 0.05, crownY, tw, y - crownY + 4), shade(trunkC, -0.22), 0.34);
+    p.pen([[x - tw * 0.22, y - 4], [x - tw * 0.15, crownY + 14]], { ink: 'sepia', w: 1.3, p: 0.45, dots: false });
+  });
   p.outline(trunk, { w: 2, p: 0.7 });
   if (kind === 'acacia') {
     for (const s of [-1, 1]) {
@@ -266,10 +279,14 @@ export function tree(
   crowns.forEach((c, i) => {
     p.fill(c, colors[i % colors.length], { w: 12, angle: 30 + R() * 50, p: 0.95, cross: true });
   });
-  // light side
+  // cool underside shadow + warm sunlit crest clipped inside main crown
   const main = crowns[0];
-  const lit = main.map(([cx, cy]) => [lerp(cx, x - h * 0.08, 0.35), lerp(cy, crownY - h * 0.25, 0.35)] as Pt);
-  p.fill(lit, shade(colors[colors.length - 1], 0.25), { w: 9, p: 0.7, passes: 1, under: 0 });
+  p.clip(main, () => {
+    const shaded = main.map(([cx, cy]) => [cx + h * 0.06, cy + h * 0.14] as Pt);
+    p.glaze(shaded, shade(colors[0], -0.28), 0.22);
+    const lit = main.map(([cx, cy]) => [lerp(cx, x - h * 0.1, 0.38), lerp(cy, crownY - h * 0.26, 0.38)] as Pt);
+    p.fill(lit, shade(colors[colors.length - 1], 0.22), { w: 9, p: 0.68, passes: 1, under: 0 });
+  });
   p.outline(main, { w: 2, p: 0.75 });
   if (kind === 'apple' || o.fruit) {
     for (let i = 0; i < 14; i++) {
@@ -375,17 +392,26 @@ export function pebbles(p: Painter, region: { x0: number; x1: number; y0: number
 /** Moon or sun disc with crater/cheek shading. */
 export function disc(p: Painter, x: number, y: number, r: number, color: string, shadeColor: string, o: { craters?: boolean } = {}): void {
   const d = circle(x, y, r, 48);
-  p.fill(d, color, { w: 14, angle: 30, p: 1, under: 0.9 });
-  p.fill(ellipse(x + r * 0.25, y + r * 0.2, r * 0.7, r * 0.7, 32), shadeColor, { w: 10, p: 0.6, passes: 1, under: 0 });
-  if (o.craters) {
-    const R = rng('craters', x, y);
-    for (let i = 0; i < 6; i++) {
-      const a = R() * TAU;
-      const dd = R() * r * 0.6;
-      p.fill(ellipse(x + Math.cos(a) * dd, y + Math.sin(a) * dd, r * (0.08 + R() * 0.1), r * (0.07 + R() * 0.08)), shadeColor, { w: 5, p: 0.7, passes: 1 });
+  p.fill(d, color, { w: 12, angle: 28, p: 0.96, under: 0.92 });
+  p.clip(d, () => {
+    // soft crescent limb shading stays cleanly inside the disc (no fried-egg overhang)
+    p.glaze(ellipse(x + r * 0.36, y + r * 0.26, r * 0.92, r * 0.92, 36), shadeColor, 0.36);
+    p.glaze(ellipse(x - r * 0.28, y - r * 0.26, r * 0.56, r * 0.5, 28), shade(color, 0.16), 0.32);
+    if (o.craters) {
+      const R = rng('craters', x, y);
+      for (let i = 0; i < 6; i++) {
+        const a = R() * TAU;
+        const dd = (0.16 + R() * 0.52) * r;
+        const cx = x + Math.cos(a) * dd;
+        const cy = y + Math.sin(a) * dd;
+        const crx = r * (0.08 + R() * 0.09);
+        const cry = crx * (0.76 + R() * 0.2);
+        p.glaze(ellipse(cx, cy, crx, cry, 18), shadeColor, 0.32);
+        p.pen(arc(cx, cy, crx * 0.92, cry * 0.92, Math.PI * 0.85, Math.PI * 1.9, 10), { ink: 'sepia', w: 1.2, p: 0.35, dots: false });
+      }
     }
-  }
-  p.outline(d, { w: 2.4, p: 0.8 });
+  });
+  p.outline(d, { w: 2.1, p: 0.72 });
 }
 
 export function arcLine(cx: number, cy: number, r: number, a0: number, a1: number): Pt[] {
