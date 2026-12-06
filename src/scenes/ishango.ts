@@ -1,5 +1,5 @@
-import { Pt, blob, circle, ellipse, rect, smooth, spline, thicken } from '../engine/geom';
-import { C } from '../engine/palette';
+import { Pt, arc, blob, circle, ellipse, rect, smooth, spline, thicken } from '../engine/geom';
+import { C, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
 import { rng } from '../engine/rng';
 import { birds, disc, flowers, grassTufts, land, pebbles, reeds, ridge, sky, stars, streak, tree, water, glitter } from '../kit/nature';
@@ -51,15 +51,36 @@ function hut(p: Painter, x: number, y: number, s: number): void {
 }
 
 function hippo(p: Painter, x: number, y: number, s: number, f = 1): void {
-  const head = blob(x, y, s * 0.55, s * 0.26, rng('hippo', x), 0.05, 24);
-  p.fill(head, C.slate, { w: 6, p: 1 });
-  p.fill(ellipse(x + f * s * 0.38, y + s * 0.02, s * 0.22, s * 0.16, 16), C.blush, { w: 4, p: 0.8, passes: 1 });
-  for (const k of [-1, 1]) {
-    p.fill(ellipse(x - f * s * 0.2 + k * s * 0.12, y - s * 0.28, s * 0.07, s * 0.08, 10), C.slate, { w: 3, p: 1, passes: 1 });
+  // only the top shows: back, head, eye bumps, ears and nostrils above the waterline
+  const wl = y + s * 0.1;
+  const hump = ellipse(x - f * s * 0.62, y + s * 0.08, s * 0.5, s * 0.2, 20);
+  const head = blob(x + f * s * 0.1, y, s * 0.48, s * 0.22, rng('hippo', x), 0.05, 24);
+  const muzzle = ellipse(x + f * s * 0.55, y + s * 0.02, s * 0.26, s * 0.19, 18);
+  const eye = ellipse(x + f * s * 0.02, y - s * 0.22, s * 0.11, s * 0.1, 12);
+  const ears = [-1, 1].map((k) => ellipse(x - f * s * 0.2 + k * s * 0.07, y - s * 0.26, s * 0.05, s * 0.08, 10, k * 0.3));
+  const nostrils = [0, 1].map((k) => ellipse(x + f * s * (0.56 + k * 0.12), y - s * 0.14, s * 0.06, s * 0.045, 10));
+  p.clip(rect(x - s * 1.4, y - s, s * 2.8, wl - (y - s)), () => {
+    const piece = (sh: Pt[], color: string) => {
+      p.fill(sh, color, { w: 5, p: 1 });
+      p.outline(sh, { w: 1.6, p: 0.75 });
+    };
+    for (const e of ears) piece(e, shade(C.slate, -0.1));
+    piece(hump, shade(C.slate, -0.06));
+    piece(head, C.slate);
+    piece(eye, C.slate);
+    piece(muzzle, shade(C.slate, 0.06));
+    p.fill(ellipse(x + f * s * 0.62, y + s * 0.08, s * 0.16, s * 0.08, 12), C.blush, { w: 3, p: 0.7, passes: 1 });
+    for (const n of nostrils) p.fill(n, shade(C.slate, 0.1), { w: 2, p: 1, passes: 1 });
+    for (const n of nostrils) p.dot(n[0][0] - f * s * 0.05, y - s * 0.14, 1.6, 'dark');
+    p.dot(x + f * s * 0.05, y - s * 0.23, 2.4, 'dark');
+    p.dot(x + f * s * 0.065, y - s * 0.245, 0.9, 'white');
+  });
+  // the waterline and its ripples
+  for (let k = 0; k < 3; k++) {
+    const rx = s * (0.75 + k * 0.28);
+    p.pen(arc(x - f * s * 0.1, wl, rx, s * (0.07 + k * 0.03), 0, Math.PI, 18), { ink: 'light', w: 1.8 - k * 0.4, p: 0.7 - k * 0.15, dots: false });
   }
-  p.outline(head, { w: 2, p: 0.8 });
-  p.dot(x + f * s * 0.05, y - s * 0.1, 2.2, 'dark');
-  p.pen([[x - s * 0.6, y + s * 0.18], [x + s * 0.6, y + s * 0.2]], { ink: 'light', w: 2, p: 0.7, dots: false });
+  p.pen([[x - f * s * 1.1, wl], [x + f * s * 0.85, wl]], { ink: 'white', w: 2, p: 0.6, dots: false });
 }
 
 function canoe(p: Painter, x: number, y: number, s: number): void {
