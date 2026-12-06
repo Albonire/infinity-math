@@ -120,26 +120,54 @@ const uint FLAG_RADIAL = 8u;
 const uint FLAG_LANES = 16u;
 const uint FLAG_CORE = 32u;
 
-float hash1(float a, float b) { return h21(vec2(a * 0.7071 + 3.17, b * 1.3137 - 11.3)); }
+const vec3 PAPER_COL = vec3(0.955, 0.922, 0.848);
 
-/** The paper tooth, the same size on screen at any depth. */
-float tooth(vec2 p, float seed) {
+float hash1(float a, float b) { return h21(vec2(a * 0.7071 + 3.17, b * 1.3137 - 11.3)); }
+float n1(float x, float s) {
+  float i = floor(x);
+  float f = fract(x);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(hash1(i, s), hash1(i + 1.0, s), f) * 2.0 - 1.0;
+}
+
+/** Cellulose paper tooth (th, t0, low) sampled at two zoom-invariant octaves. */
+vec3 tooth3(vec2 p, float seed) {
   float lod = log2(max(1e-6, uUnitsPerPx * uGrainPx));
   float o = floor(lod);
   float fr = smoothstep(0.0, 1.0, lod - o);
-  float s0 = exp2(o) * 256.0;
+  float s0 = exp2(o) * 512.0;
   vec2 off = vec2(0.6180, 0.4142) * seed;
-  float g0 = texture(uTooth, p / s0 + off).r;
-  float g1 = texture(uTooth, p / (s0 * 2.0) + off * 1.7 + 0.37).r;
-  // two noises blended lose contrast in the middle; give it back
+  vec3 c0 = texture(uTooth, p / s0 + off).rgb;
+  vec3 c1 = texture(uTooth, p / (s0 * 2.0) + off * 1.7 + 0.37).rgb;
   float k = inversesqrt((1.0 - fr) * (1.0 - fr) + fr * fr);
-  return 0.5 + (mix(g0, g1, fr) - 0.5) * k;
+  vec3 m = clamp(vec3(0.5) + (mix(c0, c1, fr) - 0.5) * k, 0.0, 1.0);
+  float th = clamp(m.r + (m.b - 0.5) * 0.14, 0.0, 1.0);
+  return vec3(th, m.r, m.g);
 }
 
-/** How much wax the paper takes at a pressure (0..2): light pressure skips the pits. */
-float grain(vec2 p, float pr, float seed) {
-  float th = 0.51 - 0.2 * smoothstep(0.45, 1.0, pr);
-  return clamp((tooth(p, seed) - (th - 0.075)) / 0.15, 0.0, 1.0);
+/** Wax coverage over cellulose fibers: light pressure catches ridges, heavy pressure packs into pits. */
+float waxCover(float th, float low, float A, out float film) {
+  float r = min(0.99, 0.03 + (1.0 - (1.0 - A) * (1.0 - A)));
+  float tau = clamp((th - (1.0 - r)) / 0.24 + 0.5, 0.0, 1.0);
+  float pit = 0.0;
+  if (A > 0.44) {
+    pit = 0.78 * clamp((A - 0.44) / 0.36, 0.0, 1.0) * clamp(low / 0.14, 0.0, 1.0);
+  }
+  film = tau * (1.0 - exp(-3.8 * A));
+  return pit + (1.0 - pit) * tau * (0.72 + 0.28 * tau);
+}
+
+vec3 waxColor(vec3 col, float t0, float film) {
+  vec3 packed = col * (1.0 + (t0 - 0.5) * 0.09);
+  vec3 thin = mix(col, PAPER_COL, 0.22);
+  return mix(thin, packed, film);
+}
+
+/** Legacy pressure-to-coverage wrapper backed by real cellulose waxCover. */
+float grain(vec2 p, float pr, float seed, out vec3 tc, out float film) {
+  tc = tooth3(p, seed);
+  float A = clamp(0.14 + 0.68 * clamp(pr, 0.0, 1.35), 0.0, 0.985);
+  return waxCover(tc.x, tc.z, A, film);
 }
 
 vec3 shade(vec3 c, float t) {
@@ -150,6 +178,58 @@ vec4 over(vec4 dst, vec3 c, float a) {
   return vec4(c * a + dst.rgb * (1.0 - a), a + dst.a * (1.0 - a));
 }
 
+vec4 penRibbon(float s, float q, float w, float L, float seed, float pr) {
+  float sc = clamp(s, 0.0, L);
+  float e = L - sc;
+  // Natural nib/fountain-pen swell, head set-down pooling, and gentle tail flick
+  float headLen = min(L * 0.25, max(2.0, w * 2.2));
+  float tailLen = min(L * 0.32, max(2.5, w * 3.4));
+  float swell = 1.0 + 0.12 * sin(sc / max(6.0, w * 5.0) + seed * 1.9) + 0.06 * n1(sc / max(4.0, w * 3.0), seed + 17.0);
+  float wf = 1.0;
+  float af = 1.0;
+  if (headLen > 0.1 && sc < headLen) {
+    float u = sc / headLen;
+    wf *= 1.0 + 0.12 * sin(3.14159 * min(1.0, u * 1.3));
+  }
+  if (tailLen > 0.1 && e < tailLen) {
+    float u = clamp(e / tailLen, 0.0, 1.0);
+    wf *= 0.62 + 0.38 * pow(u, 0.65);
+    af *= 0.72 + 0.28 * pow(u, 0.55);
+  }
+  float d = abs(q);
+  if (s < 0.0) d = length(vec2(s / w, q));
+  else if (s > L) d = length(vec2((s - L) / w, q));
+  float edge = clamp(0.95 * swell * wf, 0.55, 1.02);
+  float aa = max(fwidth(d), 1e-4);
+  float line = 1.0 - smoothstep(edge - aa, edge + aa * 0.65, d);
+  if (line <= 0.0) discard;
+
+  // Subtle organic ink starvation along very long strokes
+  float starve = 1.0 - 0.22 * smoothstep(0.68, 0.95, n1(sc / max(14.0, w * 11.0), seed + 24.0) * 0.5 + 0.5);
+  float headPool = headLen > 0.1 ? 0.32 * (1.0 - clamp(sc / headLen, 0.0, 1.0)) : 0.0;
+  float D = (0.85 + 1.15 * clamp(pr, 0.25, 1.35)) * (0.76 + 0.24 * starve + headPool) * af * line;
+
+  vec3 tc = tooth3(v_p, seed);
+  float t0 = tc.y;
+  // Paper tooth catches softly on ink edges, while keeping the core crisp & legible
+  float sk = (0.48 * t0 * t0 + 0.35 * pow(t0, 5.0)) * smoothstep(0.18, 0.92, d);
+  float gate = clamp((D - sk) / 0.16 + 0.5, 0.0, 1.0);
+  float core = (1.0 - smoothstep(0.32, 0.58, d)) * float(v_m1.z) / 255.0;
+  gate = gate + core * (1.0 - gate);
+  if (gate <= 0.002) discard;
+
+  // Expressive ink density toning: deeper where pooled, slightly lifted where dry
+  float de = D * gate * (1.0 + (0.5 - t0) * 0.12);
+  vec3 c0 = v_colA.rgb;
+  float lum = dot(c0, vec3(0.299, 0.587, 0.114));
+  float keep = lum * lum;
+  vec3 lightCol = mix(c0, PAPER_COL, 0.18 * (1.0 - keep));
+  vec3 deepCol = c0 * mix(vec3(0.66, 0.69, 0.80), vec3(1.0), keep);
+  vec3 c = de < 1.15 ? mix(lightCol, c0, clamp(de / 1.15, 0.0, 1.0)) : mix(c0, deepCol, clamp((de - 1.15) / 1.1, 0.0, 1.0));
+  float a = v_colA.a * pow(clamp(de, 0.0, 1.0), 0.72) * gate;
+  return vec4(c * a, a);
+}
+
 vec4 ribbon() {
   float s = v_uv.x;
   float q = v_uv.y;
@@ -158,30 +238,74 @@ vec4 ribbon() {
   float seed = float(v_m0.y);
   float pr = float(v_m0.x) / 100.0;
   uint flags = v_m1.x;
-  // round caps past each end
+
+  if ((flags & FLAG_CORE) != 0u) {
+    return penRibbon(s, q, w, L, seed, pr);
+  }
+
+  float sc = clamp(s, 0.0, L);
+  float e = L - sc;
+  // Round caps past each end
   float d = abs(q);
   if (s < 0.0) d = length(vec2(s / w, q));
   else if (s > L) d = length(vec2((s - L) / w, q));
-  // a blunt crayon leaves a ragged edge, a little different on each side
-  float rag = n2(vec2(s / w * 1.3 + seed, q > 0.0 ? 1.7 : 6.1));
-  float edge = 1.0 - 0.13 * (0.5 + 0.5 * rag) * smoothstep(1.0, 3.0, w / uUnitsPerPx);
+
+  // Ragged bitten wax edge, asymmetric on each side of the crayon tip
+  float ragScale = smoothstep(0.9, 2.8, w / uUnitsPerPx);
+  float rag = 0.62 * n1(sc / max(2.2, w * 0.9), seed + (q > 0.0 ? 1.7 : 6.1))
+            + 0.38 * n1(sc / max(1.0, w * 0.38), seed + (q > 0.0 ? 13.3 : 21.7));
+  float edge = 1.0 - 0.16 * (0.5 + 0.5 * rag) * ragScale;
   float aa = max(fwidth(d), 1e-4);
-  float cov = 1.0 - smoothstep(edge - aa, edge + aa * 0.5, d);
+  float cov = 1.0 - smoothstep(edge - aa, edge + aa * 0.55, d);
   if (cov <= 0.0) discard;
-  // a heavy start, and the crayon lifting off at the end
-  float t = L > 0.0 ? clamp(s / L, 0.0, 1.0) : 0.5;
-  float press = pr * (1.06 - 0.12 * smoothstep(0.62, 1.0, t)) + 0.08 * (1.0 - smoothstep(0.0, 1.5 * w, s));
-  if ((flags & FLAG_LANES) != 0u) press += 0.16 * n2(vec2(q * 2.7 + seed * 0.37, s / (w * 7.0)));
-  float g = grain(v_p, press * (1.0 - 0.42 * d * d), seed);
-  if ((flags & FLAG_CORE) != 0u) {
-    float core = (1.0 - smoothstep(0.34, 0.5, d)) * float(v_m1.z) / 255.0;
-    g = g + core * (1.0 - g);
+
+  // Heavy crayon set-down at start, feathered dry lift-off at tail
+  float t = L > 0.0 ? clamp(sc / L, 0.0, 1.0) : 0.5;
+  float setK = 1.0 + 0.14 * (1.0 - smoothstep(0.0, max(2.0, 1.8 * w), sc));
+  float liftK = 1.0 - 0.20 * smoothstep(0.68, 1.0, t);
+  float patchK = 1.0 + 0.10 * n1(sc / max(12.0, w * 3.5), seed + 31.0);
+  float tilt = 1.0 + (hash1(seed, 9.0) - 0.5) * 0.24 * q;
+
+  // Parallel wax crayon lanes across stroke width (missing tip grooves on wider strokes)
+  float laneK = 1.0;
+  float laneOn = 1.0;
+  float f = 0.5 + 0.5 * q;
+  if ((flags & FLAG_LANES) != 0u || w >= 3.8) {
+    float nLanes = clamp(floor(w * 0.72), 3.0, 9.0);
+    float lf = f * nLanes + 0.18 * n1(sc / max(10.0, w * 3.2), seed + 41.0);
+    float j = floor(lf);
+    float u = fract(lf);
+    float hJ = hash1(seed + 53.0, j);
+    float lh = 0.74 + 0.42 * hJ + 0.12 * n1(sc / max(14.0, w * 4.0), seed + 100.0 + j);
+    float groove = smoothstep(0.0, 0.18, u) * smoothstep(1.0, 0.82, u);
+    // Occasional missing inner wax lane (chipped crayon tip)
+    if (hJ < 0.14 && j > 0.5 && j < nLanes - 1.5 && pr < 1.05) {
+      laneOn = mix(0.28, 1.0, smoothstep(0.25, 0.85, abs(u - 0.5) * 2.0));
+    }
+    laneK = mix(0.84, lh, 0.45 + 0.55 * groove);
   }
-  float a = v_colA.a * cov * g;
-  return vec4(v_colA.rgb * a, a);
+
+  float A = clamp((0.12 + 0.74 * pr) * setK * liftK * patchK * tilt * laneK * (1.0 - 0.36 * d * d), 0.0, 0.985);
+  vec3 tc = tooth3(v_p, seed);
+  float film;
+  float wc = waxCover(tc.x, tc.z, A, film);
+
+  // Subtle pale paper-peek drag streak on wider crayons
+  vec3 col = v_colA.rgb;
+  if (w > 4.2 && (flags & FLAG_LANES) != 0u) {
+    float wi = floor(sc / max(24.0, w * 6.0));
+    float sf = 0.16 + 0.68 * hash1(seed + 82.0, wi);
+    if (hash1(seed + 80.0, wi) < 0.48 && abs(f - sf) < 0.055) {
+      float lum = dot(col, vec3(0.3, 0.59, 0.11));
+      col = mix(col, PAPER_COL, clamp(0.14 + 0.34 * pow(1.0 - lum, 2.0), 0.0, 0.46) * 0.5);
+    }
+  }
+  vec3 c = waxColor(col, tc.y, film);
+  float a = v_colA.a * cov * wc * laneOn;
+  return vec4(c * a, a);
 }
 
-/** One pass of hatching: lines across the shape, each its own colour and bend. */
+/** One pass of directional crayon hatching: overlapping wax ribbons with lanes & tooth. */
 vec4 hatchPass(vec4 acc, int pass, bool isCross, float seed, float base, float lw, float gap, float dl, float k, float pr, float vary, bool radial) {
   float h0 = hash1(seed, float(pass) + 0.5);
   float along;
@@ -197,26 +321,26 @@ vec4 hatchPass(vec4 acc, int pass, bool isCross, float seed, float base, float l
     across = dot(v_p, vec2(-dir.y, dir.x));
   }
   float g = gap * (isCross ? 1.42 : 1.0);
-  float hw = 0.5 * lw * (isCross ? 0.72 : pass == 0 ? 1.02 : 0.8);
-  float pa = isCross ? 0.52 : pass == 0 ? 0.9 : 0.78;
-  float pp = pr * (isCross ? 0.62 : pass == 0 ? 0.9 : 0.72);
+  float hw = 0.5 * lw * (isCross ? 0.72 : pass == 0 ? 1.02 : 0.82);
+  float pa = isCross ? 0.54 : pass == 0 ? 0.92 : 0.80;
+  float pp = pr * (isCross ? 0.66 : pass == 0 ? 0.94 : 0.76);
   float cell = across / g + h0 * 7.0;
   float j0 = floor(cell);
   float aa = max(fwidth(across), 1e-4);
   float best = 0.0;
   float bj = j0;
   float bd = 1.0;
+  float bSign = 0.0;
   for (int n = -1; n <= 1; n++) {
     float j = j0 + float(n);
     float hj = hash1(j + seed * 13.0, float(pass) * 7.0 + 1.0);
     float hb = hash1(j - seed * 3.0, float(pass) * 5.0 + 2.0);
-    // the line wanders a little off its place, and bows
     float c = j + 0.5 + (hj - 0.5) * 0.36;
-    float bend = (hb - 0.5) * lw * 0.55 * sin(along / (g * 9.0) + hj * 6.283);
-    float dist = abs((cell - c) * g - bend);
+    float bend = (hb - 0.5) * lw * 0.58 * sin(along / (g * 9.0) + hj * 6.283);
+    float signedDist = (cell - c) * g - bend;
+    float dist = abs(signedDist);
     float cap = 0.0;
     if (dl > 0.0) {
-      // long lines are broken into dashes, sometimes with a gap between them
       float Lc = dl * 1.25;
       float u = along + hj * Lc * 3.0;
       float m = floor(u / Lc);
@@ -234,18 +358,24 @@ vec4 hatchPass(vec4 acc, int pass, bool isCross, float seed, float base, float l
       best = cv;
       bj = j;
       bd = dd / hw;
+      bSign = signedDist / max(hw, 1e-4);
     }
   }
   if (best <= 0.0) return acc;
-  // the colour of this line: dithered between the two stops, a touch lighter or darker
   float tk = k + (hash1(bj, seed + 31.0 + float(pass)) - 0.5) * 0.1;
   vec3 col = hash1(bj * 3.1, seed + 17.0 + float(pass)) < tk ? v_colB : v_colA.rgb;
   if (vary > 0.0) {
     float sg = hash1(bj * 0.37, seed * 0.11 + float(pass) * 3.0) < 0.5 ? 1.0 : -1.0;
-    col = shade(col, sg * vary * (pass % 2 == 0 ? 1.2 : 0.78));
+    col = shade(col, sg * vary * (pass % 2 == 0 ? 1.28 : 0.85));
   }
-  float gr = grain(v_p, pp * (1.0 - 0.45 * min(1.0, bd * bd)), seed + float(pass) * 37.0);
-  return over(acc, col, pa * best * gr);
+  // Subtle internal crayon lanes & pressure variation along each hatched band
+  float laneMod = 0.86 + 0.24 * hash1(bj * 5.3 + floor((bSign * 0.5 + 0.5) * 3.5), seed + float(pass) * 11.0);
+  float alongMod = 1.0 + 0.10 * n1(along / max(18.0, lw * 2.5), seed + bj * 0.71);
+  vec3 tc;
+  float film;
+  float gr = grain(v_p, pp * laneMod * alongMod * (1.0 - 0.38 * min(1.0, bd * bd)), seed + float(pass) * 37.0, tc, film);
+  vec3 wc = waxColor(col, tc.y, film);
+  return over(acc, wc, pa * best * gr);
 }
 
 vec4 fillTool() {
@@ -267,11 +397,15 @@ vec4 fillTool() {
   vec3 mixc = mix(v_colA.rgb, v_colB, k);
   bool single = distance(v_colA.rgb, v_colB) < 0.004;
   if (under > 0.0) {
+    vec3 tc;
+    float film;
+    float gr = grain(v_p, 0.86, seed + 91.0, tc, film);
     if (single && !radial) {
-      acc = over(acc, v_colA.rgb, under * 0.56);
-      acc = over(acc, v_colA.rgb, min(1.0, under * 0.72) * grain(v_p, 0.82, seed + 91.0));
+      acc = over(acc, v_colA.rgb, under * 0.44);
+      acc = over(acc, waxColor(v_colA.rgb, tc.y, film), min(1.0, under * 0.76) * gr);
     } else {
-      acc = over(acc, mixc, under * (radial ? 1.0 : 0.82));
+      acc = over(acc, mixc, under * (radial ? 0.92 : 0.72));
+      acc = over(acc, waxColor(mixc, tc.y, film), min(1.0, under * 0.38) * gr);
     }
   }
   for (int i = 0; i < 4; i++) {
@@ -284,8 +418,16 @@ vec4 fillTool() {
 
 vec4 solid() {
   float pr = float(v_m0.x) / 100.0;
-  float a = v_colA.a * (pr <= 0.0 ? 1.0 : grain(v_p, pr, float(v_m0.y)));
-  return vec4(v_colA.rgb * a, a);
+  if (pr <= 0.0) {
+    float a = v_colA.a;
+    return vec4(v_colA.rgb * a, a);
+  }
+  vec3 tc;
+  float film;
+  float gr = grain(v_p, pr, float(v_m0.y), tc, film);
+  vec3 c = waxColor(v_colA.rgb, tc.y, film);
+  float a = v_colA.a * gr;
+  return vec4(c * a, a);
 }
 
 vec4 lightTool() {
@@ -313,22 +455,26 @@ void main() {
     float birth = v_bwlk.x + n2(v_p * 0.05) * 0.018 + n2(v_p * 0.21) * 0.008;
     a *= 1.0 - smoothstep(uReveal - 0.02, uReveal + 0.004, birth);
   }
-  // the pigment stands a little proud of the paper: light it, with the paper tooth
-  // under it and a faint sheen of wax where it lies thick
-  vec3 un = c.rgb / max(0.02, c.a);
-  float luma = dot(un, vec3(0.299, 0.587, 0.114));
-  float chroma = max(un.r, max(un.g, un.b)) - min(un.r, min(un.g, un.b));
-  float h0 = c.a * (0.45 + chroma * 0.42 + (1.0 - abs(luma - 0.55)) * 0.18);
-  float tt = tooth(v_p * 1.9, 5.0);
-  float dHx = -dFdx(h0) * 2.4 - dFdx(tt) * 0.3;
-  float dHy = dFdy(h0) * 2.4 + dFdy(tt) * 0.3;
-  vec3 N = normalize(vec3(dHx, dHy, 1.0));
-  vec3 L = normalize(uLightDir);
-  vec3 H = normalize(L + vec3(0.0, 0.0, 1.0));
-  float diffuse = clamp((dot(N, L) + 0.82) / 1.82, 0.0, 1.0);
-  float paper = mix(0.95, 1.05, tt);
-  float sheen = pow(max(dot(N, H), 0.0), 22.0) * smoothstep(0.3, 0.82, h0) * 0.105;
-  c.rgb = c.rgb * ((0.75 + 0.30 * diffuse) * paper) + vec3(1.0, 0.965, 0.89) * (sheen * c.a);
+  // Tactile wax relief & pressed paper fiber shading (kept gentler on crisp pen ink & radial lights)
+  if (tool != 4u) {
+    bool isPen = (tool == 0u || tool == 1u) && ((v_m1.x & FLAG_CORE) != 0u);
+    vec3 un = c.rgb / max(0.02, c.a);
+    float luma = dot(un, vec3(0.299, 0.587, 0.114));
+    float chroma = max(un.r, max(un.g, un.b)) - min(un.r, min(un.g, un.b));
+    float h0 = c.a * (0.45 + chroma * 0.42 + (1.0 - abs(luma - 0.55)) * 0.18);
+    vec3 tp = tooth3(v_p * 1.15, 5.0);
+    float tt = tp.x;
+    float reliefK = isPen ? 0.55 : 2.1;
+    float dHx = -dFdx(h0) * reliefK - dFdx(tt) * 0.34;
+    float dHy = dFdy(h0) * reliefK + dFdy(tt) * 0.34;
+    vec3 N = normalize(vec3(dHx, dHy, 1.0));
+    vec3 L = normalize(uLightDir);
+    vec3 H = normalize(L + vec3(0.0, 0.0, 1.0));
+    float diffuse = clamp((dot(N, L) + 0.85) / 1.85, 0.0, 1.0);
+    float paper = mix(0.955, 1.045, tt);
+    float sheen = isPen ? 0.0 : pow(max(dot(N, H), 0.0), 22.0) * smoothstep(0.32, 0.84, h0) * 0.085;
+    c.rgb = c.rgb * ((0.78 + 0.26 * diffuse) * paper) + vec3(1.0, 0.968, 0.895) * (sheen * c.a);
+  }
   float g = float(v_m0.z) / 255.0;
   if (g > 0.0) c.rgb *= 1.0 + g * uFlick * (0.75 + 0.25 * n2(v_p * 0.03 + uTime * 1.6));
   frag = c * a;

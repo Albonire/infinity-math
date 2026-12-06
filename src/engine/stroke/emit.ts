@@ -493,34 +493,49 @@ export class StrokePainter implements Painter {
     const mark = this.begin();
     const color = inkOf(o.ink, INK.line);
     let line = o.smooth ? smooth(pts, o.closed, o.smooth) : pts;
-    if (o.closed) line = line.concat([line[0]]);
     const wob = o.wobble ?? 1;
+    if (o.closed) {
+      // Hand-drawn closed loop: start slightly past a seeded vertex with a tiny organic overlap
+      if (line.length >= 6 && wob > 0) {
+        const start = Math.floor(R() * line.length);
+        const rot = line.slice(start).concat(line.slice(0, start));
+        const over = rot[1];
+        const dx = over[0] - rot[0][0];
+        const dy = over[1] - rot[0][1];
+        const dl = Math.hypot(dx, dy) || 1;
+        const tail = Math.min(dl * 0.6, w * (0.75 + R() * 0.9));
+        line = rot.concat([rot[0], [rot[0][0] + (dx / dl) * tail, rot[0][1] + (dy / dl) * tail]]);
+      } else {
+        line = line.concat([line[0]]);
+      }
+    }
     line = resample(line, Math.max(2.5, w * 1.1));
-    if (wob > 0) line = wobblePath(line, wob * (0.45 + w * 0.06), R);
+    if (wob > 0) line = wobblePath(line, wob * (0.48 + w * 0.065), R);
     const n = line.length;
     const pr = o.p ?? 0.9;
     const ph = R() * TAU;
     const press = (i: number): number => {
       const t = i / Math.max(1, n - 1);
       const swell = 0.84 + 0.16 * Math.sin(ph + i * 0.23) + 0.08 * Math.sin(ph * 1.7 + i * 0.61);
-      const taper = o.closed ? 1 : Math.min(1, 0.4 + t * 5, 0.4 + (1 - t) * 5);
+      const taper = o.closed
+        ? Math.min(1, 0.72 + t * 8, 0.58 + (1 - t) * 7)
+        : Math.min(1, 0.42 + t * 5, 0.36 + (1 - t) * 5);
       return swell * taper;
     };
     const b = bbox(line);
     const sweep: [Pt, Pt] = o.closed ? [[b.x0, (b.y0 + b.y1) / 2], [b.x1, (b.y0 + b.y1) / 2]] : [line[0], line[n - 1]];
-    // the waxy body, with the pressure changing along it, over a soft core (drawn by
-    // the shader in the same ribbon) that keeps thin lines legible through the grain
+    // Expressive pen ink body (FLAG_CORE routes to penRibbon in shader)
     const keep = simplifyIdx(line, 0.28);
     const body = keep.map((i) => line[i]);
     const hws = keep.map((i) => (w * press(i)) / 2);
-    this.line(body, hws, this.style(TOOL.RIBBON, rgba(color, Math.min(1, pr * 1.08)), { p: pByte(1.1), flags: FLAG_CORE, under: Math.round(clamp(pr * 0.38 / Math.min(1, pr * 1.08), 0, 1) * 255) }, R), mark, sweep);
-    // the ragged second pass beside it
-    const side = (R() < 0.5 ? -1 : 1) * w * 0.32;
+    this.line(body, hws, this.style(TOOL.RIBBON, rgba(color, Math.min(1, pr * 1.08)), { p: pByte(1.1), flags: FLAG_CORE, under: Math.round(clamp((pr * 0.42) / Math.min(1, pr * 1.08), 0, 1) * 255) }, R), mark, sweep);
+    // Subtle ragged wax/graphite companion pass beside the ink line
+    const side = (R() < 0.5 ? -1 : 1) * w * 0.3;
     const off = offsetLine(line, side);
-    const cut0 = Math.floor(n * R() * 0.15);
-    const cut1 = n - Math.floor(n * R() * 0.15);
-    const part = simplifyLine(off.slice(cut0, cut1), 0.34);
-    if (part.length >= 2) this.line(part, w * 0.275, this.style(TOOL.RIBBON, rgba(color, pr * 0.7), { p: pByte(0.7) }, R), mark, sweep);
+    const cut0 = Math.floor(n * R() * 0.16);
+    const cut1 = n - Math.floor(n * R() * 0.16);
+    const part = simplifyLine(off.slice(cut0, cut1), 0.35);
+    if (part.length >= 2) this.line(part, w * 0.26, this.style(TOOL.RIBBON, rgba(color, pr * 0.62), { p: pByte(0.68) }, R), mark, sweep);
   }
 
   outline(shape: Pt[], o: PenOpts = {}): void {
@@ -540,7 +555,7 @@ export class StrokePainter implements Painter {
     const pd = project(b, dx, dy);
     const gap = o.gap ?? 6;
     const len = o.len ?? 0;
-    const st = this.style(TOOL.RIBBON, rgba(inkOf(o.ink, INK.line), o.p ?? 0.6), { p: pByte(1.1) }, R);
+    const st = this.style(TOOL.RIBBON, rgba(inkOf(o.ink, INK.line), o.p ?? 0.6), { p: pByte(1.05), flags: FLAG_CORE, under: 70 }, R);
     const hw = ((o.w ?? 1.6) * LINE_SCALE) / 2;
     const cx = (b.x0 + b.x1) / 2;
     const cy = (b.y0 + b.y1) / 2;

@@ -1,16 +1,17 @@
 :root {
-  --paper: #f5f0e3;
-  --ink: #1c2450;
-  --ink-soft: #4a547c;
-  --accent: #c4422a;
-  --accent-soft: rgba(196, 66, 42, 0.14);
-  --card: rgba(251, 247, 237, 0.93);
-  --card-hover: rgba(255, 252, 244, 0.98);
-  --border: rgba(28, 36, 80, 0.72);
-  --hairline: rgba(28, 36, 80, 0.16);
-  --line: #3a2c4c;
-  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75 0.32' numOctaves='3' seed='3'/%3E%3CfeColorMatrix values='0 0 0 0 0.42 0 0 0 0 0.33 0 0 0 0 0.24 0 0 0 0.16 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
-  --scribble: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='12' viewBox='0 0 240 12'%3E%3Cpath d='M3 7 C 40 3, 70 10, 110 6 S 190 3, 236 7' fill='none' stroke='%23c4422a' stroke-width='3.2' stroke-linecap='round' opacity='0.8'/%3E%3Cpath d='M12 9 C 60 6, 120 11, 228 5' fill='none' stroke='%23c4422a' stroke-width='1.6' stroke-linecap='round' opacity='0.5'/%3E%3C/svg%3E");
+  --paper: #f5efe0;
+  --ink: #222038;
+  --ink-soft: #524b63;
+  --accent: #b83b24;
+  --accent-warm: #d4892a;
+  --accent-soft: rgba(184, 59, 36, 0.15);
+  --card: rgba(252, 247, 234, 0.94);
+  --card-hover: rgba(255, 252, 243, 0.99);
+  --border: rgba(34, 32, 56, 0.78);
+  --hairline: rgba(34, 32, 56, 0.16);
+  --line: #342940;
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82 0.34' numOctaves='3' seed='3'/%3E%3CfeColorMatrix values='0 0 0 0 0.44 0 0 0 0 0.34 0 0 0 0 0.22 0 0 0 0.19 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
+  --scribble: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='12' viewBox='0 0 240 12'%3E%3Cpath d='M3 7 C 40 3, 70 10, 110 6 S 190 3, 236 7' fill='none' stroke='%23b83b24' stroke-width='3.2' stroke-linecap='round' opacity='0.85'/%3E%3Cpath d='M12 9 C 60 6, 120 11, 228 5' fill='none' stroke='%23d4892a' stroke-width='1.5' stroke-linecap='round' opacity='0.55'/%3E%3C/svg%3E");
   --hand: 'Patrick Hand', 'Comic Sans MS', system-ui, sans-serif;
   --title: 'Caveat', 'Patrick Hand', cursive;
 }
@@ -123,10 +124,10 @@ body,
   inset: 0;
   background-color: var(--card);
   background-image:
-    radial-gradient(120% 90% at 50% 10%, rgba(255, 253, 246, 0.55), rgba(226, 211, 184, 0.18)),
+    radial-gradient(125% 95% at 45% 8%, rgba(255, 253, 245, 0.68), rgba(220, 201, 168, 0.28)),
     var(--grain);
   background-size: 100% 100%, 180px 180px;
-  filter: url(#hand-edge) drop-shadow(2px 3px 0 rgba(58, 44, 76, 0.18)) drop-shadow(0 8px 14px rgba(24, 30, 64, 0.12));
+  filter: url(#hand-edge) drop-shadow(2px 3px 0 rgba(52, 41, 64, 0.22)) drop-shadow(0 10px 18px rgba(24, 22, 44, 0.16));
 }
 
 .brand::after,
@@ -243,7 +244,7 @@ body,
   left: 50%;
   bottom: max(12px, env(safe-area-inset-bottom));
   transform: translateX(-50%);
-  width: min(650px, calc(100% - 24px));
+  width: min(760px, calc(100% - 24px));
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -276,12 +277,12 @@ button:focus-visible {
 }
 
 .tag {
-  flex: 1 1 280px;
+  flex: 1 1 320px;
   display: flex;
   align-items: baseline;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 2px 10px;
-  padding: 6px 15px 7px;
+  padding: 6px 16px 7px;
   text-align: left;
 }
 
@@ -290,13 +291,14 @@ button:focus-visible {
   letter-spacing: 0.02em;
   color: var(--accent);
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .tag .title {
   flex: 1 1 auto;
   font-family: var(--title);
   font-weight: 700;
-  font-size: clamp(21px, 2.3vw, 27px);
+  font-size: clamp(21px, 2.25vw, 26.5px);
   line-height: 1.05;
   color: var(--ink);
 }
@@ -308,6 +310,8 @@ button:focus-visible {
   color: var(--accent);
   background: var(--scribble) no-repeat center bottom / 100% 7px;
   line-height: 1.25;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .controls {
@@ -347,12 +351,14 @@ button:focus-visible {
   align-items: center;
   justify-content: center;
   gap: 4px;
-  padding: 3px 12px;
-  border-radius: 22px 18px 24px 16px / 16px 24px 18px 22px;
-  background-color: rgba(251, 247, 237, 0.9);
-  background-image: var(--grain);
-  background-size: 180px 180px;
-  box-shadow: 0 3px 12px rgba(24, 30, 64, 0.12);
+  padding: 4px 12px;
+  border-radius: 14px 10px 15px 9px / 10px 15px 9px 14px;
+  background-color: rgba(252, 247, 234, 0.92);
+  background-image:
+    radial-gradient(120% 100% at 50% 0%, rgba(255, 252, 242, 0.5), rgba(220, 201, 168, 0.22)),
+    var(--grain);
+  background-size: 100% 100%, 180px 180px;
+  box-shadow: 2px 3px 0 rgba(52, 41, 64, 0.16), 0 6px 14px rgba(24, 22, 44, 0.14);
   position: relative;
 }
 
@@ -513,6 +519,9 @@ button:focus-visible {
   }
   .brand p {
     display: none;
+  }
+  .tag {
+    flex-wrap: wrap;
   }
   .tag .more {
     display: none;

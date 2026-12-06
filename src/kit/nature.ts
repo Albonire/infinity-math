@@ -21,7 +21,37 @@ export function ridge(R: Rng, x0: number, x1: number, y: number, amp: number, n 
   return sharp > 0.5 ? ctrl : spline(ctrl, 6);
 }
 
-/** Land mass under a ridge line, filled down to `bottom`. */
+/** Hand-drawn broken pen contour (inspired by dino-zoom): lifts the nib once or twice along long outlines. */
+export function brokenContour(
+  p: Painter,
+  pts: Pt[],
+  o: { ink?: string; w?: number; p?: number; gaps?: number; seed?: string | number } = {}
+): void {
+  const n = pts.length;
+  if (n < 2) return;
+  const gaps = o.gaps ?? (n >= 16 ? 2 : 1);
+  if (n < 10 || gaps <= 0) {
+    p.pen(pts, { ink: o.ink ?? 'line', w: o.w ?? 2.1, p: o.p ?? 0.76, dots: false });
+    return;
+  }
+  const R = rng('contour', o.seed ?? '', Math.round(pts[0][0]), Math.round(pts[0][1]));
+  const cuts: Array<[number, number]> = [];
+  for (let g = 0; g < gaps; g++) {
+    const t = (g + 0.35 + R() * 0.3) / gaps;
+    const c = Math.floor(lerp(3, n - 4, t));
+    const hw = Math.max(1, Math.min(2, Math.floor(n * 0.04)));
+    cuts.push([Math.max(2, c - hw), Math.min(n - 2, c + hw)]);
+  }
+  cuts.sort((a, b) => a[0] - b[0]);
+  let start = 0;
+  for (const [a, b] of cuts) {
+    if (a - start >= 2) p.pen(pts.slice(start, a), { ink: o.ink ?? 'line', w: o.w ?? 2.1, p: o.p ?? 0.76, dots: false });
+    start = Math.max(start, b);
+  }
+  if (n - start >= 2) p.pen(pts.slice(start), { ink: o.ink ?? 'line', w: o.w ?? 2.1, p: o.p ?? 0.76, dots: false });
+}
+
+/** Land mass under a ridge line, filled down to `bottom` with organic broken ink ridge contour. */
 export function land(
   p: Painter,
   line: Pt[],
@@ -32,11 +62,11 @@ export function land(
   const shape: Pt[] = [...line, [line[line.length - 1][0], bottom], [line[0][0], bottom]];
   const stops = typeof colors === 'string' ? [{ t: 0, color: colors }] : colors;
   p.bands(shape, stops, { w: o.w ?? 18, angle: o.angle ?? 12, len: o.len ?? 140, p: o.p ?? 0.9 });
-  if (o.outline !== false) p.pen(line, { ink: o.ink ?? 'line', w: 2.2, p: 0.75, dots: false });
+  if (o.outline !== false) brokenContour(p, line, { ink: o.ink ?? 'line', w: 2.15, p: 0.74, gaps: line.length > 20 ? 2 : 1 });
   return shape;
 }
 
-/** Puffy storybook cloud with a warm crayon-scumbled underside. */
+/** Puffy storybook cloud with warm sunlit crest and crayon-scumbled underside. */
 export function cloud(p: Painter, x: number, y: number, w: number, h: number, o: { under?: string; body?: string; seed?: string; ink?: boolean } = {}): void {
   const R = rng('cloud', x, y, o.seed ?? '');
   const parts = 4 + Math.floor(R() * 2);
@@ -50,19 +80,19 @@ export function cloud(p: Painter, x: number, y: number, w: number, h: number, o:
   const base = blob(x, y + h * 0.09, w * 0.5, h * 0.28, R, 0.09, 26);
   const underC = o.under ?? C.peach;
   const bodyC = o.body ?? C.ivory;
-  p.glaze(base, underC, 0.38);
-  for (const s of shapes) p.fill(s, underC, { w: 10, p: 0.72, angle: 8, passes: 1, under: 0.48, edge: 3.4 });
+  p.glaze(base, underC, 0.4);
+  for (const s of shapes) p.fill(s, underC, { w: 10, p: 0.74, angle: 8, passes: 1, under: 0.46, edge: 3.4 });
   for (const s of shapes) {
-    const top = s.map(([sx, sy]) => [sx - w * 0.015, sy - h * 0.1] as Pt);
-    p.fill(top, bodyC, { w: 10, p: 0.88, angle: 12, under: 0.62, edge: 3.2 });
+    const top = s.map(([sx, sy]) => [sx - w * 0.015, sy - h * 0.11] as Pt);
+    p.fill(top, bodyC, { w: 10, p: 0.88, angle: 12, under: 0.6, edge: 3.2 });
   }
   const crest = shapes[Math.floor(parts / 2)];
-  const rim = crest.map(([sx, sy]) => [lerp(sx, x - w * 0.06, 0.35), lerp(sy, y - h * 0.58, 0.35)] as Pt);
-  p.glaze(rim, shade(bodyC, 0.14), 0.32);
+  const rim = crest.map(([sx, sy]) => [lerp(sx, x - w * 0.06, 0.38), lerp(sy, y - h * 0.62, 0.38)] as Pt);
+  p.glaze(rim, shade(bodyC, 0.18), 0.38);
   // Loose sketchy crayon underside wisps
-  p.wax([[x - w * 0.38, y + h * 0.08], [x + w * 0.36, y + h * 0.1]], shade(underC, -0.08), { w: Math.max(4, h * 0.12), p: 0.52, hand: 0.7, alpha: 0.65 });
+  p.wax([[x - w * 0.38, y + h * 0.08], [x + w * 0.36, y + h * 0.1]], shade(underC, -0.1), { w: Math.max(4, h * 0.12), p: 0.52, hand: 0.7, alpha: 0.68 });
   if (o.ink !== false) {
-    p.pen(crest.slice(Math.floor(crest.length * 0.54), Math.floor(crest.length * 0.92)), { ink: 'light', w: 1.6, p: 0.42, dots: false });
+    p.pen(crest.slice(Math.floor(crest.length * 0.54), Math.floor(crest.length * 0.92)), { ink: 'light', w: 1.55, p: 0.44, dots: false });
   }
 }
 
@@ -281,15 +311,20 @@ export function tree(
   crowns.forEach((c, i) => {
     p.fill(c, colors[i % colors.length], { w: 12, angle: 30 + R() * 50, p: 0.95, cross: true });
   });
-  // cool underside shadow + warm sunlit crest clipped inside main crown
+  // Cool underside shadow + directional pen shadow hatching + warm sunlit foliage rim
   const main = crowns[0];
   p.clip(main, () => {
-    const shaded = main.map(([cx, cy]) => [cx + h * 0.06, cy + h * 0.14] as Pt);
-    p.glaze(shaded, shade(colors[0], -0.28), 0.22);
-    const lit = main.map(([cx, cy]) => [lerp(cx, x - h * 0.1, 0.38), lerp(cy, crownY - h * 0.26, 0.38)] as Pt);
-    p.fill(lit, shade(colors[1 % colors.length], 0.2), { w: 9, p: 0.6, passes: 1, under: 0 });
+    const shaded = main.map(([cx, cy]) => [cx + h * 0.08, cy + h * 0.16] as Pt);
+    p.glaze(shaded, shade(colors[0], -0.32), 0.28);
+    p.glaze(shaded, C.indigo, 0.1);
+    if (h >= 120) {
+      p.hatch(shaded, { angle: 56, gap: Math.max(8, h * 0.055), ink: shade(colors[0], -0.48), w: 1.15, p: 0.34, len: Math.max(18, h * 0.12) });
+    }
+    const lit = main.map(([cx, cy]) => [lerp(cx, x - h * 0.12, 0.42), lerp(cy, crownY - h * 0.28, 0.42)] as Pt);
+    p.fill(lit, shade(colors[1 % colors.length], 0.24), { w: 9, p: 0.62, passes: 1, under: 0 });
+    p.glaze(lit, C.butter, 0.14);
   });
-  p.outline(main, { w: 2, p: 0.75 });
+  p.outline(main, { w: 2.0, p: 0.76 });
   if (kind === 'apple' || o.fruit) {
     for (let i = 0; i < 14; i++) {
       const a = R() * TAU;
@@ -332,11 +367,18 @@ export function reeds(p: Painter, x: number, y: number, h: number, n: number, o:
 export function bush(p: Painter, x: number, y: number, w: number, h: number, colors: string[] = [C.moss, C.leaf], seed = 'bush', berries?: string): void {
   p.with({ wind: 0.22 }, () => {
     const R = rng('bush', x, y, seed);
+    p.glaze(ellipse(x + w * 0.04, y + 2, w * 0.48, Math.max(4, h * 0.12), 14), C.indigo, 0.16);
     const sh = scallop(x, y - h * 0.45, w / 2, h / 2, 7, R, 0.22).map(([a, b]) => [a, Math.min(b, y)] as Pt);
     p.fill(sh, colors[0], { w: 10, angle: 40, p: 0.95, cross: true });
-    const top = scallop(x - w * 0.08, y - h * 0.62, w * 0.3, h * 0.25, 5, R, 0.3);
+    p.clip(sh, () => {
+      const underSh = sh.map(([a, b]) => [a + w * 0.06, b + h * 0.22] as Pt);
+      p.glaze(underSh, shade(colors[0], -0.32), 0.28);
+      if (w >= 70) p.hatch(underSh, { angle: 54, gap: Math.max(7, w * 0.08), ink: shade(colors[0], -0.45), w: 1.05, p: 0.3 });
+    });
+    const top = scallop(x - w * 0.08, y - h * 0.62, w * 0.32, h * 0.26, 5, R, 0.3);
     p.fill(top, colors[1] ?? colors[0], { w: 8, p: 0.9, passes: 1 });
-    p.outline(sh, { w: 1.9, p: 0.7 });
+    p.glaze(top, C.butter, 0.12);
+    p.outline(sh, { w: 1.9, p: 0.74 });
     if (berries) for (let i = 0; i < 8; i++) p.spot(x + (R() - 0.5) * w * 0.7, y - h * (0.2 + R() * 0.6), 4, berries);
   });
 }

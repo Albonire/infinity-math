@@ -182,9 +182,10 @@ void main() {
 `;
 
 /**
- * The film the drawing is shot on: a little halation (light from the paper
- * spilling warm onto dark lines beside it), a soft vignette, and grain that
- * changes 24 times a second.
+ * 35mm animated-feature film finish (inspired by last-lantern):
+ * subtle warm golden halation on bright highlights/lamps, gentle print shoulder
+ * with warm-cool color harmony, soft lens vignette, and two-scale angled PCG
+ * value-noise film grain (never grid-aligned) running on 24fps frames.
  */
 const FILM_FS = `#version 300 es
 precision highp float;
@@ -195,35 +196,80 @@ uniform float uFrame;
 uniform float uGrain;
 uniform float uPx;
 out vec4 frag;
-float h(vec2 p) {
-  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-  p3 += dot(p3, p3.yzx + 33.33);
-  return fract((p3.x + p3.y) * p3.z);
+uint pcg(uint v) {
+  uint s = v * 747796405u + 2891336453u;
+  uint w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u;
+  return (w >> 22u) ^ w;
+}
+float rnd(ivec2 i, uint f) {
+  return float(pcg(uint(i.x) ^ pcg(uint(i.y) ^ pcg(f))) >> 8u) * (1.0 / 16777216.0);
+}
+float vnoise(vec2 p, uint f) {
+  ivec2 i = ivec2(floor(p));
+  vec2 u = fract(p);
+  u = u * u * (3.0 - 2.0 * u);
+  return mix(
+    mix(rnd(i, f), rnd(i + ivec2(1, 0), f), u.x),
+    mix(rnd(i + ivec2(0, 1), f), rnd(i + ivec2(1, 1), f), u.x),
+    u.y
+  );
 }
 void main() {
   vec3 c = texture(uScene, v_uv).rgb;
   const vec3 LUM = vec3(0.299, 0.587, 0.114);
-  // halation: the average of a ring around the pixel, kept only where it is brighter
-  vec2 r = uPx * 3.5 / uSize;
+  // Subtle optical print softness (keeps ink lines crisp)
+  vec2 px = uPx / uSize;
+  vec3 soft = (
+    texture(uScene, v_uv + px * vec2(0.75, 0.75)).rgb +
+    texture(uScene, v_uv + px * vec2(-0.75, 0.75)).rgb +
+    texture(uScene, v_uv + px * vec2(0.75, -0.75)).rgb +
+    texture(uScene, v_uv + px * vec2(-0.75, -0.75)).rgb
+  ) * 0.25;
+  c = mix(c, soft, 0.08);
+
+  // Dual-ring warm amber-gold halation: bright lamps, sun, and paper spill softly onto adjacent lines
+  vec2 r = uPx * 3.8 / uSize;
   vec3 ring = vec3(0.0);
+  vec3 bright = vec3(0.0);
   for (int i = 0; i < 8; i++) {
     float a = float(i) * 0.785398 + 0.39;
     vec2 d = vec2(cos(a), sin(a));
-    ring += texture(uScene, v_uv + d * r).rgb + texture(uScene, v_uv + d * r * 2.3).rgb;
+    vec3 s1 = texture(uScene, v_uv + d * r).rgb;
+    vec3 s2 = texture(uScene, v_uv + d * r * 2.5).rgb;
+    ring += s1 + s2;
+    float b1 = smoothstep(0.68, 1.0, dot(s1, LUM));
+    float b2 = smoothstep(0.68, 1.0, dot(s2, LUM));
+    bright += s1 * b1 + s2 * b2;
   }
   ring /= 16.0;
+  bright /= 16.0;
   float spill = max(0.0, dot(ring, LUM) - dot(c, LUM));
-  c += vec3(1.0, 0.62, 0.38) * spill * 0.2;
-  // vignette, warm in the corners like an old print
-  vec2 q = (v_uv - 0.5) * vec2(uSize.x / uSize.y, 1.0);
-  float v = smoothstep(0.42, 1.1, length(q) / max(1.0, uSize.x / uSize.y) * 1.25);
-  c *= mix(vec3(1.0), vec3(0.86, 0.8, 0.74), v);
-  // grain about a CSS pixel across, strongest in the middle tones
+  c += vec3(1.0, 0.64, 0.36) * spill * 0.21;
+  c += bright * vec3(1.0, 0.72, 0.42) * 0.12;
+
+  // 35mm print tone response: gentle shoulder, rich chroma, warm-light / cool-shadow harmony
   float l = dot(c, LUM);
-  vec2 g = floor(gl_FragCoord.xy / uPx);
-  float n = h(g + uFrame * vec2(17.31, 29.17)) + h(g * 1.37 + uFrame * vec2(5.3, 11.9)) - 1.0;
-  c += n * uGrain * (0.45 + 1.1 * l * (1.0 - l));
-  frag = vec4(c, 1.0);
+  c = mix(vec3(l), c, 1.055);
+  c = c * 1.05 / (1.0 + 0.05 * c);
+  c = c * 0.985 + vec3(0.014, 0.013, 0.015);
+  // Subtle warm lift in highlights, velvety cool undertone in deepest darks
+  vec3 grade = mix(vec3(0.97, 0.98, 1.03), vec3(1.02, 1.005, 0.975), smoothstep(0.18, 0.78, l));
+  c *= grade;
+
+  // Warm archival projector vignette
+  vec2 q = (v_uv - 0.5) * vec2(uSize.x / uSize.y, 1.0);
+  float v = smoothstep(0.44, 1.12, length(q) / max(1.0, uSize.x / uSize.y) * 1.24);
+  c *= mix(vec3(1.0), vec3(0.86, 0.80, 0.74), v);
+
+  // Two-scale angled PCG 35mm film grain (never grid-aligned), strongest in midtones
+  if (uGrain > 0.0001) {
+    uint fi = uint(uFrame);
+    vec2 gp = gl_FragCoord.xy / max(1.0, uPx);
+    float g = vnoise(mat2(0.891, 0.454, -0.454, 0.891) * gp / 1.85, fi)
+            + vnoise(mat2(0.530, -0.848, 0.848, 0.530) * gp / 1.22, fi + 977u) - 1.0;
+    c += g * (uGrain * 1.15) * (0.38 + 0.72 * (1.0 - abs(l * 2.0 - 1.0)));
+  }
+  frag = vec4(clamp(c, 0.0, 1.0), 1.0);
 }
 `;
 
