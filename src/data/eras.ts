@@ -58,7 +58,7 @@ export const ERAS: readonly Era[] = [
       'El escriba Ahmes copió el papiro que hoy llamamos Rhind: más de 80 problemas de fracciones, repartos de pan, áreas y volúmenes. Para el área del círculo usaba un valor equivalente a π ≈ 3,16. Tras cada crecida del Nilo había que volver a medir los campos con cuerdas anudadas.',
     people: 'El escriba Ahmes y agrimensores',
     alt: 'Puerta de un templo a orillas del Nilo, con el sol alado en el dintel y puertas de cedro. En las torres están tallados en jeroglíficos los números del problema 79 del papiro: 7 casas, 49 gatos, 343 ratones y 2401 espigas. El escriba Ahmes escribe sentado; detrás, un cigoñal saca agua del río, y hay palmeras, papiros, panes y un gato.',
-    portal: { x: 0, y: -130 },
+    portal: { x: 70, y: -130 },
     ratio: 6,
   },
   {

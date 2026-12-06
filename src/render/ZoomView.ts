@@ -762,7 +762,7 @@ export class ZoomView {
           flick,
           extend: depth > 0 && !spec.anim ? { pad: PAD, apron: APRON } : undefined,
           haze: this.hazeOf(i, spec.rho, f, depth),
-          soft: this.softOf(spec.rho, sc / m, f, depth),
+          soft: this.softOf(spec.rho, sc / m, depth),
           veil,
         },
         be.W,
@@ -849,15 +849,13 @@ export class ZoomView {
   }
 
   /**
-   * How far out of focus a layer is. The focus starts a little in front of the
-   * drawing (on what is passing close) and settles on it as the camera comes in;
-   * layers rushing past the lens soften, and a drawing seen deep in a portal is
-   * soft until the camera nears it.
+   * How far out of focus a layer is. The far distance is a little soft; what is
+   * near stays sharp while it faces the camera and softens as it rushes past the
+   * lens; and a drawing seen deep in a portal is soft until the camera nears it.
    */
-  private softOf(rho: number, grow: number, f: number, depth: number): number {
+  private softOf(rho: number, grow: number, depth: number): number {
     if (this.reducedMotion) return 0;
-    const focal = 1 + 0.28 * (1 - smoothstep(0.05, 0.65, f));
-    let soft = clamp01((Math.abs(rho - focal) - 0.15) * 1.6) * 0.5;
+    let soft = clamp01((1 - rho - 0.15) * 1.6) * 0.5;
     if (rho > 1) soft = Math.max(soft, 0.7 * smoothstep(1.8, 4, grow));
     if (depth > 0) soft = Math.max(soft, 0.4 * (1 - smoothstep(OPEN_AT, 0.7, this.viewF)));
     return soft;
