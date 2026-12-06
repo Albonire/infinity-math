@@ -4,10 +4,12 @@
  * and the main-thread fallback.
  */
 import type { Pt } from '../engine/geom';
-import { AnyCanvas, Ctx2D, LayerSpec, MakeCanvas, Painter, Target } from '../engine/painter';
+import { AnyCanvas, Ctx2D, LayerSpec, MakeCanvas, RasterPainter, Target } from '../engine/painter';
 import { LINKS } from '../data/eras';
 import { SCENES } from '../scenes';
 import { LEVELS, LodPlan, planLayer } from './camera';
+import { StrokePainter } from '../engine/stroke/emit';
+import type { LayerMesh } from '../engine/stroke/mesh';
 /** Side maps (drawing order, wind, glow) are kept small: they only steer effects. */
 const AUX_MAX = 512;
 
@@ -41,7 +43,7 @@ export function sceneMeta(index: number, sizes: Sizes, makeCanvas: MakeCanvas): 
   const hit = metaCache.get(key);
   if (hit) return hit;
   const scene = SCENES[index];
-  const dry = new Painter(makeCanvas, { dry: true });
+  const dry = new RasterPainter(makeCanvas, { dry: true });
   scene.draw(dry);
   const layers = dry.layers.filter((l) => l.box && l.count > 0);
   const link = LINKS[index];
@@ -117,7 +119,7 @@ export function renderLevel(meta: SceneMeta, lod: number, makeCanvas: MakeCanvas
     made.push(rec);
     return t;
   };
-  const painter = new Painter(makeCanvas, { targetOf, counts });
+  const painter = new RasterPainter(makeCanvas, { targetOf, counts });
   scene.draw(painter);
 
   made.sort((a, b) => a.li - b.li);
@@ -137,4 +139,17 @@ export function renderLevel(meta: SceneMeta, lod: number, makeCanvas: MakeCanvas
     aux.push({ layer: m.li, crop: m.plan.crop, w: m.aw, h: m.ah, data: out });
   }
   return { layers, aux };
+}
+
+/**
+ * Builds a drawing for the stroke engine: every layer as triangles, in one go (the
+ * GPU draws them sharp at any depth, so there are no levels of detail).
+ */
+export function strokeScene(index: number): { meta: SceneMeta; meshes: Array<{ layer: number; mesh: LayerMesh }> } {
+  const scene = SCENES[index];
+  const p = new StrokePainter();
+  scene.draw(p);
+  const out = p.finish();
+  const meta: SceneMeta = { index, paper: scene.paper ?? '#f5f0e3', hole: scene.hole, layers: out.layers.map((l) => l.spec), plans: out.layers.map(() => []) };
+  return { meta, meshes: out.layers.map((l, i) => ({ layer: i, mesh: l.mesh })) };
 }

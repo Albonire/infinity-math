@@ -29,6 +29,8 @@ import {
 import { Canvas2DCompositor } from './canvas2d';
 import type { RenderedAux, SceneMeta, Sizes } from './draw';
 import { GLCompositor, GLTex, Shape } from './gl';
+import type { LayerMesh } from '../engine/stroke/mesh';
+import { GLMesh, StrokeRenderer } from './stroke/renderer';
 import type { RenderJob } from './worker';
 
 const COUNT = ERAS.length;
@@ -53,6 +55,8 @@ interface SceneState {
   aux: Map<number, GLTex>;
   /** Default drawing-in window for each layer. */
   windows: Array<[number, number]>;
+  /** Stroke engine: layer -> triangles on the GPU. */
+  meshes: Map<number, GLMesh>;
 }
 
 interface Callbacks {
@@ -71,6 +75,7 @@ interface Arrival {
   meta: SceneMeta;
   layers: Array<{ layer: number; crop: SceneMeta['plans'][0][0]['crop']; bitmap: ImageBitmap | HTMLCanvasElement }>;
   aux: RenderedAux[];
+  meshes?: Array<{ layer: number; mesh: LayerMesh }>;
 }
 
 function rgb(hex: string): [number, number, number] {
@@ -110,13 +115,18 @@ export class ZoomView {
   private isSoftGL = false;
   private softTimer = 0;
   private softDrawn = '';
+  /** Counts uploads, so an idle view redraws when a drawing arrives. */
+  private uploads = 0;
 
   /** Frame statistics, read by the ?stats=1 overlay and by browser checks. */
   readonly stats = { fps: 0, ms: 0, p95: 0, frames: 0, builds: [] as Array<{ era: number; ms: number }> };
   private frameTimes: number[] = [];
   private frozen: { z: number; t: number } | null;
+  /** The stroke engine (?engine=stroke): drawings as triangles drawn by the GPU. */
+  private sr: StrokeRenderer | null = null;
+  private wantStroke: boolean;
 
-  constructor(canvas: HTMLCanvasElement, cb: Callbacks, opts: { era: number; paused: boolean; reducedMotion: boolean; freeze?: { z: number; t: number } | null }) {
+  constructor(canvas: HTMLCanvasElement, cb: Callbacks, opts: { era: number; paused: boolean; reducedMotion: boolean; freeze?: { z: number; t: number } | null; engine?: 'raster' | 'stroke' }) {
     this.canvas = canvas;
     this.cb = cb;
     this.frozen = opts.freeze ?? null;
@@ -129,12 +139,20 @@ export class ZoomView {
     this.paused = opts.paused;
     this.reducedMotion = opts.reducedMotion;
     if (this.reducedMotion) this.intro = 1;
-    this.scenes = ERAS.map(() => ({ meta: null, shape: null, paper: rgb(DEFAULT_PAPER), lods: new Map(), aux: new Map(), windows: [] }));
+    this.scenes = ERAS.map(() => ({ meta: null, shape: null, paper: rgb(DEFAULT_PAPER), lods: new Map(), aux: new Map(), windows: [], meshes: new Map() }));
+    this.wantStroke = opts.engine === 'stroke';
 
     let be: Backend;
     try {
-      be = new GLCompositor(canvas);
+      be = new GLCompositor(canvas, { antialias: this.wantStroke });
       this.isGL = true;
+      if (this.wantStroke) {
+        try {
+          this.sr = new StrokeRenderer((be as GLCompositor).gl);
+        } catch (err) {
+          console.warn('stroke engine unavailable', err);
+        }
+      }
     } catch {
       be = new Canvas2DCompositor(canvas);
       this.isGL = false;
@@ -246,7 +264,7 @@ export class ZoomView {
   }
 
   get renderer(): string {
-    return this.isGL ? 'webgl2' : 'canvas2d';
+    return this.sr ? 'webgl2-stroke' : this.isGL ? 'webgl2' : 'canvas2d';
   }
 
   /** Texture memory in use, in megabytes (for checks). */
@@ -323,20 +341,25 @@ export class ZoomView {
       if (lod === 0) {
         for (const t of s.aux.values()) this.be.free(t);
         s.aux.clear();
+        for (const m of s.meshes.values()) {
+          this.sr?.free(m);
+          this.be.bytes -= m.bytes;
+        }
+        s.meshes.clear();
       }
     }
   }
 
   private dispatch(slot: WorkerSlot, index: number, lod: number): void {
     const id = ++this.jobId;
-    const job: RenderJob = { id, index, lod, sizes: this.sizes };
+    const job: RenderJob = { id, index, lod, sizes: this.sizes, stroke: !!this.sr };
     slot.busy = true;
     this.pending.set(id, this.key(index, lod));
     this.inFlight.add(this.key(index, lod));
     slot.worker!.postMessage(job);
   }
 
-  private onDone(slot: WorkerSlot, data: { id: number; meta?: SceneMeta; layers?: Arrival['layers']; aux?: RenderedAux[]; error?: string }): void {
+  private onDone(slot: WorkerSlot, data: { id: number; meta?: SceneMeta; layers?: Arrival['layers']; aux?: RenderedAux[]; meshes?: Arrival['meshes']; ms?: number; error?: string }): void {
     slot.busy = false;
     const key = this.pending.get(data.id);
     this.pending.delete(data.id);
@@ -347,7 +370,8 @@ export class ZoomView {
     }
     if (key && data.meta && data.layers) {
       const [index, lod] = key.split(':').map(Number);
-      this.arrivals.push({ index, lod, meta: data.meta, layers: data.layers, aux: data.aux ?? [] });
+      this.arrivals.push({ index, lod, meta: data.meta, layers: data.layers, aux: data.aux ?? [], meshes: data.meshes });
+      if (data.ms !== undefined && lod === 0) this.stats.builds.push({ era: index, ms: Math.round(data.ms) });
     } else if (data.error) {
       console.warn('drawing failed', key, data.error);
     }
@@ -359,9 +383,14 @@ export class ZoomView {
     const key = this.key(index, lod);
     this.inFlight.add(key);
     try {
-      const { renderLevel, sceneMeta } = await import('./draw');
+      const { renderLevel, sceneMeta, strokeScene } = await import('./draw');
       await new Promise((r) => setTimeout(r, 0));
       if (this.disposed) return;
+      if (this.sr) {
+        const out = strokeScene(index);
+        this.arrivals.push({ index, lod, meta: out.meta, layers: [], aux: [], meshes: out.meshes });
+        return;
+      }
       const make = (w: number, h: number) => {
         const c = document.createElement('canvas');
         c.width = w;
@@ -404,12 +433,23 @@ export class ZoomView {
         for (const l of a.layers) if ('close' in l.bitmap) l.bitmap.close();
         continue;
       }
+      if (a.meshes && this.sr) {
+        for (const m of a.meshes) {
+          const gm = this.sr.mesh(m.mesh);
+          this.be.bytes += gm.bytes;
+          s.meshes.set(m.layer, gm);
+        }
+        s.lods.set(a.lod, new Map());
+        this.uploads++;
+        continue;
+      }
       const map = new Map<number, GLTex>();
       for (const l of a.layers) {
         map.set(l.layer, this.be.texture(l.bitmap, l.crop));
         if (this.isGL && 'close' in l.bitmap) l.bitmap.close();
       }
       s.lods.set(a.lod, map);
+      this.uploads++;
       if (a.lod === 0 && this.isGL) {
         for (const x of a.aux) s.aux.set(x.layer, this.be.auxTexture(x.data, x.w, x.h, x.crop));
       }
@@ -433,6 +473,7 @@ export class ZoomView {
     for (const s of this.scenes) {
       s.lods.clear();
       s.aux.clear();
+      s.meshes.clear();
       s.shape = null;
     }
     (this.be as { bytes: number }).bytes = 0;
@@ -440,7 +481,8 @@ export class ZoomView {
 
   private onRestored = (): void => {
     try {
-      this.be = new GLCompositor(this.canvas);
+      this.be = new GLCompositor(this.canvas, { antialias: this.wantStroke });
+      if (this.wantStroke) this.sr = new StrokeRenderer((this.be as GLCompositor).gl);
     } catch {
       return;
     }
@@ -500,7 +542,7 @@ export class ZoomView {
     const idle = this.paused && this.intro >= 1 && Math.abs(this.target - this.z) < 1e-4 && this.arrivals.length === 0;
     if (!this.lost) {
       if ((this.isSoftGL || !this.isGL || this.reducedMotion) && idle) {
-        const sig = `${this.z.toFixed(4)}:${this.canvas.width}x${this.canvas.height}:${this.scenes[wrapIndex(Math.floor(this.z), COUNT)].lods.size}`;
+        const sig = `${this.z.toFixed(4)}:${this.canvas.width}x${this.canvas.height}:${this.uploads}`;
         if (sig !== this.softDrawn) {
           this.draw();
           this.softDrawn = sig;
@@ -551,6 +593,14 @@ export class ZoomView {
     be.time = this.time;
     be.boilK = this.time * 0.12;
     be.boil = this.reducedMotion ? 0 : 0.85 * this.dpr;
+    if (this.sr) {
+      this.sr.time = this.time;
+      // the lines boil on twos: three held poses in turn, twelve a second
+      this.sr.boilK = Math.floor(this.time * 12) % 3;
+      this.sr.boil = this.reducedMotion ? 0 : 0.7 * this.dpr;
+      this.sr.grainPx = 1.25 * this.dpr;
+      this.sr.lightDir = [-0.36 + this.look[0] * 0.22, -0.42 + this.look[1] * 0.18, 0.84];
+    }
     if (this.isGL) {
       (be as GLCompositor).lightDir = [
         -0.36 + this.look[0] * 0.22,
@@ -626,6 +676,27 @@ export class ZoomView {
     if (spec.rho > 1 && !spec.hold) fade *= 1 - smoothstep(0.86, 0.99, f);
     if (fade <= 0.01) return;
 
+    if (this.sr) {
+      const mesh = S.meshes.get(li);
+      if (!mesh) return;
+      const aff = { ...layerAffine(X, m, spec.rho, LINKS[i]) };
+      if (depth === 0 && spec.rho !== 1 && !this.reducedMotion) {
+        const lean = (spec.rho - 1) * LOOK * Math.min(this.canvas.width, this.canvas.height);
+        aff.tx -= this.look[0] * lean;
+        aff.ty -= this.look[1] * lean * 0.6;
+      }
+      const pose = animPose(spec.anim, this.time);
+      if (pose.show <= 0.01) return;
+      const t = this.time;
+      const flick = this.reducedMotion ? 0 : 0.085 * (Math.sin(t * 8.3) + 0.6 * Math.sin(t * 4.7 + 1) + 0.4 * Math.sin(t * 13.9 + 2));
+      const be = this.be as GLCompositor;
+      this.sr.draw(
+        { mesh, aff, pivot: spec.anim?.pivot ?? [0, 0], angle: pose.angle, move: pose.move, reveal, fade: fade * pose.show, wind: this.reducedMotion ? 0 : 1, flick, extend: depth > 0 && !spec.anim ? { pad: PAD, apron: APRON } : undefined },
+        be.W,
+        be.H
+      );
+      return;
+    }
     // sharpest level already uploaded that covers this point of the step
     let tex: GLTex | undefined;
     if (depth === 0) {

@@ -63,14 +63,12 @@ function print(p: Painter, box: Box, toC: (x: number, y: number) => [number, num
       list.push([x, y]);
     }
   }
-  p.custom(box, (ctx) => {
-    for (const [color, cells] of buckets) {
-      ctx.fillStyle = mix(color, C.paper, 0.08);
-      ctx.beginPath();
-      for (const [x, y] of cells) ctx.rect(x + cell * 0.04, y + cell * 0.04, cell * 0.92, cell * 0.92);
-      ctx.fill();
-    }
-  });
+  const list: Array<{ x: number; y: number; w: number; h: number; color: string }> = [];
+  for (const [color, cells] of buckets) {
+    const c = mix(color, C.paper, 0.08);
+    for (const [x, y] of cells) list.push({ x: x + cell * 0.04, y: y + cell * 0.04, w: cell * 0.92, h: cell * 0.92, color: c });
+  }
+  p.cells(list, box);
 }
 
 function hills(p: Painter): void {

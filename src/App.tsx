@@ -17,6 +17,8 @@ interface Params {
   freeze: { z: number; t: number } | null;
   /** Show the frame-time and memory overlay: ?stats=1. */
   stats: boolean;
+  /** Which drawing engine: ?engine=stroke tries the GPU stroke engine. */
+  engine: 'raster' | 'stroke';
 }
 
 function readParams(): Params {
@@ -36,7 +38,7 @@ function readParams(): Params {
     return q.get(k) !== null && Number.isFinite(v) ? v : d;
   };
   const freeze = on('freeze') ? { z: num('z', era), t: num('t', 0) } : null;
-  return { era, paused: p === '1' || p === 'true' || !!freeze, freeze, stats: on('stats') };
+  return { era, paused: p === '1' || p === 'true' || !!freeze, freeze, stats: on('stats'), engine: q.get('engine') === 'stroke' ? 'stroke' : 'raster' };
 }
 
 function prefersReducedMotion(): boolean {
@@ -61,7 +63,7 @@ export default function App() {
     const view = new ZoomView(
       canvas,
       { onEra: setEra, onLoading: setLoading },
-      { era: initial.era, paused: initial.paused || prefersReducedMotion(), reducedMotion: prefersReducedMotion(), freeze: initial.freeze }
+      { era: initial.era, paused: initial.paused || prefersReducedMotion(), reducedMotion: prefersReducedMotion(), freeze: initial.freeze, engine: initial.engine }
     );
     viewRef.current = view;
     // exposed in development only, so browser checks can read the renderer and memory
