@@ -1,8 +1,6 @@
 {
-  "name": "Atlas Infinito de las Matemáticas",
-  "description": "Viaje interactivo tipo infinity zoom sobre lienzo al óleo y crayón por la historia de las matemáticas desde el 20.000 a. C. hasta 2026.",
+  "name": "Tiempo matemático",
+  "description": "Zoom infinito dibujado a crayón y bolígrafo que recorre la historia de las matemáticas, desde el hueso de Ishango hasta 2026.",
   "requestFramePermissions": [],
-  "majorCapabilities": [
-    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
-  ]
+  "majorCapabilities": []
 }
