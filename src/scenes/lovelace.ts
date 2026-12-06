@@ -5,7 +5,8 @@ import { TAU, rng } from '../engine/rng';
 import { curtain, floor, rug, table } from '../kit/build';
 import { sky } from '../kit/nature';
 import { cat, person } from '../kit/people';
-import { candle, gear } from '../kit/props';
+import { candle, candleHalo, gear } from '../kit/props';
+import { motes } from '../kit/life';
 import { SceneDef, portalOf } from './types';
 import { offset } from './shapes';
 
@@ -141,8 +142,21 @@ function draw(p: Painter): void {
   p.clip(rect(440, -580, 160, 210), () => {
     for (let y = -580; y < -370; y += 6) p.pen([[440, y], [600, y]], { ink: 'light', w: 1, p: 0.3, dots: false, wobble: 0 });
   });
-  p.fill(ellipse(520, -500, 34, 42, 20), C.stone, { w: 5, p: 1, passes: 1 });
-  p.fill([[470, -370], [480, -440], [560, -440], [570, -370]], C.charcoal, { w: 5, p: 1, passes: 1 });
+  // woven in greys: Jacquard in three-quarter view, dark coat, white cravat, cap
+  p.fill([[462, -370], [474, -446], [566, -446], [578, -370]], C.charcoal, { w: 5, p: 1, passes: 1 });
+  p.fill([[506, -446], [534, -446], [528, -410], [512, -410]], C.paper, { w: 3, p: 1, passes: 1 });
+  const jh = ellipse(522, -492, 30, 38, 20);
+  p.fill(jh, C.mist, { w: 4, p: 1, passes: 1 });
+  p.fill(ellipse(514, -528, 36, 16, 16), C.slate, { w: 3, p: 1, passes: 1 });
+  p.dot(512, -494, 2.2, 'dark', 0.9);
+  p.dot(532, -494, 2.2, 'dark', 0.9);
+  p.pen([[524, -490], [530, -478], [524, -476]], { ink: 'dark', w: 1, p: 0.7, dots: false });
+  p.pen([[514, -466], [530, -466]], { ink: 'dark', w: 1, p: 0.6, dots: false });
+  p.outline(jh, { ink: 'dark', w: 1, p: 0.6 });
+  // the weave runs over everything
+  p.clip(rect(440, -580, 160, 210), () => {
+    for (let y = -580; y < -370; y += 5) p.pen([[440, y], [600, y]], { ink: C.paper, w: 0.8, p: 0.25, dots: false, wobble: 0 });
+  });
   p.outline(pf, { w: 2, p: 0.8 });
   // the engine fragment under the wheel, with its columns of figure wheels
   engine(p, P.x, 360, 300, 260);
@@ -189,6 +203,8 @@ function draw(p: Painter): void {
   });
 
   // ---------------------------------------------------------------- Ada and Babbage
+  p.layer('candle-glow', { rho: 1.2 });
+  candleHalo(p, -120, 290, 70);
   p.layer('near', { rho: 1.2 });
   table(p, -280, 500, 440, 200, C.cocoa);
   const notes: Pt[] = [[-440, 285], [-230, 275], [-220, 320], [-435, 330]];
@@ -197,7 +213,7 @@ function draw(p: Painter): void {
   p.text('Nota G:  B₇ = −1/30', -335, 302, { size: 24, ink: 'sepia', rot: -0.04 });
   for (let i = 0; i < 5; i++) card(p, -150 + i * 18, 280 - i * 6, 120, -0.05, `desk${i}`);
   p.layer('candle', { rho: 1.2 });
-  candle(p, -470, 290, 70);
+  candle(p, -120, 290, 70, { halo: false });
   p.layer('near');
   person(p, {
     x: -420,
@@ -246,6 +262,7 @@ function draw(p: Painter): void {
   cat(p, 120, 550, 80, C.ivory, -1);
 
   // ---------------------------------------------------------------- foreground: a chain of cards across the floor
+  motes(p, 'dust', { x0: -760, x1: -420, y0: -420, y1: 120 }, 26, { rho: 1.15, color: C.ivory });
   p.layer('fore', { rho: 1.45 });
   for (let i = 0; i < 14; i++) card(p, -620 + i * 92, 700 + Math.sin(i * 0.9) * 40, 110, Math.cos(i * 0.9) * 0.35, `chain${i}`);
   const hat: Pt[] = [[480, 760], [500, 640], [600, 640], [620, 760]];

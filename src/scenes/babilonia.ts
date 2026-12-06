@@ -6,6 +6,7 @@ import { bricks } from '../kit/build';
 import { birds, cloud, grassTufts, land, palm, pebbles, reeds, sky, water } from '../kit/nature';
 import { person } from '../kit/people';
 import { clayTablet, ybc7289 } from '../kit/props';
+import { butterfly } from '../kit/life';
 import { SceneDef, portalOf } from './types';
 import { offset, roundRect } from './shapes';
 
@@ -92,9 +93,26 @@ function draw(p: Painter): void {
     { r: 300, color: C.mist },
   ], { w: 18, p: 0.85, len: 100 });
   p.glow(0.4);
-  p.fill(circle(-560, -520, 60, 40), C.lemon, { w: 10, p: 1 });
+  p.fill(circle(-560, -520, 74, 40), C.lemon, { w: 10, p: 1 });
+  // rays drawn the way a child draws them, each one a little crooked
+  for (let i = 0; i < 18; i++) {
+    const a = (i / 18) * Math.PI * 2 + (R() - 0.5) * 0.08;
+    const r0 = 96 + R() * 8;
+    const r1 = r0 + (i % 2 ? 40 : 62) + R() * 10;
+    const mid = (r0 + r1) / 2;
+    const bend = (R() - 0.5) * 0.06;
+    p.wax(
+      [
+        [-560 + Math.cos(a) * r0, -520 + Math.sin(a) * r0],
+        [-560 + Math.cos(a + bend) * mid, -520 + Math.sin(a + bend) * mid],
+        [-560 + Math.cos(a) * r1, -520 + Math.sin(a) * r1],
+      ],
+      i % 2 ? C.marigold : C.tangerine,
+      { w: 9, p: 1, hand: 0.5 }
+    );
+  }
   p.glow(0);
-  p.outline(circle(-560, -520, 60, 40), { ink: 'red', w: 2, p: 0.5 });
+  p.outline(circle(-560, -520, 74, 40), { ink: C.tangerine, w: 2, p: 0.6 });
   p.layer('clouds', { rho: 0.6, anim: { pivot: [0, -500], move: [40, 0, 46, 0.2] } });
   cloud(p, 380, -500, 280, 80, { under: C.peach });
   cloud(p, -150, -620, 220, 60, { under: C.blush });
@@ -271,6 +289,8 @@ function draw(p: Painter): void {
   p.outline(lump, { w: 1.6, p: 0.7, ink: 'sepia' });
 
   // ---------------------------------------------------------------- foreground
+  butterfly(p, 'butterfly', -600, 330, 22, { rho: 1.3, color: C.marigold, range: [150, 70] });
+  butterfly(p, 'butterfly2', 640, 250, 18, { rho: 1.25, color: C.cerulean, spot: C.night, range: [120, 80] });
   p.layer('fore', { rho: 1.45 });
   grassTufts(p, { x0: -820, x1: 820, y0: 560, y1: 820 }, 50, [C.olive, C.moss], 'bab-grass', 26);
   // tablets drying on a reed mat

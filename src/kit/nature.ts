@@ -32,7 +32,7 @@ export function land(
   const shape: Pt[] = [...line, [line[line.length - 1][0], bottom], [line[0][0], bottom]];
   const stops = typeof colors === 'string' ? [{ t: 0, color: colors }] : colors;
   p.bands(shape, stops, { w: o.w ?? 18, angle: o.angle ?? 12, len: o.len ?? 140, p: o.p ?? 0.9 });
-  if (o.outline !== false) p.pen(line, { ink: o.ink ?? 'blue', w: 2.2, p: 0.75, dots: false });
+  if (o.outline !== false) p.pen(line, { ink: o.ink ?? 'line', w: 2.2, p: 0.75, dots: false });
   return shape;
 }
 
@@ -285,7 +285,7 @@ export function tree(
     const shaded = main.map(([cx, cy]) => [cx + h * 0.06, cy + h * 0.14] as Pt);
     p.glaze(shaded, shade(colors[0], -0.28), 0.22);
     const lit = main.map(([cx, cy]) => [lerp(cx, x - h * 0.1, 0.38), lerp(cy, crownY - h * 0.26, 0.38)] as Pt);
-    p.fill(lit, shade(colors[colors.length - 1], 0.22), { w: 9, p: 0.68, passes: 1, under: 0 });
+    p.fill(lit, shade(colors[1 % colors.length], 0.2), { w: 9, p: 0.6, passes: 1, under: 0 });
   });
   p.outline(main, { w: 2, p: 0.75 });
   if (kind === 'apple' || o.fruit) {

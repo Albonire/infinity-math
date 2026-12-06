@@ -5,6 +5,7 @@ import { TAU, rng } from '../engine/rng';
 import { house } from '../kit/build';
 import { birds, cloud, land, sky, tree, water } from '../kit/nature';
 import { person } from '../kit/people';
+import { butterfly } from '../kit/life';
 import { SceneDef, portalOf } from './types';
 import { offset, organic } from './shapes';
 
@@ -325,7 +326,7 @@ function draw(p: Painter): void {
     second: C.cream,
     hair: 'wig',
     hairColor: C.ivory,
-    hat: 'tophat',
+    hat: 'tricorne',
     hatColor: C.charcoal,
     hands: { l: [520, 330], r: [670, 430] },
     arm: { layer: 'pointer-arm', rot: [0.05, 2.4, 0] },
@@ -351,6 +352,7 @@ function draw(p: Painter): void {
   });
 
   // ---------------------------------------------------------------- foreground: Euler's paper on the table
+  butterfly(p, 'butterfly', -640, 170, 18, { rho: 1.25, color: C.lemon, range: [110, 60] });
   p.layer('fore', { rho: 1.45 });
   const desk = rect(-820, 660, 1640, 160);
   p.fill(desk, C.cocoa, { w: 18, p: 1, angle: 4 });

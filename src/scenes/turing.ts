@@ -6,6 +6,7 @@ import { floor, house } from '../kit/build';
 import { cloud, sky, tree } from '../kit/nature';
 import { person } from '../kit/people';
 import { book } from '../kit/props';
+import { motes, steam, sunflowerHead } from '../kit/life';
 import { SceneDef, portalOf } from './types';
 import { offset } from './shapes';
 
@@ -295,6 +296,7 @@ function draw(p: Painter): void {
   p.fill(circle(bx - 10, 420, 18, 14), C.ash, { w: 3, p: 1, passes: 1 });
 
   // ---------------------------------------------------------------- foreground: the desk with an Enigma and his paper
+  motes(p, 'dust', { x0: -700, x1: 700, y0: -560, y1: -250 }, 30, { rho: 1.12, color: C.ivory });
   p.layer('fore', { rho: 1.4 });
   const desk = rect(-860, 600, 1720, 260);
   p.fill(desk, C.umber, { w: 14, p: 1, angle: 2 });
@@ -307,8 +309,21 @@ function draw(p: Painter): void {
   p.wax(strip, C.ivory, { w: 34, p: 1, hand: 0 });
   const bits = '0110100111';
   for (let i = 0; i < bits.length; i++) p.text(bits[i], -110 + i * 28, 712 + Math.sin(i * 0.9) * 6, { size: 22, ink: 'dark' });
-  p.wax([[560, 640], [700, 600]], C.ochre, { w: 8, p: 1, hand: 0 });
-  p.wax([[700, 600], [714, 596]], C.charcoal, { w: 6, p: 1, hand: 0 });
+  p.wax([[-230, 790], [-90, 768]], C.ochre, { w: 8, p: 1, hand: 0 });
+  p.wax([[-90, 768], [-76, 766]], C.charcoal, { w: 6, p: 1, hand: 0 });
+  // a sunflower head: Turing counted Fibonacci spirals in them
+  sunflowerHead(p, -690, 715, 70);
+  // a cup of tea, still steaming
+  const saucer = ellipse(640, 760, 82, 18, 24);
+  p.fill(saucer, C.ivory, { w: 4, p: 1, passes: 1 });
+  p.outline(saucer, { w: 1.4, p: 0.8 });
+  const cup: Pt[] = smooth([[590, 700], [690, 700], [680, 748], [650, 760], [630, 760], [600, 748]], true, 2);
+  p.fill(cup, C.ivory, { w: 4, p: 1, angle: 80 });
+  p.wax(smooth([[594, 716], [686, 716]], false, 1), C.cerulean, { w: 6, p: 0.9, hand: 0 });
+  p.outline(cup, { w: 1.6, p: 0.85 });
+  p.outline(smooth([[688, 712], [716, 716], [712, 738], [684, 740]], false, 2), { w: 1.6, p: 0.85 });
+  p.fill(ellipse(640, 700, 50, 9, 18), C.cocoa, { w: 3, p: 1, passes: 1 });
+  steam(p, 'tea-steam', 640, 690, 90, { rho: 1.4 });
 }
 
 export const turing: SceneDef = { id: ID, hole: CELL, draw };

@@ -13,7 +13,9 @@
  * one (rho > 1) faster, until it passes the camera; that parallax is what makes
  * the zoom feel like flying into the picture rather than enlarging it.
  */
-import type { Box } from '../engine/painter';
+import type { Anim, Box } from '../engine/painter';
+
+const TAU = Math.PI * 2;
 
 /** The screen's half diagonal always spans this many scene units at m = 1. */
 export const DIAG = 900;
@@ -187,4 +189,62 @@ export function planLayer(box: Box | null, rho: number, link: Link, levels: numb
 export function driftSpeed(f: number, base: number): number {
   const s = Math.sin(Math.PI * f);
   return base * (0.32 + 0.68 * s * s);
+}
+
+/** Everything that rocks, sways or drifts moves this much slower than its nominal period. */
+export const SLOW = 1.45;
+
+export interface Pose {
+  angle: number;
+  move: [number, number];
+  /** 0..1: how much of the layer shows (eyelids are only there while blinking). */
+  show: number;
+}
+
+function hash01(n: number): number {
+  const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return x - Math.floor(x);
+}
+
+/**
+ * Where an animated layer is at time t. Rocking and drifting are sums of a few
+ * slow, unrelated harmonics, so a motion never quite repeats and never snaps.
+ */
+export function animPose(an: Anim | null, t: number): Pose {
+  const out: Pose = { angle: 0, move: [0, 0], show: 1 };
+  if (!an) return out;
+  if (an.rot) {
+    const [a, period, ph] = an.rot;
+    const th = TAU * (t / (period * SLOW) + ph);
+    out.angle += a * (0.64 * Math.sin(th) + 0.36 * Math.sin(1.618 * th + 1.7 + ph * 4));
+  }
+  if (an.spin) out.angle += an.spin * t;
+  if (an.move) {
+    const [ax, ay, period, ph] = an.move;
+    const th = TAU * (t / period + ph);
+    out.move = [ax * Math.sin(th), ay * Math.cos(th)];
+  }
+  if (an.wander) {
+    const [ax, ay, period, ph] = an.wander;
+    const th = TAU * (t / (period * SLOW) + ph);
+    out.move[0] += ax * (0.58 * Math.sin(th) + 0.3 * Math.sin(1.73 * th + 1.1) + 0.12 * Math.sin(3.1 * th + 0.3));
+    out.move[1] += ay * (0.58 * Math.cos(0.83 * th + 0.4) + 0.3 * Math.sin(1.37 * th + 2.3) + 0.12 * Math.sin(2.9 * th + 1.9));
+  }
+  if (an.blink) {
+    const [period, ph] = an.blink;
+    const k = t / period + ph;
+    const cycle = Math.floor(k);
+    const u = (k - cycle) * period;
+    // an eyelid is down for about a seventh of a second; now and then twice in a row
+    const lid = (c: number) => smoothstep(c - 0.03, c, u) * (1 - smoothstep(c + 0.12, c + 0.16, u));
+    out.show = Math.max(lid(0.03), hash01(cycle) < 0.3 ? lid(0.36) : 0);
+  }
+  if (an.pulse) {
+    const [period, ph, lo] = an.pulse;
+    const th = TAU * (t / (period * SLOW) + ph);
+    // a slow swell with an uneven second beat, so neighbours never sync up
+    const s = 0.5 - 0.5 * Math.cos(th + 0.6 * Math.sin(0.43 * th + ph * 9));
+    out.show *= lo + (1 - lo) * s * s * (3 - 2 * s);
+  }
+  return out;
 }

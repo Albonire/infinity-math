@@ -6,6 +6,7 @@ import { floor, house } from '../kit/build';
 import { cloud, sky, tree } from '../kit/nature';
 import { person } from '../kit/people';
 import { book } from '../kit/props';
+import { motes } from '../kit/life';
 import { SceneDef, portalOf } from './types';
 import { offset } from './shapes';
 
@@ -147,6 +148,7 @@ function draw(p: Painter): void {
   p.wax([[70, 20], [52, -8]], CHALK, { w: 7, p: 1, hand: 0 });
 
   // ---------------------------------------------------------------- students, seen from behind
+  motes(p, 'chalk', { x0: -520, x1: 480, y0: 120, y1: 300 }, 28, { rho: 1.15, color: C.ivory, size: 2 });
   p.layer('fore', { rho: 1.35 });
   const desk = rect(-820, 620, 1640, 200);
   p.fill(desk, C.cocoa, { w: 14, p: 1, angle: 2 });

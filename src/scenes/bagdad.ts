@@ -6,6 +6,7 @@ import { archShape, lantern, rug, shelf, stool, table } from '../kit/build';
 import { disc, stars, water } from '../kit/nature';
 import { person } from '../kit/people';
 import { astrolabe, balance, book } from '../kit/props';
+import { motes } from '../kit/life';
 import { SceneDef, portalOf } from './types';
 import { offset } from './shapes';
 
@@ -93,12 +94,24 @@ function mashrabiya(p: Painter, shape: Pt[], R: () => number): void {
 
 /** Alternating red and white voussoirs around an arch (ablaq). */
 function voussoirs(p: Painter, shape: Pt[], width: number): void {
-  const out = offset(shape, width);
-  for (let i = 2; i < shape.length - 3; i++) {
-    const quad: Pt[] = [shape[i], shape[i + 1], out[i + 1], out[i]];
+  // the curved part only, pushed out radially from its centre, so the jambs never spike
+  const arcPts = shape.slice(2, -2);
+  const [a, b, c] = [arcPts[0], arcPts[Math.floor(arcPts.length / 2)], arcPts[arcPts.length - 1]];
+  const d = 2 * (a[0] * (b[1] - c[1]) + b[0] * (c[1] - a[1]) + c[0] * (a[1] - b[1]));
+  const sq = (q: Pt) => q[0] * q[0] + q[1] * q[1];
+  const cx = (sq(a) * (b[1] - c[1]) + sq(b) * (c[1] - a[1]) + sq(c) * (a[1] - b[1])) / d;
+  const cy = (sq(a) * (c[0] - b[0]) + sq(b) * (a[0] - c[0]) + sq(c) * (b[0] - a[0])) / d;
+  const out = arcPts.map(([x, y]) => {
+    const r = Math.hypot(x - cx, y - cy);
+    return [cx + ((x - cx) * (r + width)) / r, cy + ((y - cy) * (r + width)) / r] as Pt;
+  });
+  for (let i = 0; i < arcPts.length - 1; i++) {
+    const quad: Pt[] = [arcPts[i], arcPts[i + 1], out[i + 1], out[i]];
     p.fill(quad, i % 2 ? C.terracotta : C.ivory, { w: 5, p: 1, passes: 1, angle: 60 });
   }
-  p.pen(out.slice(1, -1), { ink: 'sepia', w: 2, p: 0.85, dots: false });
+  // the springers: a plain block where the arc meets each jamb
+  for (const k of [0, arcPts.length - 1]) p.pen([arcPts[k], out[k]], { ink: 'sepia', w: 2, p: 0.85, dots: false });
+  p.pen(out, { ink: 'sepia', w: 2, p: 0.85, dots: false });
   p.pen(shape, { ink: 'sepia', w: 2, p: 0.85, dots: false });
 }
 
@@ -226,6 +239,8 @@ function draw(p: Painter): void {
   p.wax([[300, 255], [262, 210]], C.bark, { w: 5, p: 1, hand: 0 });
 
   // ---------------------------------------------------------------- foreground: the fountain
+  // dust turning in the lamplight under the hanging lanterns
+  motes(p, 'lamp-dust', { x0: -720, x1: 720, y0: -420, y1: -160 }, 34, { rho: 1.15, color: '#ffe9a8', size: 2.2 });
   p.layer('fore', { rho: 1.45 });
   const basin = ellipse(0, 650, 280, 80, 40);
   p.fill(basin, C.ivory, { w: 10, p: 1 });

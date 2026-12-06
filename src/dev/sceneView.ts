@@ -40,6 +40,8 @@ const crop = q.get('crop');
     const spec = meta.layers[l.layer];
     if (only && spec.name !== only) continue;
     if (!only && spec.veil && q.get('veil') === '0') continue;
+    // eyelids only show while blinking (&blink=1 shows them)
+    if (!only && spec.anim?.blink && q.get('blink') !== '1') continue;
     ctx.drawImage(l.canvas as HTMLCanvasElement, l.crop.x0, l.crop.y0, l.crop.x1 - l.crop.x0, l.crop.y1 - l.crop.y0);
   }
   if (q.get('guides') !== '0') {

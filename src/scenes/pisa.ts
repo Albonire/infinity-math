@@ -6,6 +6,7 @@ import { archShape, house, table } from '../kit/build';
 import { birds, cloud, grassTufts, sky, streak, water } from '../kit/nature';
 import { person, rabbit, cat } from '../kit/people';
 import { barrelEnd, scroll, ship } from '../kit/props';
+import { butterfly } from '../kit/life';
 import { SceneDef, portalOf } from './types';
 import { offset } from './shapes';
 
@@ -41,12 +42,14 @@ function tower(p: Painter, x: number, y: number, w: number, storeyH: number, sto
     p.wax([[x - w / 2 - 6, sy - storeyH], [x + w / 2 + 6, sy - storeyH]], C.cream, { w: 10, p: 1, hand: 0 });
   }
   p.outline(body, { w: 2, p: 0.8 });
-  // unfinished top: scaffolding, a crane and a ladder
-  for (let i = 0; i < 4; i++) p.wax([[x - w / 2 + i * (w / 3), y - h], [x - w / 2 + i * (w / 3), y - h - storeyH * 0.8]], C.bark, { w: 5, p: 1 });
-  p.wax([[x - w / 2, y - h - storeyH * 0.4], [x + w / 2, y - h - storeyH * 0.4]], C.bark, { w: 4, p: 1 });
-  p.wax([[x - w / 2, y - h - storeyH * 0.8], [x + w / 2, y - h - storeyH * 0.8]], C.bark, { w: 4, p: 1 });
-  p.wax([[x + w / 2, y - h - storeyH * 0.8], [x + w * 1.1, y - h - storeyH * 1.2]], C.bark, { w: 5, p: 1 });
-  p.pen([[x + w * 1.1, y - h - storeyH * 1.2], [x + w * 1.1, y - h - storeyH * 0.4]], { ink: 'sepia', w: 1.5, p: 0.8, dots: false });
+  // unfinished top: building stopped at the third storey in 1178 and stayed so for decades,
+  // so the top is a ragged course of stone with nothing on it
+  const R = rng('pisa-top');
+  const top: Pt[] = [[x - w / 2, y - h]];
+  for (let i = 1; i < 8; i++) top.push([x - w / 2 + (i * w) / 8, y - h - 6 - R() * 16]);
+  top.push([x + w / 2, y - h]);
+  p.fill([...top, [x + w / 2, y - h + 4], [x - w / 2, y - h + 4]], C.cream, { w: 5, p: 1, passes: 1 });
+  p.pen(top, { w: 1.8, p: 0.8, dots: false });
 }
 
 function cathedral(p: Painter, x: number, y: number, w: number, h: number): void {
@@ -86,8 +89,8 @@ function draw(p: Painter): void {
   // ---------------------------------------------------------------- the Arno
   p.layer('harbour', { rho: 0.88 });
   water(p, rect(-820, -40, 1640, 150), [{ t: 0, color: C.aqua }, { t: 1, color: C.teal }], { region: { x0: -800, x1: 800, y0: -30, y1: 100 }, ripples: 30, seed: 'arno' });
-  p.layer('ship1', { rho: 0.88, anim: { pivot: [560, 70], move: [-40, 2, 24, 0], rot: [0.03, 4.4, 0] } });
-  ship(p, 560, 70, 170, { lateen: true, sail: C.ivory, hull: C.umber, f: -1, sails: 2 });
+  p.layer('ship1', { rho: 0.88, anim: { pivot: [730, 70], move: [-30, 2, 24, 0], rot: [0.03, 4.4, 0] } });
+  ship(p, 730, 70, 170, { lateen: true, sail: C.ivory, hull: C.umber, f: -1, sails: 2 });
   p.layer('ship2', { rho: 0.88, anim: { pivot: [-600, 60], move: [36, 2, 20, 0.5], rot: [0.03, 4, 0.2] } });
   ship(p, -600, 60, 120, { lateen: true, sail: C.cream, hull: C.bark, f: 1 });
 
@@ -231,6 +234,7 @@ function draw(p: Painter): void {
   });
 
   // ---------------------------------------------------------------- foreground: the counting table
+  butterfly(p, 'butterfly', -580, 340, 20, { rho: 1.3, color: C.lemon, range: [130, 80] });
   p.layer('fore', { rho: 1.45 });
   table(p, 0, 820, 640, 180, C.umber, C.red);
   const board = rect(-260, 650, 300, 50);
