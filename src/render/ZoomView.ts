@@ -327,10 +327,13 @@ export class ZoomView {
     const b = wrapIndex(base, COUNT);
     const at = (d: number) => wrapIndex(b + d, COUNT);
     const hi = (i: number) => this.lodsOf(i).filter((l) => l > 0).map((l) => [i, l] as [number, number]);
+    // while the camera is still on its way to the target, what it shows now stays
+    const zb = wrapIndex(Math.floor(this.z), COUNT);
+    const now: Array<[number, number]> = zb === b ? [] : [[zb, 0], [wrapIndex(zb + 1, COUNT), 0]];
     if (this.isSoftGL) {
       const list: Array<[number, number]> = [[b, 0], [at(1), 0]];
       if (f > 0.15) list.push(...hi(b));
-      return list;
+      return [...now, ...list];
     }
     const list: Array<[number, number]> = [[b, 0], [at(1), 0], ...hi(b), [at(2), 0]];
     if (f > 0.5) list.push(...hi(at(1)));
@@ -339,7 +342,7 @@ export class ZoomView {
     if (prevTop !== undefined && f < 0.2) list.push([at(-1), prevTop]);
     if (f <= 0.5) list.push(...hi(at(1)));
     list.push([at(3), 0]);
-    return list;
+    return [...now, ...list];
   }
 
   private schedule(): void {
