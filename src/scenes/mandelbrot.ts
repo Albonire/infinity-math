@@ -1,7 +1,7 @@
 import { Pt, circle, ellipse, rect, smooth } from '../engine/geom';
 import { C, mix, shade } from '../engine/palette';
 import { Box, Painter } from '../engine/painter';
-import { TAU, rng } from '../engine/rng';
+import { TAU, lerp, rng } from '../engine/rng';
 import { floor, table } from '../kit/build';
 import { birds, cloud, fern, land, ridge, sky, tree } from '../kit/nature';
 import { person } from '../kit/people';
@@ -254,28 +254,66 @@ function draw(p: Painter): void {
   p.outline(circle(kx + 40, ky - 56, 34, 20), { ink: 'dark', w: 5, p: 0.9 });
 
   // ---------------------------------------------------------------- foreground: printer paper spilling, a romanesco
-  butterfly(p, 'butterfly', -600, 280, 18, { rho: 1.25, color: C.marigold, range: [120, 70] });
+  butterfly(p, 'butterfly', -170, 290, 18, { rho: 1.25, color: C.marigold, range: [120, 70] });
   p.layer('fore', { rho: 1.4 });
   const desk = rect(-860, 640, 1720, 220);
   p.fill(desk, C.ochre, { w: 14, p: 1, angle: 2 });
   p.outline(desk, { w: 2, p: 0.8 });
-  for (let i = 0; i < 5; i++) {
-    const fold: Pt[] = [[-200 + i * 8, 640 - i * 10], [180 + i * 8, 640 - i * 10], [190 + i * 8, 660 - i * 10], [-190 + i * 8, 660 - i * 10]];
-    p.fill(fold, i % 2 ? C.ivory : '#e6f0dc', { w: 5, p: 1, passes: 1 });
-    p.outline(fold, { w: 1.2, p: 0.6 });
-  }
-  // greenbar paper folding down over the edge
-  for (let j = 0; j < 4; j++) {
-    const yA = 660 + j * 44;
-    const lean = j % 2 ? 24 : -24;
-    const fold: Pt[] = [[-200 + j * 4, yA], [170 + j * 4, yA], [170 + j * 4 + lean, yA + 44], [-200 + j * 4 + lean, yA + 44]];
-    p.fill(fold, j % 2 ? C.ivory : '#e3efd9', { w: 5, p: 1, passes: 1 });
-    p.outline(fold, { w: 1.2, p: 0.6 });
+  // continuous greenbar printout: a stack on the desk, then one strip folding down over the edge
+  const GB = '#dcebd2';
+  const panel = (q: Pt[], shadeK: number) => {
+    p.fill(q, shadeK < 0 ? shade(C.ivory, shadeK) : C.ivory, { w: 5, p: 1, passes: 1 });
+    p.clip(q, () => {
+      const [a0, a1, a2, a3] = q;
+      for (let k = 0; k < 4; k++) {
+        const t0 = (k * 2 + 0.5) / 8;
+        const t1 = (k * 2 + 1.5) / 8;
+        const L = (t: number): Pt => [a0[0] + (a3[0] - a0[0]) * t, a0[1] + (a3[1] - a0[1]) * t];
+        const Rr = (t: number): Pt => [a1[0] + (a2[0] - a1[0]) * t, a1[1] + (a2[1] - a1[1]) * t];
+        p.glaze([L(t0), Rr(t0), Rr(t1), L(t1)], shadeK < 0 ? shade(GB, shadeK) : GB, 0.9);
+      }
+      // tractor-feed holes down both margins
+      for (const side of [0, 1]) {
+        const top = side ? a1 : a0;
+        const bot = side ? a2 : a3;
+        const inX = side ? -12 : 12;
+        for (let k = 1; k < 4; k++) {
+          const t = k / 4;
+          p.spot(top[0] + (bot[0] - top[0]) * t + inX, top[1] + (bot[1] - top[1]) * t, 3.2, shade(C.ochre, -0.35), 0.9);
+        }
+      }
+    });
+    p.outline(q, { w: 1.2, p: 0.6 });
+  };
+  // the stack: sheets seen edge-on, each a hair offset
+  const stack: Pt[] = [[-214, 600], [186, 596], [196, 648], [-204, 652]];
+  p.fill(stack, shade(C.ivory, -0.06), { w: 4, p: 1, passes: 1 });
+  for (let i = 1; i < 9; i++) p.pen([[-212 + i * 1.2, 600 + i * 5.8], [188 + i * 1.2, 596 + i * 5.8]], { ink: shade(C.ivory, -0.3), w: 0.8, p: 0.5, dots: false, wobble: 0.3 });
+  p.outline(stack, { w: 1.3, p: 0.7 });
+  panel([[-220, 578], [180, 574], [188, 602], [-212, 606]], 0);
+  // the strip: alternating panels lean in and out, the inward ones a shade darker
+  let yA = 652;
+  for (let j = 0; j < 5; j++) {
+    const h = 40;
+    const lean = j % 2 ? 26 : -18;
+    const x0 = -204 + (j % 2 ? -18 : 0);
+    const q: Pt[] = [[x0, yA], [x0 + 400, yA - 2], [x0 + 400 + lean, yA + h], [x0 + lean, yA + h + 2]];
+    panel(q, j % 2 ? -0.12 : 0);
+    // the crease
+    p.pen([q[3], q[2]], { ink: shade(C.ivory, -0.4), w: 1, p: 0.6, dots: false });
+    yA += h;
   }
   // romanesco: a cone made of cones, laid out on the golden angle
   const rx = 540;
   const ry = 700;
   const body: Pt[] = [[rx - 104, ry], [rx - 84, ry - 70], [rx - 40, ry - 130], [rx, ry - 150], [rx + 40, ry - 130], [rx + 84, ry - 70], [rx + 104, ry]];
+  for (const [lx, ang, len] of [[-1, -2.95, 185], [1, -0.2, 185], [-1, -2.45, 165], [1, -0.7, 165]] as Array<[number, number, number]>) {
+    const tip: Pt = [rx + Math.cos(ang) * len, ry + 10 + Math.sin(ang) * len * 0.55];
+    const leaf = smooth([[rx + lx * 30, ry + 14], [lerp(rx, tip[0], 0.5) - 18 * Math.sin(ang), lerp(ry, tip[1], 0.5) - 34], tip, [lerp(rx, tip[0], 0.55) + 14 * Math.sin(ang), lerp(ry, tip[1], 0.55) + 22], [rx + lx * 10, ry + 20]], true, 2);
+    p.fill(leaf, C.forest, { w: 5, p: 1, angle: 40 });
+    p.pen([[rx + lx * 20, ry + 16], tip], { ink: C.mint, w: 1.6, p: 0.7, dots: false });
+    p.outline(leaf, { w: 1.2, p: 0.7 });
+  }
   p.fill(smooth(body, true, 2), C.lime, { w: 6, p: 1, passes: 1 });
   for (let k = 60; k > 0; k--) {
     const t = Math.sqrt(k / 60);

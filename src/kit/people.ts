@@ -10,7 +10,7 @@ import { lerp, rng } from '../engine/rng';
 
 export type Outfit = 'robe' | 'tunic' | 'dress' | 'coat' | 'suit' | 'wrap' | 'shirt' | 'toga' | 'skirt';
 export type Hair = 'short' | 'long' | 'bun' | 'bald' | 'curly' | 'wig' | 'bob' | 'braid' | 'none' | 'crop';
-export type Hat = 'turban' | 'cap' | 'headscarf' | 'tophat' | 'band' | 'hood' | 'beret' | 'kufi' | 'none';
+export type Hat = 'turban' | 'cap' | 'headscarf' | 'tophat' | 'tricorne' | 'band' | 'hood' | 'beret' | 'kufi' | 'none';
 
 export interface PersonOpts {
   x: number;
@@ -105,13 +105,15 @@ export function person(p: Painter, o: PersonOpts): PersonInfo {
   const sleeveColor = o.sleeves === 'none' ? skin : color;
   const armShape = (side: -1 | 1, target: Pt) => {
     const root = side < 0 ? shoulders.l : shoulders.r;
-    const a = ik(root, target, l1, l2, 1);
-    const b = ik(root, target, l1, l2, -1);
-    const score = (e: Pt) => e[1] + Math.abs(e[0] - hipX) * 0.8;
-    const elbow = score(a) > score(b) ? a : b;
     const d = Math.hypot(target[0] - root[0], target[1] - root[1]);
     const reach = Math.min(1, (l1 + l2) / Math.max(1, d));
-    const hand: Pt = [root[0] + (target[0] - root[0]) * Math.min(1, reach), root[1] + (target[1] - root[1]) * Math.min(1, reach)];
+    const hand: Pt = [root[0] + (target[0] - root[0]) * reach, root[1] + (target[1] - root[1]) * reach];
+    // never lock the elbow straight: a near-full reach keeps a soft bend
+    const k = Math.max(1, (d * reach) / (0.93 * (l1 + l2)));
+    const a = ik(root, hand, l1 * k, l2 * k, 1);
+    const b = ik(root, hand, l1 * k, l2 * k, -1);
+    const score = (e: Pt) => e[1] + Math.abs(e[0] - hipX) * 0.8;
+    const elbow = score(a) > score(b) ? a : b;
     return { root, elbow, hand };
   };
   const drawArm = (side: -1 | 1, target: Pt) => {
@@ -367,16 +369,19 @@ export function person(p: Painter, o: PersonOpts): PersonInfo {
   p.fill(head, skin, { w: 5, p: 1, angle: 40, under: 0.95 });
   p.clip(head, () => {
     // Soft cheek/jaw shadow on the side away from light + warm forehead/cheekbone glow
-    p.fill(head.map(([a, b]) => [lerp(a, hx - f * headR * 1.1, 0.46), lerp(b, hy + headR * 0.7, 0.25)] as Pt), shade(skin, -0.14), { w: 5, p: 0.55, passes: 1, under: 0.15 });
-    p.glaze(ellipse(hx + f * headR * 0.25, hy - headR * 0.3, headR * 0.55, headR * 0.4, 16), C.ivory, 0.16);
+    p.light(hx - f * headR * 0.95, hy + headR * 0.45, headR * 1.0, shade(skin, -0.4), 0.32);
+    p.light(hx + f * headR * 0.3, hy - headR * 0.42, headR * 0.5, C.ivory, 0.2);
     // Soft glazed rosy cheek blush (subtle watercolor feel instead of a flat sticker dot)
     p.glaze(ellipse(hx + f * headR * 0.24, hy + headR * 0.34, headR * 0.26, headR * 0.16, 14), C.coral, 0.3);
     p.glaze(ellipse(hx + f * headR * 0.24, hy + headR * 0.34, headR * 0.15, headR * 0.09, 12), C.rose, 0.25);
   });
   p.outline(head, { ...ink, w: ink.w * 0.92, p: 0.78 });
-  p.fill(ear, shade(skin, -0.06), { w: 3, p: 1, passes: 1 });
-  p.outline(ear, { ...ink, w: ink.w * 0.72, p: 0.72 });
-  p.pen([[hx - f * headR * 0.8, hy + headR * 0.02], [hx - f * headR * 0.84, hy + headR * 0.16]], { ink: 'sepia', w: Math.max(1.1, ink.w * 0.5), p: 0.55, dots: false, wobble: 0 });
+  const covered = o.hat === 'headscarf' || o.hat === 'hood';
+  if (!covered) {
+    p.fill(ear, shade(skin, -0.06), { w: 3, p: 1, passes: 1 });
+    p.outline(ear, { ...ink, w: ink.w * 0.72, p: 0.72 });
+  }
+  if (!covered) p.pen([[hx - f * headR * 0.8, hy + headR * 0.02], [hx - f * headR * 0.84, hy + headR * 0.16]], { ink: 'sepia', w: Math.max(1.1, ink.w * 0.5), p: 0.55, dots: false, wobble: 0 });
 
   // Warm expressive storybook face (gentle almond/oval eyes with lashes, soft nose bridge, warm smile)
   const eyeY = hy - headR * 0.02;
@@ -680,6 +685,30 @@ function drawHat(p: Painter, o: PersonOpts, c: Pt, r: number, f: number, w: numb
     p.outline(t, ink);
     return;
   }
+  if (hat === 'tricorne') {
+    // a cocked hat: low crown, brim turned up into three horns, one pointing forward
+    const crown = smooth([[c[0] - r * 0.8, c[1] - r * 0.6], [c[0] - r * 0.6, c[1] - r * 1.25], [c[0] + r * 0.6, c[1] - r * 1.3], [c[0] + r * 0.82, c[1] - r * 0.6]], true, 2);
+    p.fill(crown, shade(color, 0.08), { w: 4, p: 1, angle: 70 });
+    p.outline(crown, ink);
+    const brim: Pt[] = smooth(
+      [
+        [c[0] - f * r * 1.5, c[1] - r * 0.95],
+        [c[0] - f * r * 0.9, c[1] - r * 1.15],
+        [c[0] - f * r * 0.1, c[1] - r * 0.95],
+        [c[0] + f * r * 0.75, c[1] - r * 1.25],
+        [c[0] + f * r * 1.35, c[1] - r * 0.62],
+        [c[0] + f * r * 0.55, c[1] - r * 0.45],
+        [c[0] - f * r * 0.6, c[1] - r * 0.52],
+      ],
+      true,
+      2
+    );
+    p.fill(brim, color, { w: 4, p: 1, angle: 20 });
+    // gold braid along the turned-up edge
+    p.wax(smooth([[c[0] - f * r * 1.45, c[1] - r * 0.95], [c[0] - f * r * 0.9, c[1] - r * 1.12], [c[0] - f * r * 0.1, c[1] - r * 0.92], [c[0] + f * r * 0.75, c[1] - r * 1.2], [c[0] + f * r * 1.3, c[1] - r * 0.64]], false, 2), C.marigold, { w: r * 0.09, p: 1, hand: 0.2 });
+    p.outline(brim, ink);
+    return;
+  }
   if (hat === 'tophat') {
     const brim = ellipse(c[0], c[1] - r * 0.7, r * 1.35, r * 0.22, 20);
     const crown: Pt[] = [
@@ -700,16 +729,28 @@ function drawHat(p: Painter, o: PersonOpts, c: Pt, r: number, f: number, w: numb
   }
   if (hat === 'headscarf' || hat === 'hood') {
     const color2 = o.hatColor ?? C.rose;
-    const face = [
-      [c[0] - r * 1.15, c[1] + r * 0.4],
-      [c[0] - r * 1.18, c[1] - r * 0.4],
-      [c[0], c[1] - r * 1.3],
-      [c[0] + r * 1.18, c[1] - r * 0.4],
-      [c[0] + r * 1.15, c[1] + r * 0.4],
-    ] as Pt[];
-    const frame = smooth(face, false, 2);
-    p.wax(frame, color2, { w: r * 0.35, p: 1, hand: 0.2 });
-    p.pen(frame, { ...ink, dots: false });
+    // the cloth covers the crown and frames the face down to the jaw
+    const P = (deg: number, k: number): Pt => [c[0] + Math.cos((deg * Math.PI) / 180) * r * k, c[1] + Math.sin((deg * Math.PI) / 180) * r * k];
+    const outer: Pt[] = [];
+    for (let a = 150; a <= 390; a += 15) outer.push(P(a, 1.2));
+    const inner: Pt[] = [
+      [c[0] + r * 0.95, c[1] + r * 0.55],
+      [c[0] + r * 0.9, c[1] - r * 0.15],
+      [c[0] + r * 0.45 * f, c[1] - r * 0.5],
+      [c[0] - r * 0.3 * f, c[1] - r * 0.45],
+      [c[0] - r * 0.9, c[1] - r * 0.15],
+      [c[0] - r * 0.95, c[1] + r * 0.55],
+    ];
+    const cloth = smooth([...outer, ...inner], true, 2);
+    p.fill(cloth, color2, { w: 6, p: 1, angle: 60 + f * 20 });
+    p.clip(cloth, () => {
+      // folds sweeping back from the brow
+      for (let i = 0; i < 4; i++) {
+        const a = 200 + i * 35;
+        p.pen(smooth([P(a, 0.75), P(a + 10, 1.0), P(a + 22, 1.18)], false, 2), { ink: shade(color2, -0.3), w: w * 0.5, p: 0.6, dots: false });
+      }
+    });
+    p.outline(cloth, { ...ink, dots: false });
   }
 }
 
