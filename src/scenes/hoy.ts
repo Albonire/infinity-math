@@ -82,7 +82,7 @@ function draw(p: Painter): void {
   p.layer('city', { rho: 0.78 });
   skyline(p, ROOF);
 
-  // the moon's glow over everything — silky multi-layer atmospheric moonbeams
+  // the moon's glow over everything: silky multi-layer atmospheric moonbeams
   p.layer('halo');
   p.light(P.x, P.y, MOON_R * 3.1, C.lilac, 0.2);
   p.light(P.x, P.y, MOON_R * 2.1, C.mist, 0.26);
