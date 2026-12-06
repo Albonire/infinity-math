@@ -12,7 +12,7 @@ import polygonClipping, { MultiPolygon } from 'polygon-clipping';
 import { Pt, bbox, resample, smooth } from '../geom';
 import { INK, Ink, hexToRgb, shade } from '../palette';
 import { Rng, TAU, clamp, rng } from '../rng';
-import type { Anim, Box, LayerOpts, LayerSpec, Painter, PenOpts, Stop, WaxOpts } from '../painter';
+import type { Anim, Box, Hot, LayerOpts, LayerSpec, Painter, PenOpts, Stop, WaxOpts } from '../painter';
 import { LINE_SCALE, SWEEP, inkOf, offsetLine, wobblePath } from '../painter';
 import { LayerMesh, MeshBuilder, Style, TOOL } from './mesh';
 import glyphData from './glyphs.json';
@@ -26,6 +26,7 @@ interface StrokeLayer {
 
 export interface StrokeOut {
   layers: Array<{ spec: LayerSpec; mesh: LayerMesh }>;
+  hots: Hot[];
 }
 
 type RGBA = [number, number, number, number];
@@ -72,6 +73,7 @@ export class StrokePainter implements Painter {
   private clips: MultiPolygon[] = [];
   /** Characters asked for that no font has (they are skipped): for tests. */
   readonly missing = new Set<string>();
+  private readonly hots: Hot[] = [];
 
   constructor() {
     this.layer('main');
@@ -97,6 +99,7 @@ export class StrokePainter implements Painter {
         l.spec.count = l.marks;
         return { spec: l.spec, mesh };
       }),
+      hots: this.hots,
     };
   }
 
@@ -124,6 +127,10 @@ export class StrokePainter implements Painter {
 
   portal(): void {
     this.afterPortal = true;
+  }
+
+  hot(group: string, shape: Pt[]): void {
+    this.hots.push({ group, shape, rho: this.cur.spec.rho });
   }
 
   wind(amount: number): void {

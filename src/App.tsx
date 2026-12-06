@@ -19,6 +19,8 @@ interface Params {
   stats: boolean;
   /** Which drawing engine: ?engine=stroke tries the GPU stroke engine. */
   engine: 'raster' | 'stroke';
+  /** Film grain, vignette and halation; ?film=0 turns them off. */
+  film: boolean;
 }
 
 function readParams(): Params {
@@ -38,7 +40,7 @@ function readParams(): Params {
     return q.get(k) !== null && Number.isFinite(v) ? v : d;
   };
   const freeze = on('freeze') ? { z: num('z', era), t: num('t', 0) } : null;
-  return { era, paused: p === '1' || p === 'true' || !!freeze, freeze, stats: on('stats'), engine: q.get('engine') === 'stroke' ? 'stroke' : 'raster' };
+  return { era, paused: p === '1' || p === 'true' || !!freeze, freeze, stats: on('stats'), engine: q.get('engine') === 'stroke' ? 'stroke' : 'raster', film: q.get('film') !== '0' };
 }
 
 function prefersReducedMotion(): boolean {
@@ -63,7 +65,7 @@ export default function App() {
     const view = new ZoomView(
       canvas,
       { onEra: setEra, onLoading: setLoading },
-      { era: initial.era, paused: initial.paused || prefersReducedMotion(), reducedMotion: prefersReducedMotion(), freeze: initial.freeze, engine: initial.engine }
+      { era: initial.era, paused: initial.paused || prefersReducedMotion(), reducedMotion: prefersReducedMotion(), freeze: initial.freeze, engine: initial.engine, film: initial.film }
     );
     viewRef.current = view;
     // exposed in development only, so browser checks can read the renderer and memory
@@ -105,14 +107,22 @@ export default function App() {
   }, []);
 
   // drag (mouse, pen or finger): up goes deeper, down goes back
-  const drag = useRef<{ id: number; y: number } | null>(null);
+  // a press that barely moves and lets go soon is a tap: it sets a puppet off
+  const drag = useRef<{ id: number; y: number; x0: number; y0: number; t0: number } | null>(null);
+  const norm = (e: React.PointerEvent<HTMLCanvasElement>): [number, number] => {
+    const r = e.currentTarget.getBoundingClientRect();
+    return [((e.clientX - r.left) / r.width - 0.5) * 2, ((e.clientY - r.top) / r.height - 0.5) * 2];
+  };
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    drag.current = { id: e.pointerId, y: e.clientY };
+    drag.current = { id: e.pointerId, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: performance.now() };
     e.currentTarget.setPointerCapture(e.pointerId);
   };
   const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    if (e.pointerType === 'mouse') viewRef.current?.setPointer(((e.clientX - r.left) / r.width - 0.5) * 2, ((e.clientY - r.top) / r.height - 0.5) * 2);
+    if (e.pointerType === 'mouse') {
+      const [nx, ny] = norm(e);
+      viewRef.current?.setPointer(nx, ny, true);
+      if (!drag.current) e.currentTarget.style.cursor = viewRef.current?.hover(nx, ny) ? 'pointer' : '';
+    }
     const d = drag.current;
     if (!d || d.id !== e.pointerId) return;
     const dy = e.clientY - d.y;
@@ -120,7 +130,13 @@ export default function App() {
     viewRef.current?.nudge(-dy / DRAG_PER_DRAWING);
   };
   const endDrag = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (drag.current?.id === e.pointerId) drag.current = null;
+    const d = drag.current;
+    if (d?.id !== e.pointerId) return;
+    drag.current = null;
+    if (e.type === 'pointerup' && Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 8 && performance.now() - d.t0 < 400) {
+      const [nx, ny] = norm(e);
+      viewRef.current?.poke(nx, ny);
+    }
   };
 
   const togglePause = useCallback(() => setPaused((p) => !p), []);
@@ -188,7 +204,7 @@ export default function App() {
         onPointerMove={onPointerMove}
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
-        onPointerLeave={() => viewRef.current?.setPointer(0, 0)}
+        onPointerLeave={() => viewRef.current?.setPointer(0, 0, false)}
         onKeyDown={onKeyDown}
       />
       <p id="help" className="sr-only">

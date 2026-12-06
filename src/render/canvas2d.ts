@@ -57,6 +57,9 @@ export class Canvas2DCompositor {
 
   freeShape(): void {}
 
+  /** No film without WebGL: the frame is already on screen. */
+  end(): void {}
+
   begin(w: number, h: number, paper: [number, number, number]): void {
     const { ctx } = this;
     if (this.clipped) ctx.restore();

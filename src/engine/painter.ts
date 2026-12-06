@@ -87,6 +87,17 @@ export interface Anim {
   blink?: [number, number];
   /** Fading slowly in and out (fireflies, dust in a sunbeam): period (s), phase (0..1), lowest opacity. */
   pulse?: [number, number, number];
+  /** Eyes: the layer leans up to r units toward the pointer from the point at. */
+  look?: { at: Pt; r: number };
+  /** Layers of one puppet share a group: a tap on it sets them all off together. */
+  group?: string;
+}
+
+/** Where a tap sets a puppet off, in the units of the layer it was drawn in. */
+export interface Hot {
+  group: string;
+  shape: Pt[];
+  rho: number;
 }
 
 export interface LayerOpts {
@@ -189,6 +200,8 @@ export interface Painter {
     y: number,
     o?: { size?: number; ink?: Ink | string; rot?: number; align?: CanvasTextAlign; font?: string; alpha?: number; weight?: number }
   ): void;
+  /** Marks a shape a tap sets the layers of a group off from (a person, an animal). */
+  hot(group: string, shape: Pt[]): void;
   /** Filled grid cells, each in its own colour (used for pictures made of cells). */
   cells(cells: Array<{ x: number; y: number; w: number; h: number; color: string }>, box: Box, sweepAngle?: number): void;
   clip(shape: Pt[], fn: () => void): void;
@@ -213,6 +226,8 @@ export class RasterPainter implements Painter {
   private windAmt = 0;
   private glowAmt = 0;
   private clipBoxes: Box[] = [];
+  /** Shapes a tap reacts to. */
+  readonly hots: Hot[] = [];
   /** Layer counts from a dry run, so the drawing-in order is the same in every pass. */
   private readonly counts: Map<string, number> | null;
 
@@ -279,6 +294,10 @@ export class RasterPainter implements Painter {
       this.view = st.target.view;
     }
     return this;
+  }
+
+  hot(group: string, shape: Pt[]): void {
+    this.hots.push({ group, shape, rho: this.cur.spec.rho });
   }
 
   /** Layers opened after this call are drawn over the nested drawing. */

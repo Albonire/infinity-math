@@ -13,6 +13,7 @@
  * one (rho > 1) faster, until it passes the camera; that parallax is what makes
  * the zoom feel like flying into the picture rather than enlarging it.
  */
+import type { Pt } from '../engine/geom';
 import type { Anim, Box } from '../engine/painter';
 
 const TAU = Math.PI * 2;
@@ -210,7 +211,18 @@ function hash01(n: number): number {
  * Where an animated layer is at time t. Rocking and drifting are sums of a few
  * slow, unrelated harmonics, so a motion never quite repeats and never snaps.
  */
-export function animPose(an: Anim | null, t: number): Pose {
+/** What a layer's puppet reacts to this frame. */
+export interface PoseEnv {
+  /** Where the eyes look, in the layer's units; undefined lets them wander on their own. */
+  look?: Pt;
+  /** Seconds since the layer's group was tapped (undefined: not lately). */
+  poked?: number;
+}
+
+/** How long a puppet stays excited after a tap, in seconds. */
+export const POKE_TIME = 1.3;
+
+export function animPose(an: Anim | null, t: number, env: PoseEnv = {}): Pose {
   const out: Pose = { angle: 0, move: [0, 0], show: 1 };
   if (!an) return out;
   if (an.rot) {
@@ -246,5 +258,67 @@ export function animPose(an: Anim | null, t: number): Pose {
     const s = 0.5 - 0.5 * Math.cos(th + 0.6 * Math.sin(0.43 * th + ph * 9));
     out.show *= lo + (1 - lo) * s * s * (3 - 2 * s);
   }
+  if (an.look) lookAt(an.look, t, env.look, out);
+  if (env.poked !== undefined && env.poked >= 0 && env.poked < POKE_TIME) react(an, env.poked / POKE_TIME, out);
   return out;
+}
+
+/**
+ * Eyes: toward the pointer when there is one, otherwise holding still and then
+ * darting somewhere else every few seconds, as eyes do.
+ */
+function lookAt(o: { at: Pt; r: number }, t: number, target: Pt | undefined, out: Pose): void {
+  let dx: number;
+  let dy: number;
+  if (target) {
+    dx = target[0] - o.at[0];
+    dy = target[1] - o.at[1];
+    const d = Math.hypot(dx, dy);
+    if (d < 1e-6) return;
+    const k = (o.r * smoothstep(0, o.r * 14, d)) / d;
+    dx *= k;
+    dy *= k;
+  } else {
+    const seed = o.at[0] * 0.013 + o.at[1] * 0.029;
+    const hold = 2.2 + hash01(seed) * 1.8;
+    const k = t / hold + hash01(seed + 3);
+    const i = Math.floor(k);
+    const pick = (n: number): Pt => {
+      // now and then the eyes come back to the middle
+      if (hash01(n * 1.7 + seed) < 0.3) return [0, 0];
+      const a = hash01(n + seed) * TAU;
+      const m = o.r * (0.5 + 0.5 * hash01(n * 2.3 + seed));
+      return [Math.cos(a) * m, Math.sin(a) * m];
+    };
+    const a = pick(i - 1);
+    const b = pick(i);
+    // a quick dart, about a tenth of a second
+    const u = smoothstep(0, Math.min(0.12 / hold, 0.5), k - i);
+    dx = a[0] + (b[0] - a[0]) * u;
+    dy = a[1] + (b[1] - a[1]) * u;
+  }
+  out.move[0] += dx;
+  out.move[1] += dy * 0.45;
+}
+
+/**
+ * A tapped puppet does a burst of what it already does: what turns takes half a
+ * turn, what rocks rocks hard, what drifts jumps, eyelids shut for a moment.
+ */
+function react(an: Anim, u: number, out: Pose): void {
+  const fade = (1 - u) * (1 - u);
+  // eyelids shut for a moment, and still move with the head they sit on
+  if (an.blink) out.show = Math.max(out.show, u < 0.3 ? 1 : 0);
+  if (an.spin) {
+    const e = 1 - Math.pow(1 - u, 3);
+    out.angle += Math.sign(an.spin) * Math.PI * e;
+  } else if (an.rot) {
+    const amp = Math.max(0.16, Math.min(0.32, an.rot[0] * 4));
+    out.angle += amp * Math.sin(u * TAU * 2.4) * fade;
+  }
+  const drift = an.move ?? an.wander;
+  if (drift) {
+    const amp = Math.max(8, Math.min(40, 0.4 * Math.max(Math.abs(drift[0]), Math.abs(drift[1]))));
+    out.move[1] -= amp * Math.abs(Math.sin(Math.PI * Math.min(1, u * 2))) * (u < 0.5 ? 1 : 0);
+  }
 }

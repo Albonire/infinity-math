@@ -6,6 +6,8 @@ import { SCENES } from '../scenes';
 import { clearRadius } from '../scenes/types';
 import { clearance, inside, offset } from '../scenes/shapes';
 import {
+  POKE_TIME,
+  animPose,
   APRON,
   DIAG,
   EDGE,
@@ -197,5 +199,44 @@ test('eras are complete and consistent', () => {
       assert.ok(field.trim().length > 0, `${e.id}: empty field`);
       assert.ok(!field.includes('\u2014'), `${e.id}: contains an em dash`);
     }
+  }
+});
+
+test('animPose is a pure function of time, pointer and tap', () => {
+  const head = { pivot: [0, 0] as [number, number], rot: [0.05, 5, 0.3] as [number, number, number], group: 'a' };
+  const eyes = { ...head, look: { at: [10, -20] as [number, number], r: 3 } };
+  for (const t of [0, 1.37, 12.5, 400]) {
+    assert.deepEqual(animPose(eyes, t), animPose(eyes, t));
+    assert.deepEqual(animPose(eyes, t, { look: [80, 5], poked: 0.4 }), animPose(eyes, t, { look: [80, 5], poked: 0.4 }));
+  }
+});
+
+test('a tap shakes a puppet for POKE_TIME and then leaves it as it was', () => {
+  const head = { pivot: [0, 0] as [number, number], rot: [0.03, 5, 0.1] as [number, number, number] };
+  const t = 3.1;
+  const rest = animPose(head, t);
+  const hit = animPose(head, t, { poked: 0.4 });
+  assert.ok(Math.abs(hit.angle - rest.angle) > 0.05, 'a tap is visible');
+  close(animPose(head, t, { poked: POKE_TIME }).angle, rest.angle);
+  close(animPose(head, t, { poked: -1 }).angle, rest.angle);
+  // eyelids shut at once and turn with the head
+  const lids = { ...head, blink: [4, 0.5] as [number, number] };
+  const shut = animPose(lids, t, { poked: 0.1 });
+  assert.equal(shut.show, 1);
+  close(shut.angle, animPose(head, t, { poked: 0.1 }).angle);
+});
+
+test('eyes follow the pointer but never leave their sockets', () => {
+  const eyes = { pivot: [0, 0] as [number, number], look: { at: [0, 0] as [number, number], r: 4 } };
+  for (const target of [[1000, 0], [0, -1000], [-3, 2], [700, 700]] as Array<[number, number]>) {
+    const m = animPose(eyes, 2, { look: target }).move;
+    assert.ok(Math.hypot(m[0], m[1]) <= 4 + 1e-9);
+  }
+  const right = animPose(eyes, 2, { look: [1000, 0] }).move;
+  assert.ok(right[0] > 3.9 && Math.abs(right[1]) < 1e-9);
+  // with no pointer they wander, still inside
+  for (let t = 0; t < 60; t += 0.7) {
+    const m = animPose(eyes, t).move;
+    assert.ok(Math.hypot(m[0], m[1]) <= 4 + 1e-9);
   }
 });
