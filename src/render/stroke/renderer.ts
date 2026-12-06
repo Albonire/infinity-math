@@ -31,6 +31,14 @@ export interface StrokeDraw {
   flick: number;
   /** Push shapes at the frame (at pad) out to the apron. */
   extend?: { pad: number; apron: number };
+  /** Units from the pivot over which a bend grows to its whole angle (0: rigid turn). */
+  bend?: number;
+  /** The air in front of the layer: colour 0..1 and how much of it. */
+  haze?: [number, number, number, number];
+  /** How far out of focus the layer is, 0..1. */
+  soft?: number;
+  /** Dissolve the reveal from a centre outward (layer units) toward a colour. */
+  veil?: { x: number; y: number; r: number; to: [number, number, number] };
 }
 
 const TOOTH = 512;
@@ -224,7 +232,7 @@ export class StrokeRenderer {
   constructor(gl: WebGL2RenderingContext) {
     this.gl = gl;
     this.prog = compile(gl, STROKE_VS, STROKE_FS);
-    this.u = uniforms(gl, this.prog, ['uAff', 'uScreen', 'uAnim', 'uMove', 'uTime', 'uBoilK', 'uBoil', 'uUnitsPerPx', 'uWind', 'uTooth', 'uGrainPx', 'uReveal', 'uFade', 'uFlick', 'uLightDir', 'uExtend']);
+    this.u = uniforms(gl, this.prog, ['uAff', 'uScreen', 'uAnim', 'uMove', 'uTime', 'uBoilK', 'uBoil', 'uUnitsPerPx', 'uWind', 'uTooth', 'uGrainPx', 'uReveal', 'uFade', 'uFlick', 'uLightDir', 'uExtend', 'uHaze', 'uSoft', 'uVeil', 'uVeilTo']);
     const tex = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
@@ -280,7 +288,7 @@ export class StrokeRenderer {
     gl.useProgram(this.prog);
     gl.uniform3f(u.uAff, d.aff.s, d.aff.tx, d.aff.ty);
     gl.uniform2f(u.uScreen, W, H);
-    gl.uniform4f(u.uAnim, d.pivot[0], d.pivot[1], d.angle, 0);
+    gl.uniform4f(u.uAnim, d.pivot[0], d.pivot[1], d.angle, d.bend ?? 0);
     gl.uniform2f(u.uMove, d.move[0], d.move[1]);
     gl.uniform1f(u.uTime, this.time);
     gl.uniform1f(u.uBoilK, this.boilK);
@@ -293,6 +301,12 @@ export class StrokeRenderer {
     gl.uniform1f(u.uFlick, d.flick);
     gl.uniform3f(u.uExtend, d.extend ? 1 : 0, d.extend?.pad ?? 0, d.extend?.apron ?? 0);
     gl.uniform3f(u.uLightDir, this.lightDir[0], this.lightDir[1], this.lightDir[2]);
+    const hz = d.haze ?? [0, 0, 0, 0];
+    gl.uniform4f(u.uHaze, hz[0], hz[1], hz[2], hz[3]);
+    gl.uniform1f(u.uSoft, d.soft ?? 0);
+    const v = d.veil;
+    gl.uniform4f(u.uVeil, v?.x ?? 0, v?.y ?? 0, v?.r ?? 1, v ? 1 : 0);
+    gl.uniform3f(u.uVeilTo, v?.to[0] ?? 0, v?.to[1] ?? 0, v?.to[2] ?? 0);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.tooth);
     gl.uniform1i(u.uTooth, 0);

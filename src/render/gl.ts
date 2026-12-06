@@ -155,9 +155,14 @@ void main() {
 const FLAT_VS = `#version 300 es
 precision highp float;
 layout(location=0) in vec2 a_p;
+layout(location=1) in float a_t;
 uniform vec3 uAff;
 uniform vec2 uScreen;
+out vec2 v_p;
+out float v_t;
 void main() {
+  v_p = a_p;
+  v_t = a_t;
   vec2 sp = uAff.x * a_p + uAff.yz;
   gl_Position = vec4(sp.x / uScreen.x * 2.0 - 1.0, 1.0 - sp.y / uScreen.y * 2.0, 0.0, 1.0);
 }
@@ -166,8 +171,24 @@ void main() {
 const FLAT_FS = `#version 300 es
 precision highp float;
 uniform vec4 uColor;
+in vec2 v_p;
+in float v_t;
 out vec4 frag;
-void main() { frag = uColor; }
+float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vn(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(h(i), h(i + vec2(1.0, 0.0)), u.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0)), u.x), u.y);
+}
+void main() {
+  // the rim of a portal is torn, not cut: it ends somewhere in a ragged band
+  if (v_t > 0.0) {
+    float n = 0.62 * vn(v_p / 11.0) + 0.38 * vn(v_p / 3.3 + 17.0);
+    if (v_t > 0.08 + 0.72 * n) discard;
+  }
+  frag = uColor;
+}
 `;
 
 const FILM_VS = `#version 300 es
@@ -336,6 +357,109 @@ export function uniforms(gl: WebGL2RenderingContext, p: WebGLProgram, names: str
   return out;
 }
 
+/**
+ * Moves each corner of a polygon along its outward normal by d (inward when d < 0),
+ * with the mitre held to twice d so sharp corners do not shoot out.
+ */
+export function offsetPoly(poly: Pt[], d: number): Pt[] {
+  const n = poly.length;
+  let area = 0;
+  for (let i = 0; i < n; i++) {
+    const [x0, y0] = poly[i];
+    const [x1, y1] = poly[(i + 1) % n];
+    area += x0 * y1 - x1 * y0;
+  }
+  const sgn = area >= 0 ? 1 : -1;
+  const norm = (a: Pt, b: Pt): Pt => {
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const l = Math.hypot(dx, dy) || 1;
+    return [(sgn * dy) / l, (-sgn * dx) / l];
+  };
+  return poly.map((p, i) => {
+    const n0 = norm(poly[(i - 1 + n) % n], p);
+    const n1 = norm(p, poly[(i + 1) % n]);
+    let mx = n0[0] + n1[0];
+    let my = n0[1] + n1[1];
+    const ml = Math.hypot(mx, my);
+    if (ml < 1e-6) {
+      mx = n1[0];
+      my = n1[1];
+    } else {
+      mx /= ml;
+      my /= ml;
+    }
+    const k = Math.min(2, 1 / Math.max(0.5, mx * n1[0] + my * n1[1]));
+    return [p[0] + mx * d * k, p[1] + my * d * k];
+  });
+}
+
+/**
+ * A portal as triangles with a ragged rim: the polygon pulled in a little, solid,
+ * then a band out past the drawn outline in which the fragment shader tears the
+ * edge. Each vertex is x, y, t (0 inside, 0..1 across the band).
+ */
+export function raggedShape(poly: Pt[]): Float32Array {
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  for (const [x, y] of poly) {
+    x0 = Math.min(x0, x);
+    y0 = Math.min(y0, y);
+    x1 = Math.max(x1, x);
+    y1 = Math.max(y1, y);
+  }
+  const b = Math.min(7, 0.06 * Math.min(x1 - x0, y1 - y0));
+  if (!(b > 0.5)) {
+    const tris = triangulate(poly);
+    const out = new Float32Array((tris.length / 2) * 3);
+    for (let i = 0; i < tris.length / 2; i++) out.set([tris[2 * i], tris[2 * i + 1], 0], 3 * i);
+    return out;
+  }
+  const inner = offsetPoly(poly, -0.35 * b);
+  const outer = offsetPoly(poly, b);
+  let tris = triangulate(inner);
+  // a tight concave corner can fold the pulled-in outline: then fill the drawn one
+  // (the stencil never counts a pixel twice, so the overlap with the band is harmless)
+  if (Math.abs(trisArea(tris) - Math.abs(polyArea(inner))) > 0.02 * Math.abs(polyArea(inner))) tris = triangulate(poly);
+  const n = poly.length;
+  const out = new Float32Array((tris.length / 2) * 3 + n * 18);
+  let o = 0;
+  const put = (p: Pt, t: number) => {
+    out[o++] = p[0];
+    out[o++] = p[1];
+    out[o++] = t;
+  };
+  for (let i = 0; i < tris.length; i += 2) put([tris[i], tris[i + 1]], 0);
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    put(inner[i], 0);
+    put(outer[i], 1);
+    put(outer[j], 1);
+    put(inner[i], 0);
+    put(outer[j], 1);
+    put(inner[j], 0);
+  }
+  return out;
+}
+
+function polyArea(poly: Pt[]): number {
+  let a = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const [x0, y0] = poly[i];
+    const [x1, y1] = poly[(i + 1) % poly.length];
+    a += x0 * y1 - x1 * y0;
+  }
+  return a / 2;
+}
+
+function trisArea(t: number[]): number {
+  let a = 0;
+  for (let i = 0; i + 5 < t.length; i += 6) a += Math.abs((t[i + 2] - t[i]) * (t[i + 5] - t[i + 1]) - (t[i + 4] - t[i]) * (t[i + 3] - t[i + 1])) / 2;
+  return a;
+}
+
 /** Ear-clipping triangulation of a simple polygon (portals can be concave). */
 export function triangulate(poly: Pt[]): number[] {
   const pts = poly.slice();
@@ -475,16 +599,18 @@ export class GLCompositor {
 
   shape(poly: Pt[]): Shape {
     const gl = this.gl;
-    const tris = triangulate(poly);
+    const data = raggedShape(poly);
     const vao = gl.createVertexArray()!;
     gl.bindVertexArray(vao);
     const buf = gl.createBuffer()!;
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(tris), gl.STATIC_DRAW);
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 12, 0);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribPointer(1, 1, gl.FLOAT, false, 12, 8);
     gl.bindVertexArray(null);
-    return { vao, buf, count: tris.length / 2 };
+    return { vao, buf, count: data.length / 3 };
   }
 
   freeShape(s: Shape): void {

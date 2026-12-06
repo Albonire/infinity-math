@@ -38,6 +38,12 @@ export interface Link {
   py: number;
   /** How much smaller the next drawing is inside the portal. */
   k: number;
+  /**
+   * How far the camera's path bows to one side halfway through the step, as a
+   * share of the screen's short side along x and y. Nothing at f = 0 or f = 1, so
+   * one drawing still hands over to the next exactly.
+   */
+  bow?: [number, number];
 }
 
 /** screen = s * x + (tx, ty), in device pixels. */
@@ -91,12 +97,21 @@ export function depthScale(m: number, rho: number): number {
   return m / d;
 }
 
+/** Sideways offset of the camera's path at progress f, in pixels: a slow arc, still at both ends. */
+export function bowOffset(width: number, height: number, f: number, link: Link): [number, number] {
+  if (!link.bow || f <= 0 || f >= 1) return [0, 0];
+  const s = Math.sin(Math.PI * f);
+  const k = s * s * (3 - 2 * s) * Math.min(width, height);
+  return [link.bow[0] * k, link.bow[1] * k];
+}
+
 /** The portal plane of the base drawing at progress f. */
 export function baseAffine(width: number, height: number, f: number, link: Link): Affine {
   const sc = pixelsPerUnit(width, height);
   const m = Math.pow(link.k, f);
   const [qx, qy] = fixedPoint(link);
-  return { s: sc * m, tx: width / 2 + sc * qx * (1 - m), ty: height / 2 + sc * qy * (1 - m) };
+  const [bx, by] = bowOffset(width, height, f, link);
+  return { s: sc * m, tx: width / 2 + sc * qx * (1 - m) + bx, ty: height / 2 + sc * qy * (1 - m) + by };
 }
 
 /** The drawing nested in the portal of the drawing placed by `a`. */
@@ -186,10 +201,29 @@ export function planLayer(box: Box | null, rho: number, link: Link, levels: numb
   return out;
 }
 
-/** Drift speed through a step: slower while a drawing is fully framed (f near 0 or 1). */
-export function driftSpeed(f: number, base: number): number {
+/** Shape of the drift through a step: a long rest while a drawing is framed whole, a gentle swell between. */
+const PACE_LO = 0.36;
+const PACE_HI = 1.1;
+
+/**
+ * Drift speed through a step, in steps per second. Divided by the step's log ratio,
+ * so the picture grows at the same rate in every drawing whatever its ratio; slow
+ * while a drawing is fully framed (f near 0 or 1), so each one is given time to be
+ * looked at.
+ */
+export function driftSpeed(f: number, base: number, k = Math.E): number {
   const s = Math.sin(Math.PI * f);
-  return base * (0.32 + 0.68 * s * s);
+  return (base * (PACE_LO + PACE_HI * s * s)) / Math.log(k);
+}
+
+/** Seconds the drift takes through one step of ratio k (the integral of 1 / driftSpeed). */
+export function stepSeconds(base: number, k: number): number {
+  return Math.log(k) / (base * Math.sqrt(PACE_LO * (PACE_LO + PACE_HI)));
+}
+
+/** The drift base that spends this many seconds in a step of ratio k. */
+export function driftFor(seconds: number, k: number): number {
+  return Math.log(k) / (seconds * Math.sqrt(PACE_LO * (PACE_LO + PACE_HI)));
 }
 
 /** Everything that rocks, sways or drifts moves this much slower than its nominal period. */

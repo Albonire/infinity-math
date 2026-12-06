@@ -7,6 +7,8 @@ import type { Pt } from '../engine/geom';
 import { AnyCanvas, Ctx2D, Hot, LayerSpec, MakeCanvas, RasterPainter, Target } from '../engine/painter';
 import { LINKS } from '../data/eras';
 import { SCENES } from '../scenes';
+import { sceneAtmos } from '../scenes/types';
+import type { Atmos } from '../engine/palette';
 import { LEVELS, LodPlan, planLayer } from './camera';
 import { StrokePainter } from '../engine/stroke/emit';
 import type { LayerMesh } from '../engine/stroke/mesh';
@@ -16,6 +18,8 @@ const AUX_MAX = 512;
 export interface SceneMeta {
   index: number;
   paper: string;
+  /** Light and air of the drawing. */
+  atmos: Atmos;
   hole: Pt[];
   layers: LayerSpec[];
   /** Per layer, its levels of detail. */
@@ -62,7 +66,8 @@ export function sceneMeta(index: number, sizes: Sizes, makeCanvas: MakeCanvas): 
     }
     return planLayer(box, l.rho, link, LEVELS, sizes, grow(l));
   });
-  const meta: SceneMeta = { index, paper: scene.paper ?? '#f5f0e3', hole: scene.hole, layers, plans, hots: dry.hots };
+  const { paper, atmos } = sceneAtmos(scene);
+  const meta: SceneMeta = { index, paper, atmos, hole: scene.hole, layers, plans, hots: dry.hots };
   metaCache.set(key, meta);
   return meta;
 }
@@ -152,9 +157,10 @@ export function renderLevel(meta: SceneMeta, lod: number, makeCanvas: MakeCanvas
  */
 export function strokeScene(index: number): { meta: SceneMeta; meshes: Array<{ layer: number; mesh: LayerMesh }> } {
   const scene = SCENES[index];
-  const p = new StrokePainter();
+  const { paper, atmos } = sceneAtmos(scene);
+  const p = new StrokePainter({ atmos });
   scene.draw(p);
   const out = p.finish();
-  const meta: SceneMeta = { index, paper: scene.paper ?? '#f5f0e3', hole: scene.hole, layers: out.layers.map((l) => l.spec), plans: out.layers.map(() => []), hots: out.hots };
+  const meta: SceneMeta = { index, paper, atmos, hole: scene.hole, layers: out.layers.map((l) => l.spec), plans: out.layers.map(() => []), hots: out.hots };
   return { meta, meshes: out.layers.map((l, i) => ({ layer: i, mesh: l.mesh })) };
 }

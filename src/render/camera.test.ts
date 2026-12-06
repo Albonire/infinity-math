@@ -13,9 +13,12 @@ import {
   DIAG,
   EDGE,
   baseAffine,
+  bowOffset,
   childAffine,
   depthScale,
   driftSpeed,
+  driftFor,
+  stepSeconds,
   fixedPoint,
   layerAffine,
   parentAffine,
@@ -91,14 +94,17 @@ test('at f = 1 the child drawing sits exactly where the next step starts', () =>
   }
 });
 
-test('the fixed point stays put on screen while zooming', () => {
+test('the fixed point stays put on screen while zooming, but for the bow of the path', () => {
   const [w, h] = [1280, 720];
   for (const link of LINKS) {
     const [qx, qy] = fixedPoint(link);
     for (const f of [0, 0.3, 0.7, 1]) {
       const a = baseAffine(w, h, f, link);
-      close(a.s * qx + a.tx, w / 2 + pixelsPerUnit(w, h) * qx, 1e-6);
-      close(a.s * qy + a.ty, h / 2 + pixelsPerUnit(w, h) * qy, 1e-6);
+      const [bx, by] = bowOffset(w, h, f, link);
+      close(a.s * qx + a.tx, w / 2 + pixelsPerUnit(w, h) * qx + bx, 1e-6);
+      close(a.s * qy + a.ty, h / 2 + pixelsPerUnit(w, h) * qy + by, 1e-6);
+      // a gentle arc: never more than a twentieth of the short side
+      assert.ok(Math.hypot(bx, by) <= 0.05 * Math.min(w, h) + 1e-9);
     }
   }
 });
@@ -144,8 +150,29 @@ test('smoothstep and driftSpeed behave', () => {
   assert.equal(smoothstep(0, 1, -1), 0);
   assert.equal(smoothstep(0, 1, 2), 1);
   close(smoothstep(0, 1, 0.5), 0.5);
-  close(driftSpeed(0, 1), 0.32);
-  close(driftSpeed(0.5, 1), 1);
+  close(driftSpeed(0, 1), 0.36);
+  close(driftSpeed(0.5, 1), 1.46);
+  // the same ratio of growth per second whatever the step's ratio
+  close(driftSpeed(0.5, 1, 7) * Math.log(7), driftSpeed(0.5, 1, 5) * Math.log(5));
+  // the slow pace: about 22 seconds a drawing, measured by stepping through it
+  const base = driftFor(22, 6.5);
+  let t = 0;
+  for (let f = 0; f < 1; t += 0.001) f += 0.001 * driftSpeed(f, base, 6.5);
+  close(t, 22, 0.05);
+  close(stepSeconds(base, 6.5), 22, 1e-9);
+});
+
+test('the camera path bows sideways mid-step and hands over exactly at both ends', () => {
+  const link = { px: 0, py: -100, k: 6.5, bow: [0.05, 0] as [number, number] };
+  const plain = { px: 0, py: -100, k: 6.5 };
+  for (const f of [0, 1]) {
+    const a = baseAffine(1440, 810, f, link);
+    const b = baseAffine(1440, 810, f, plain);
+    close(a.tx, b.tx, 1e-6);
+    close(a.ty, b.ty, 1e-6);
+  }
+  const mid = baseAffine(1440, 810, 0.5, link);
+  close(mid.tx - baseAffine(1440, 810, 0.5, plain).tx, 0.05 * 810, 1e-6);
 });
 
 test('shape helpers: offset grows a shape whichever way it winds', () => {
@@ -181,7 +208,12 @@ test('every drawing has a veil over its whole portal, a rim, and stays inside th
     assert.ok(v.x0 <= Math.min(...xs) && v.x1 >= Math.max(...xs) && v.y0 <= Math.min(...ys) && v.y1 >= Math.max(...ys), `${scene.id}: veil does not cover the hole`);
     assert.ok(layers.some((l) => l.name === 'rim'), `${scene.id}: no rim`);
     // layers that move are animated, and depth stays within what the renderer plans for
-    for (const l of layers) assert.ok(l.rho >= 0.5 && l.rho <= 1.6, `${scene.id}/${l.name}: rho ${l.rho}`);
+    // depth reaches 2.4 for what rushes past the lens early in a step; a layer that
+    // waits for the camera says when it draws itself in, inside the step
+    for (const l of layers) assert.ok(l.rho >= 0.3 && l.rho <= 2.4, `${scene.id}/${l.name}: rho ${l.rho}`);
+    for (const l of layers) {
+      if (l.enter) assert.ok(l.enter[0] >= 0 && l.enter[1] > l.enter[0] && l.enter[1] <= 1, `${scene.id}/${l.name}: enter ${l.enter}`);
+    }
     assert.ok(layers.some((l) => l.anim), `${scene.id}: nothing moves`);
     assert.ok(layers.some((l) => l.rho > 1), `${scene.id}: no foreground`);
     assert.ok(layers.some((l) => l.rho < 1), `${scene.id}: no background depth`);
