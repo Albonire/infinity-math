@@ -102,3 +102,46 @@ export function motes(p: Painter, name: string, region: Region | Pt[], n: number
   }
   p.layer(back);
 }
+
+/** Steam curling up from something hot: two faint wisps that sway and breathe. */
+export function steam(p: Painter, name: string, x: number, y: number, h: number, o: { rho?: number; color?: string } = {}): void {
+  const back = p.layerName;
+  const R = rng('steam', name);
+  const color = o.color ?? C.ivory;
+  for (let k = 0; k < 2; k++) {
+    p.layer(`${name}:${k}`, {
+      rho: o.rho ?? 1,
+      anim: { pivot: [x, y], wander: [h * 0.08, h * 0.05, 6 + R() * 3, R()], rot: [0.08, 5 + R() * 2, R()], pulse: [4.5 + R() * 2, R(), 0.25] },
+    });
+    const dx = (k - 0.5) * h * 0.22;
+    const pts: Pt[] = [];
+    for (let i = 0; i <= 8; i++) {
+      const t = i / 8;
+      pts.push([x + dx + Math.sin(t * 5.2 + k * 2) * h * 0.09 * (0.4 + t), y - t * h]);
+    }
+    p.wax(smooth(pts, false, 2), color, { w: h * 0.07, p: 0.55, hand: 0.4, alpha: 0.75 });
+  }
+  p.layer(back);
+}
+
+/** A sunflower head: seeds laid out on the golden angle, so its spirals count Fibonacci numbers. */
+export function sunflowerHead(p: Painter, x: number, y: number, r: number): void {
+  const petals = 21;
+  for (let i = 0; i < petals; i++) {
+    const a = (i / petals) * Math.PI * 2;
+    const tip: Pt = [x + Math.cos(a) * r * 1.55, y + Math.sin(a) * r * 1.55 * 0.8];
+    const side = 0.16;
+    const petal = smooth([[x + Math.cos(a - side) * r * 0.9, y + Math.sin(a - side) * r * 0.9 * 0.8], tip, [x + Math.cos(a + side) * r * 0.9, y + Math.sin(a + side) * r * 0.9 * 0.8]], true, 2);
+    p.fill(petal, i % 2 ? C.marigold : C.lemon, { w: 3, p: 1, passes: 1 });
+    p.outline(petal, { w: 0.9, p: 0.6 });
+  }
+  const disc = ellipse(x, y, r, r * 0.8, 30);
+  p.fill(disc, C.cocoa, { w: 4, p: 1 });
+  const n = 220;
+  for (let i = 1; i < n; i++) {
+    const t = Math.sqrt(i / n);
+    const a = i * 2.39996323;
+    p.spot(x + Math.cos(a) * r * 0.94 * t, y + Math.sin(a) * r * 0.94 * 0.8 * t, 1.3 + 2.2 * t, i % 3 ? C.bark : C.ochre, 0.95);
+  }
+  p.outline(disc, { w: 1.4, p: 0.8 });
+}

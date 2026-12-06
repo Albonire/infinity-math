@@ -4,7 +4,7 @@ import { Painter } from '../engine/painter';
 import { rng } from '../engine/rng';
 import { birds, disc, flowers, grassTufts, land, pebbles, reeds, ridge, sky, stars, streak, tree, water, glitter } from '../kit/nature';
 import { person } from '../kit/people';
-import { fireflies } from '../kit/life';
+import { fireflies, steam } from '../kit/life';
 import { SceneDef, portalOf } from './types';
 import { offset, organic } from './shapes';
 
@@ -478,6 +478,7 @@ function draw(p: Painter): void {
   p.glow(1);
   fire(p, 230, 450, 54);
   p.glow(0);
+  steam(p, 'fire-smoke', 230, 392, 240, { rho: 1.2, color: C.ash });
   p.layer('sparks', { rho: 1.22, anim: { pivot: [230, 300], move: [10, -26, 3.2, 0] } });
   p.glow(1);
   for (let i = 0; i < 9; i++) p.spot(230 + (R() - 0.5) * 90, 280 - R() * 160, 3 + R() * 2, i % 2 ? C.marigold : C.lemon);

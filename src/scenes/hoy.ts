@@ -6,7 +6,7 @@ import { stool, table } from '../kit/build';
 import { cloud, sky, stars } from '../kit/nature';
 import { cat, person } from '../kit/people';
 import { blackboard, fairyLights, laptop, potPlant } from '../kit/props';
-import { fireflies } from '../kit/life';
+import { fireflies, steam } from '../kit/life';
 import { SceneDef, clearRadius, portalOf } from './types';
 import { offset } from './shapes';
 
@@ -165,9 +165,7 @@ function draw(p: Painter): void {
   p.fill(mug, C.red, { w: 4, p: 1, passes: 1 });
   p.pen(spline([[600, 308], [614, 314], [614, 326], [600, 332]], 4), { ink: 'dark', w: 2.2, p: 0.85, dots: false });
   p.outline(mug, { w: 1.6, p: 0.8 });
-  // warm coffee steam curls
-  p.pen(spline([[574, 294], [568, 280], [576, 268]], 4), { ink: C.ivory, w: 1.8, p: 0.55, dots: false });
-  p.pen(spline([[588, 292], [594, 278], [586, 264]], 4), { ink: C.ivory, w: 1.6, p: 0.45, dots: false });
+  steam(p, 'coffee', 580, 296, 54, { rho: 1.2 });
   stool(p, 640, 530, 88, 128, C.charcoal);
   person(p, {
     x: 640,
