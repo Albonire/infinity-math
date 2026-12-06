@@ -1,4 +1,4 @@
-import { Pt, circle, ellipse, rect, spline } from '../engine/geom';
+import { Pt, circle, ellipse, rect, spline, thicken } from '../engine/geom';
 import { C, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
 import { lerp, rng } from '../engine/rng';
@@ -92,9 +92,12 @@ function tower(p: Painter, xi: number, xo: number, top: number, base: number, R:
   const fx = xi + (xo - xi) * 0.55;
   p.wax([[fx, base], [fx, top - 160]], C.bark, { w: 8, p: 1 });
   p.with({ wind: 1 }, () => {
-    const pen = spline([[fx, top - 150], [fx + sgn * 50, top - 140], [fx + sgn * 100, top - 150], [fx + sgn * 150, top - 132]], 5);
-    p.wax(pen, sgn > 0 ? C.red : C.cobalt, { w: 16, p: 1, hand: 0.3 });
-    p.wax(pen.map(([x, y]) => [x, y + 10] as Pt), C.ivory, { w: 6, p: 1, hand: 0.3 });
+    // a single long cloth streamer, tapering to a forked tail
+    const pen = spline([[fx, top - 150], [fx + sgn * 60, top - 138], [fx + sgn * 120, top - 156], [fx + sgn * 190, top - 134]], 6);
+    const widths = pen.map((_, i) => lerp(20, 6, i / (pen.length - 1)));
+    const cloth = thicken(pen, widths);
+    p.fill(cloth, sgn > 0 ? C.red : C.teal, { w: 5, p: 1, angle: 0 });
+    p.outline(cloth, { w: 1.4, p: 0.75 });
   });
 }
 

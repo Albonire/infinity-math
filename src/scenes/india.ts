@@ -1,7 +1,7 @@
 import { Pt, blob, circle, ellipse, rect, smooth, spline } from '../engine/geom';
 import { C, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
-import { TAU, rng } from '../engine/rng';
+import { TAU, lerp, rng } from '../engine/rng';
 import { bricks, floor } from '../kit/build';
 import { birds, cloud, flowers, sky, tree } from '../kit/nature';
 import { person } from '../kit/people';
@@ -123,23 +123,39 @@ function draw(p: Painter): void {
   p.layer('main');
   floor(p, 110, 820, C.sand, { kind: 'tiles', second: C.clay, vx: 0 });
   // the shrine: a tower over a sandstone front
-  const tower: Pt[] = smooth([[-300, -420], [-292, -560], [-262, -680], [-196, -770], [-90, -820], [0, -830], [90, -820], [196, -770], [262, -680], [292, -560], [300, -420]], false, 2);
-  p.fill([...tower, [330, -400] as Pt, [-330, -400] as Pt], C.terracotta, { w: 12, angle: 80, p: 0.95 });
-  for (let i = 1; i < 10; i++) {
-    const y = -420 - i * 36;
-    const half = Math.max(0, 330 - i * i * 3.2 - i * 6);
-    if (half > 20) p.pen([[-half, y], [half, y]], { ink: 'sepia', w: 1.6, p: 0.5, dots: false });
+  // a rekha shikhara: convex sides drawing in towards a ribbed amalaka and a finial
+  const T0 = -440;
+  const T1 = -770;
+  const hw = (t: number) => 196 * (1 - 0.6 * Math.pow(t, 1.5));
+  const side: Pt[] = [];
+  for (let i = 0; i <= 12; i++) {
+    const t = i / 12;
+    side.push([hw(t), lerp(T0, T1, t)]);
   }
-  // vertical ribs of the curved tower
-  for (const k of [-0.66, -0.33, 0, 0.33, 0.66]) {
-    const rib = tower.filter((_, i) => i % 2 === 0).map(([x, y]) => [x * Math.abs(k) * Math.sign(k), y] as Pt);
-    p.pen(rib.filter(([, y]) => y < -430), { ink: 'sepia', w: 1.8, p: 0.55, dots: false });
-  }
+  const tower: Pt[] = [...side.map(([x, y]) => [-x, y] as Pt), ...[...side].reverse()];
+  p.fill(tower, C.terracotta, { w: 12, angle: 80, p: 0.95 });
+  p.clip(tower, () => {
+    // the sunlit and shaded halves, so the tower reads as round
+    p.fill([[0, T0], [0, T1 - 20], [-260, T1 - 20], [-260, T0]], shade(C.terracotta, -0.12), { w: 8, p: 0.6, passes: 1, angle: 85 });
+    // stacked storeys (bhumi), each with a little rounded cornice
+    for (let i = 1; i < 10; i++) {
+      const t = i / 10;
+      const y = lerp(T0, T1, t);
+      const half = hw(t);
+      p.pen([[-half, y], [half, y]], { ink: 'sepia', w: 1.6, p: 0.55, dots: false });
+      if (i % 3 === 0) for (const sx of [-1, 1]) p.spot(sx * half * 0.55, y + 8, 7, C.marigold, 0.9);
+    }
+    // the central projecting band and its ribs
+    for (const k of [-0.62, -0.25, 0.25, 0.62]) p.pen(side.map(([x, y]) => [x * k, y] as Pt), { ink: 'sepia', w: 1.6, p: 0.5, dots: false });
+  });
   p.outline(tower, { ink: 'sepia', w: 2, p: 0.8 });
-  const amalaka = ellipse(0, -836, 70, 22, 24);
+  const amalaka = ellipse(0, T1 - 12, 92, 22, 28);
   p.fill(amalaka, C.terracotta, { w: 5, p: 1, passes: 1 });
-  for (let k = -3; k <= 3; k++) p.pen([[k * 18, -854], [k * 20, -816]], { ink: 'sepia', w: 1.4, p: 0.6, dots: false });
+  for (let k = -4; k <= 4; k++) p.pen([[k * 18, T1 - 32], [k * 20, T1 + 8]], { ink: 'sepia', w: 1.4, p: 0.6, dots: false });
   p.outline(amalaka, { ink: 'sepia', w: 1.8, p: 0.8 });
+  const kalasha = smooth([[-16, T1 - 32], [-22, T1 - 44], [0, T1 - 58], [22, T1 - 44], [16, T1 - 32]], true, 2);
+  p.fill(kalasha, C.marigold, { w: 3, p: 1, passes: 1 });
+  p.outline(kalasha, { ink: 'sepia', w: 1.4, p: 0.8 });
   const front: Pt[] = rect(-420, -420, 840, 540);
   bricks(p, front, C.terracotta, { bw: 96, bh: 46, tint: [C.brick, C.clay, C.coral], seed: 'india-wall' });
   p.outline(front, { w: 2, p: 0.8 });
