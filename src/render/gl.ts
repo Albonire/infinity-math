@@ -115,32 +115,36 @@ void main() {
     }
   }
 
-  // Tactile canvas linen tooth & oil/crayon pigment thickness relief
+  // Tactile cold-press cotton paper tooth & oil/crayon pigment thickness relief
   vec2 span = max(vec2(1.0), uCrop.zw - uCrop.xy);
   vec2 stepUv = vec2(uUnitsPerPx * 1.35) / span;
   float h0 = pigmentHeight(c);
   float hR = pigmentHeight(texture(uTex, clamp(uv + vec2(stepUv.x, 0.0), 0.0, 1.0)));
   float hD = pigmentHeight(texture(uTex, clamp(uv + vec2(0.0, stepUv.y), 0.0, 1.0)));
 
-  // Zoom-invariant woven linen across octaves using analytic derivatives
+  // Zoom-invariant cold-press paper dimples + fine linen weave across octaves
   float lod = log2(max(0.25, uUnitsPerPx));
   float oct = floor(lod);
   float freqA = 0.95 / pow(2.0, oct);
-  vec3 wg = mix(canvasWeaveGrad(q * freqA), canvasWeaveGrad(q * (freqA * 0.5)), smoothstep(0.2, 0.8, fract(lod)));
+  float fracLod = smoothstep(0.2, 0.8, fract(lod));
+  vec3 wg = mix(canvasWeaveGrad(q * freqA), canvasWeaveGrad(q * (freqA * 0.5)), fracLod);
+  float tooth = mix(n2(q * (freqA * 1.9)), n2(q * (freqA * 0.95)), fracLod);
+  float toothDx = n2((q + vec2(1.0 / max(0.05, freqA * 1.9), 0.0)) * (freqA * 1.9)) - tooth;
+  float toothDy = n2((q + vec2(0.0, 1.0 / max(0.05, freqA * 1.9))) * (freqA * 1.9)) - tooth;
 
-  float dHx = (h0 - hR) * 1.55 - wg.y * 0.34;
-  float dHy = (h0 - hD) * 1.55 - wg.z * 0.34;
+  float dHx = (h0 - hR) * 1.78 - wg.y * 0.28 - toothDx * 0.24;
+  float dHy = (h0 - hD) * 1.78 - wg.z * 0.28 - toothDy * 0.24;
   vec3 N = normalize(vec3(dHx, dHy, 1.0));
   vec3 L = normalize(uLightDir);
   vec3 H = normalize(L + vec3(0.0, 0.0, 1.0));
 
-  float diffuse = clamp((dot(N, L) + 0.85) / 1.85, 0.0, 1.0);
-  float weaveShade = mix(0.955, 1.045, wg.x);
-  float shadeFactor = (0.76 + 0.29 * diffuse) * weaveShade;
-  float oilSheen = pow(max(dot(N, H), 0.0), 26.0) * smoothstep(0.32, 0.85, h0) * 0.085;
+  float diffuse = clamp((dot(N, L) + 0.82) / 1.82, 0.0, 1.0);
+  float paperGrain = mix(0.95, 1.05, wg.x * 0.55 + (tooth * 0.5 + 0.5) * 0.45);
+  float shadeFactor = (0.75 + 0.30 * diffuse) * paperGrain;
+  float waxSheen = pow(max(dot(N, H), 0.0), 22.0) * smoothstep(0.3, 0.82, h0) * 0.105;
 
-  // Preserve premultiplied alpha cleanly while applying impasto light & warm oil sheen
-  c.rgb = c.rgb * shadeFactor + vec3(1.0, 0.97, 0.90) * (oilSheen * c.a);
+  // Preserve premultiplied alpha cleanly while applying crayon relief & warm wax sheen
+  c.rgb = c.rgb * shadeFactor + vec3(1.0, 0.965, 0.89) * (waxSheen * c.a);
 
   float g = ax.b;
   if (g > 0.0) c.rgb *= 1.0 + g * uFlick * (0.75 + 0.25 * n2(p * 0.03 + uTime * 1.6));

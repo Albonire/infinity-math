@@ -56,18 +56,18 @@ export function InkFilters() {
   return (
     <svg className="ink-defs" aria-hidden="true" focusable="false" width="0" height="0">
       <defs>
-        <filter id="hand-edge" x="-5%" y="-10%" width="110%" height="120%">
+        <filter id="hand-edge" x="-10%" y="-18%" width="120%" height="136%">
           <feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="4" result="wob" />
-          <feDisplacementMap in="SourceGraphic" in2="wob" scale="4.5" xChannelSelector="R" yChannelSelector="G" />
+          <feDisplacementMap in="SourceGraphic" in2="wob" scale="4.8" xChannelSelector="R" yChannelSelector="G" />
         </filter>
-        <filter id="crayon-stroke" x="-5%" y="-10%" width="110%" height="120%">
+        <filter id="crayon-stroke" x="-10%" y="-18%" width="120%" height="136%">
           <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="2" seed="9" result="wob" />
-          <feDisplacementMap in="SourceGraphic" in2="wob" scale="5" xChannelSelector="R" yChannelSelector="G" result="moved" />
+          <feDisplacementMap in="SourceGraphic" in2="wob" scale="5.2" xChannelSelector="R" yChannelSelector="G" result="moved" />
           <feTurbulence type="fractalNoise" baseFrequency="1.1 0.35" numOctaves="2" seed="2" result="grain" />
           <feColorMatrix in="grain" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -2.4 1.75" result="mask" />
           <feComposite in="moved" in2="mask" operator="in" />
         </filter>
-        <filter id="crayon-text" x="-2%" y="-10%" width="104%" height="120%">
+        <filter id="crayon-text" x="-4%" y="-16%" width="108%" height="132%">
           <feTurbulence type="fractalNoise" baseFrequency="1.4 0.6" numOctaves="2" seed="5" result="grain" />
           <feColorMatrix in="grain" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1.6 1.55" result="mask" />
           <feComposite in="SourceGraphic" in2="mask" operator="in" />

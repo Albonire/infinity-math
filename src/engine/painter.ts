@@ -348,11 +348,11 @@ export class Painter {
   private buildMasks(px: number): AnyCanvas[] {
     const S = GRAIN_SIZE;
     const out: AnyCanvas[] = [];
-    // Periodic value noise so the 256 px tile repeats without seams.
+    // Periodic value noise so the 256 px tile repeats without seams — cold-press cotton tooth.
     const octaves = [
-      { cell: 2.4, amp: 0.45 },
-      { cell: 0.9, amp: 0.35 },
-      { cell: 0.36, amp: 0.2 },
+      { cell: 2.8, amp: 0.42 },
+      { cell: 1.05, amp: 0.36 },
+      { cell: 0.42, amp: 0.22 },
     ].map((o, i) => {
       const period = clamp(Math.round(S / Math.max(1, o.cell * px)), 4, S);
       const R = seeded(hashKeys(['grain', i]));
@@ -361,7 +361,7 @@ export class Painter {
       return { period, amp: o.amp, lattice };
     });
     const field = new Float32Array(S * S);
-    const weaveFreq = clamp(Math.round(S / Math.max(2.2, 2.8 * px)), 18, 96);
+    const weaveFreq = clamp(Math.round(S / Math.max(2.0, 2.5 * px)), 20, 96);
     for (let j = 0; j < S; j++) {
       const wy = Math.sin((j / S) * weaveFreq * TAU);
       for (let i = 0; i < S; i++) {
@@ -382,19 +382,19 @@ export class Painter {
           const d = o.lattice[((y0 + 1) % P) * P + ((x0 + 1) % P)];
           v += o.amp * (a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy);
         }
-        // Subtle woven linen warp & weft tooth blended with organic cold-press cotton grain
+        // Cold-press cotton dimples blended with subtle linen tooth
         const wx = Math.sin((i / S) * weaveFreq * TAU);
-        const weave = 0.5 + 0.5 * (wx * 0.55 + wy * 0.45 + 0.35 * wx * wy);
-        field[j * S + i] = v * 0.84 + weave * 0.16;
+        const weave = 0.5 + 0.5 * (wx * 0.52 + wy * 0.48 + 0.38 * wx * wy);
+        field[j * S + i] = v * 0.82 + weave * 0.18;
       }
     }
-    // Three pressures: light leaves lots of paper, heavy covers almost all of it.
-    for (const th of [0.49, 0.39, 0.29]) {
+    // Three wax pressures: light dry-scumble leaves generous paper pits, heavy packs rich pigment.
+    for (const th of [0.51, 0.41, 0.31]) {
       const cv = this.makeCanvas(S, S);
       const cx = cv.getContext('2d') as Ctx2D;
       const img = cx.createImageData(S, S);
       for (let k = 0; k < S * S; k++) {
-        const a = clamp((field[k] - (th - 0.085)) / 0.17, 0, 1);
+        const a = clamp((field[k] - (th - 0.075)) / 0.15, 0, 1);
         img.data[k * 4] = 255;
         img.data[k * 4 + 1] = 255;
         img.data[k * 4 + 2] = 255;
@@ -441,7 +441,7 @@ export class Painter {
 
   // ---------------------------------------------------------------- wax crayon
 
-  /** A single crayon stroke along a polyline. */
+  /** A single crayon stroke along a polyline with waxy grain and dry side-drag. */
   wax(pts: Pt[], color: string, o: { w?: number; p?: number; hand?: number; alpha?: number; seed?: string | number } = {}): void {
     if (pts.length < 2) return;
     const R = this.next(o.seed);
@@ -449,21 +449,36 @@ export class Painter {
     const idx = this.begin(bbox(pts), w);
     if (idx < 0) return;
     const hand = o.hand ?? 1;
-    const line = hand > 0 ? wobblePath(resample(pts, Math.max(4, w * 0.8)), hand * w * 0.12, R) : pts;
+    const line = hand > 0 ? wobblePath(resample(pts, Math.max(4, w * 0.75)), hand * w * 0.13, R) : pts;
     const { ctx } = this;
+    const baseAlpha = o.alpha ?? 1;
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.lineWidth = w;
-    ctx.globalAlpha = o.alpha ?? 1;
+    ctx.globalAlpha = baseAlpha;
     const p = o.p ?? 0.9;
     ctx.strokeStyle = this.placePattern(this.pattern(color, p), R);
     ctx.beginPath();
     tracePath(ctx, line);
     ctx.stroke();
-    if (p > 0.95) {
+    // Blunt crayon side-drag: a dry granular whisper along one edge
+    if (w >= 3.2 && line.length >= 2) {
+      const side = (R() < 0.5 ? -1 : 1) * w * 0.24;
+      const drag = offsetLine(line, side);
+      ctx.strokeStyle = this.placePattern(this.pattern(shade(color, (R() - 0.5) * 0.12), Math.min(0.55, p * 0.6)), R);
+      ctx.lineWidth = w * 0.68;
+      ctx.globalAlpha = baseAlpha * 0.55;
+      ctx.beginPath();
+      tracePath(ctx, drag);
+      ctx.stroke();
+    }
+    if (p > 0.92) {
       ctx.strokeStyle = this.placePattern(this.pattern(color, p), R);
-      ctx.lineWidth = w * 0.7;
+      ctx.lineWidth = w * 0.66;
+      ctx.globalAlpha = baseAlpha * 0.9;
+      ctx.beginPath();
+      tracePath(ctx, line);
       ctx.stroke();
     }
     ctx.restore();
@@ -492,7 +507,7 @@ export class Painter {
     const R = this.next(o.seed);
     const b = bbox(shape);
     const w = o.w ?? 14;
-    const idx = this.begin(b, w * 0.5);
+    const idx = this.begin(b, w * 0.55);
     if (idx < 0) return;
     const { ctx } = this;
     const p = o.p ?? 0.9;
@@ -502,11 +517,15 @@ export class Painter {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    const under = o.under ?? 0.55;
+    const under = o.under ?? 0.44;
     if (under > 0) {
       if (stops.length === 1) {
-        ctx.globalAlpha = under;
+        // Soft pigment wash + textured crayon tooth base so paper grain breathes through
+        ctx.globalAlpha = under * 0.56;
         ctx.fillStyle = stops[0].color;
+        ctx.fill(path);
+        ctx.globalAlpha = Math.min(1, under * 0.72);
+        ctx.fillStyle = this.placePattern(this.pattern(stops[0].color, 0.82), R);
         ctx.fill(path);
       } else {
         const ax = ((o.axis ?? 90) * Math.PI) / 180;
@@ -518,7 +537,7 @@ export class Painter {
         const uy = Math.sin(ax);
         const g = ctx.createLinearGradient(cxm + ux * (t0 - mid), cym + uy * (t0 - mid), cxm + ux * (t1 - mid), cym + uy * (t1 - mid));
         for (const s of stops) g.addColorStop(clamp(s.t, 0, 1), s.color);
-        ctx.globalAlpha = under;
+        ctx.globalAlpha = under * 0.82;
         ctx.fillStyle = g;
         ctx.fill(path);
       }
@@ -526,7 +545,7 @@ export class Painter {
     }
 
     const passes = o.passes ?? 2;
-    const vary = o.vary ?? 0.06;
+    const vary = o.vary ?? 0.085;
     const baseAngle = o.angle ?? 18 + R() * 20;
     const axis = ((o.axis ?? 90) * Math.PI) / 180;
     const gax = Math.cos(axis);
@@ -535,17 +554,17 @@ export class Painter {
 
     for (let pass = 0; pass < passes + (o.cross ? 1 : 0); pass++) {
       const isCross = o.cross && pass === passes;
-      const ang = ((baseAngle + (isCross ? 62 + R() * 20 : (R() - 0.5) * 14)) * Math.PI) / 180;
+      const ang = ((baseAngle + (isCross ? 62 + R() * 20 : (R() - 0.5) * 16)) * Math.PI) / 180;
       const dx = Math.cos(ang);
       const dy = Math.sin(ang);
       const nx = -dy;
       const ny = dx;
       const pn = project(b, nx, ny);
       const pd = project(b, dx, dy);
-      const gap = w * (o.gap ?? 0.7) * (isCross ? 1.5 : 1);
+      const gap = w * (o.gap ?? 0.68) * (isCross ? 1.42 : 1);
       const buckets = new Map<string, Pt[][]>();
       const len = o.len ?? 0;
-      for (let t = pn.t0 - w * 0.5 + R() * gap; t < pn.t1 + w * 0.5; t += gap * (0.75 + R() * 0.5)) {
+      for (let t = pn.t0 - w * 0.5 + R() * gap; t < pn.t1 + w * 0.5; t += gap * (0.72 + R() * 0.54)) {
         const s0 = pd.t0 - w;
         const s1 = pd.t1 + w;
         // break long lines into dashes so big areas read as hand hatching
@@ -553,9 +572,9 @@ export class Painter {
         if (len > 0) {
           let s = s0 - R() * len;
           while (s < s1) {
-            const l = len * (0.6 + R() * 0.8);
+            const l = len * (0.55 + R() * 0.85);
             segs.push([s, s + l]);
-            s += l + w * (R() < 0.3 ? 0.6 + R() : -0.2);
+            s += l + w * (R() < 0.34 ? 0.55 + R() : -0.18);
           }
         } else {
           segs.push([s0, s1]);
@@ -565,13 +584,13 @@ export class Painter {
           const ay0 = ny * t + dy * a;
           const ax1 = nx * t + dx * c;
           const ay1 = ny * t + dy * c;
-          const bend = (R() - 0.5) * w * 0.9;
+          const bend = (R() - 0.5) * w * 1.05;
           const mx = (ax0 + ax1) / 2 + nx * bend;
           const my = (ay0 + ay1) / 2 + ny * bend;
           let color = stops[0].color;
           if (stops.length > 1) {
             const gt = (mx * gax + my * gay - gproj.t0) / Math.max(1e-6, gproj.t1 - gproj.t0);
-            color = pickStop(stops, gt + (R() - 0.5) * 0.08, R);
+            color = pickStop(stops, gt + (R() - 0.5) * 0.1, R);
           }
           const key = vary > 0 ? `${color}|${R() < 0.5 ? 0 : 1}` : `${color}|0`;
           let list = buckets.get(key);
@@ -583,12 +602,12 @@ export class Painter {
           ]);
         }
       }
-      ctx.lineWidth = w * (isCross ? 0.72 : pass === 0 ? 1.0 : 0.82);
-      ctx.globalAlpha = isCross ? 0.48 : pass === 0 ? 0.88 : 0.76;
+      ctx.lineWidth = w * (isCross ? 0.72 : pass === 0 ? 1.02 : 0.8);
+      ctx.globalAlpha = isCross ? 0.52 : pass === 0 ? 0.9 : 0.78;
       for (const [key, lines] of buckets) {
         const [color, v] = key.split('|');
-        const c = vary > 0 ? shade(color, (v === '0' ? 1 : -1) * vary * (pass % 2 === 0 ? 1.15 : 0.7)) : color;
-        ctx.strokeStyle = this.placePattern(this.pattern(c, isCross ? p * 0.65 : p * (pass === 0 ? 0.92 : 0.78)), R);
+        const c = vary > 0 ? shade(color, (v === '0' ? 1 : -1) * vary * (pass % 2 === 0 ? 1.2 : 0.78)) : color;
+        ctx.strokeStyle = this.placePattern(this.pattern(c, isCross ? p * 0.62 : p * (pass === 0 ? 0.9 : 0.72)), R);
         ctx.beginPath();
         for (const [s, m, e] of lines) {
           ctx.moveTo(s[0], s[1]);
@@ -598,6 +617,21 @@ export class Painter {
       }
     }
     ctx.restore();
+
+    // Soft dry-wax edge kiss so filled shapes don't look razor-clipped like digital vectors
+    const spanW = b.x1 - b.x0;
+    const spanH = b.y1 - b.y0;
+    if (o.edge === undefined && stops.length === 1 && spanW >= 14 && spanH >= 14 && spanW < 1100 && spanH < 1100) {
+      const ew = clamp(w * 0.28, 1.8, 3.6);
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = ew;
+      ctx.globalAlpha = 0.58;
+      ctx.strokeStyle = this.placePattern(this.pattern(stops[0].color, 0.55), R);
+      ctx.stroke(path);
+      ctx.restore();
+    }
 
     // colouring in sweeps across the hatch lines, the way a hand lays them
     const ang = (baseAngle * Math.PI) / 180;
@@ -698,16 +732,19 @@ export class Painter {
     });
   }
 
-  /** Flat translucent colour without crayon texture (glows, shadows, glazes). */
+  /** Translucent pigment wash softly absorbed into the paper tooth (glows, shadows, glazes). */
   glaze(shape: Pt[], color: string, alpha: number): void {
-    this.next();
+    const R = this.next();
     const idx = this.begin(bbox(shape), 0);
     if (idx < 0) return;
     const { ctx } = this;
     const path = toPath(shape);
     ctx.save();
-    ctx.globalAlpha = alpha;
+    ctx.globalAlpha = alpha * 0.72;
     ctx.fillStyle = color;
+    ctx.fill(path);
+    ctx.globalAlpha = Math.min(1, alpha * 0.42);
+    ctx.fillStyle = this.placePattern(this.pattern(color, 0.75), R);
     ctx.fill(path);
     ctx.restore();
     this.mark(idx, null, null, (c) => c.fill(path));

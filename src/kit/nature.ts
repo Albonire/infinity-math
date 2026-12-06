@@ -5,9 +5,9 @@ import { Rng, TAU, lerp, rng } from '../engine/rng';
 
 export const FULL: Pt[] = rect(-820, -820, 1640, 1640);
 
-/** Whole-canvas sky from top to a given y, as a dithered crayon gradient. */
+/** Whole-canvas sky from top to a given y, as a richly scumbled crayon-pastel gradient. */
 export function sky(p: Painter, stops: Stop[], bottom = 820, o: { angle?: number; w?: number } = {}): void {
-  p.bands(rect(-820, -820, 1640, bottom + 820), stops, { axis: 90, angle: o.angle ?? 4, w: o.w ?? 22, len: 260, under: 0.84, p: 0.92 });
+  p.bands(rect(-820, -820, 1640, bottom + 820), stops, { axis: 90, angle: o.angle ?? 3, w: o.w ?? 20, gap: 0.56, len: 360, under: 0.82, p: 0.88, vary: 0.045 });
 }
 
 /** Ridge line generator: a jagged or rolling horizon between x0 and x1. */
@@ -36,7 +36,7 @@ export function land(
   return shape;
 }
 
-/** Puffy storybook cloud with a warm underside. */
+/** Puffy storybook cloud with a warm crayon-scumbled underside. */
 export function cloud(p: Painter, x: number, y: number, w: number, h: number, o: { under?: string; body?: string; seed?: string; ink?: boolean } = {}): void {
   const R = rng('cloud', x, y, o.seed ?? '');
   const parts = 4 + Math.floor(R() * 2);
@@ -45,22 +45,24 @@ export function cloud(p: Painter, x: number, y: number, w: number, h: number, o:
     const t = parts === 1 ? 0.5 : i / (parts - 1);
     const cx = x - w / 2 + w * (0.14 + 0.72 * t);
     const rr = h * (0.42 + 0.42 * Math.sin(t * Math.PI)) * (0.84 + R() * 0.24);
-    shapes.push(blob(cx, y - rr * 0.34, rr * 1.22, rr * 0.94, R, 0.05));
+    shapes.push(blob(cx, y - rr * 0.34, rr * 1.24, rr * 0.94, R, 0.1));
   }
-  const base = ellipse(x, y + h * 0.09, w * 0.5, h * 0.28, 32);
+  const base = blob(x, y + h * 0.09, w * 0.5, h * 0.28, R, 0.09, 26);
   const underC = o.under ?? C.peach;
   const bodyC = o.body ?? C.ivory;
-  p.glaze(base, underC, 0.42);
-  for (const s of shapes) p.fill(s, underC, { w: 11, p: 0.78, angle: 4, passes: 1, under: 0.65 });
+  p.glaze(base, underC, 0.38);
+  for (const s of shapes) p.fill(s, underC, { w: 10, p: 0.72, angle: 8, passes: 1, under: 0.48, edge: 3.4 });
   for (const s of shapes) {
     const top = s.map(([sx, sy]) => [sx - w * 0.015, sy - h * 0.1] as Pt);
-    p.fill(top, bodyC, { w: 11, p: 0.92, angle: 6, under: 0.82 });
+    p.fill(top, bodyC, { w: 10, p: 0.88, angle: 12, under: 0.62, edge: 3.2 });
   }
   const crest = shapes[Math.floor(parts / 2)];
   const rim = crest.map(([sx, sy]) => [lerp(sx, x - w * 0.06, 0.35), lerp(sy, y - h * 0.58, 0.35)] as Pt);
-  p.glaze(rim, shade(bodyC, 0.14), 0.34);
+  p.glaze(rim, shade(bodyC, 0.14), 0.32);
+  // Loose sketchy crayon underside wisps
+  p.wax([[x - w * 0.38, y + h * 0.08], [x + w * 0.36, y + h * 0.1]], shade(underC, -0.08), { w: Math.max(4, h * 0.12), p: 0.52, hand: 0.7, alpha: 0.65 });
   if (o.ink !== false) {
-    p.pen(crest.slice(Math.floor(crest.length * 0.56), Math.floor(crest.length * 0.92)), { ink: 'light', w: 1.7, p: 0.42, dots: false });
+    p.pen(crest.slice(Math.floor(crest.length * 0.54), Math.floor(crest.length * 0.92)), { ink: 'light', w: 1.6, p: 0.42, dots: false });
   }
 }
 
@@ -406,8 +408,8 @@ export function disc(p: Painter, x: number, y: number, r: number, color: string,
         const cy = y + Math.sin(a) * dd;
         const crx = r * (0.08 + R() * 0.09);
         const cry = crx * (0.76 + R() * 0.2);
-        p.glaze(ellipse(cx, cy, crx, cry, 18), shadeColor, 0.32);
-        p.pen(arc(cx, cy, crx * 0.92, cry * 0.92, Math.PI * 0.85, Math.PI * 1.9, 10), { ink: 'sepia', w: 1.2, p: 0.35, dots: false });
+        p.fill(blob(cx, cy, crx, cry, R, 0.18, 16), shadeColor, { w: 5, p: 0.52, passes: 1, under: 0.2 });
+        p.pen(arc(cx, cy, crx * 0.9, cry * 0.9, Math.PI * 0.85, Math.PI * 1.9, 10), { ink: 'sepia', w: 1.2, p: 0.35, dots: false });
       }
     }
   });

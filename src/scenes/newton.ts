@@ -218,10 +218,13 @@ function draw(p: Painter): void {
 
   // ---------------------------------------------------------------- foreground: his reflecting telescope and a heap of books
   p.layer('fore', { rho: 1.45 });
+  p.glaze(ellipse(55, 816, 130, 18, 20), C.indigo, 0.2);
   for (const leg of [[-20, 820], [60, 820], [150, 820]] as Pt[]) p.wax([[40, 640], leg], C.bark, { w: 12, p: 1 });
   const tube = thicken([[-130, 700], [190, 556]], [56, 56]);
   p.fill(tube, C.ochre, { w: 8, p: 1, angle: -24 });
   p.clip(tube, () => {
+    p.glaze([[-130, 712], [190, 568], [202, 594], [-118, 738]], shade(C.ochre, -0.26), 0.34);
+    p.wax([[-120, 682], [180, 546]], shade(C.ochre, 0.26), { w: 9, p: 0.55, hand: 0.15 });
     for (const t of [0.12, 0.5, 0.88]) {
       const x = -130 + 320 * t;
       const y = 700 - 144 * t;
@@ -229,16 +232,39 @@ function draw(p: Painter): void {
     }
   });
   p.outline(tube, { ink: 'sepia', w: 2, p: 0.85 });
-  p.fill(ellipse(190, 556, 16, 30, 16, -0.42), C.brass, { w: 4, p: 1, passes: 1 });
+  const mouthRim = ellipse(190, 556, 17, 30, 18, -0.42);
+  p.fill(mouthRim, C.brass, { w: 4, p: 1, passes: 1 });
+  p.fill(ellipse(191, 556, 11, 22, 16, -0.42), C.indigo, { w: 3, p: 0.95, passes: 1 });
+  p.dot(188, 548, 3.5, C.mist, 0.85);
+  p.outline(mouthRim, { ink: 'sepia', w: 1.6, p: 0.8 });
   p.wax([[150, 560], [160, 520]], C.brass, { w: 14, p: 1, hand: 0 });
   p.spot(40, 640, 12, C.bronze);
+  // Grounded heap of leather-bound books with cream page edges & gilt spine bands
+  p.glaze(ellipse(-490, 780, 152, 18, 22), C.indigo, 0.24);
   for (let i = 0; i < 4; i++) {
-    const b = rect(-620 + i * 8, 740 - i * 36, 260 - i * 20, 36);
+    const bx = -620 + i * 8;
+    const by = 740 - i * 36;
+    const bw = 260 - i * 20;
+    const b = rect(bx, by, bw, 36);
     p.fill(b, [C.brick, C.forest, C.lapis, C.ochre][i], { w: 6, p: 1, passes: 1, angle: 0 });
+    // Cream page block on the right end + gilt spine stripes
+    p.fill(rect(bx + bw - 26, by + 4, 22, 28), C.cream, { w: 4, p: 0.95, passes: 1 });
+    for (const gx of [24, 54]) p.wax([[bx + gx, by + 3], [bx + gx, by + 33]], C.brass, { w: 3.5, p: 0.9, hand: 0.1 });
     p.outline(b, { w: 1.6, p: 0.8 });
   }
-  p.spot(-470, 586, 20, C.red);
-  p.wax([[-470, 568], [-466, 552]], C.bark, { w: 3, p: 1, hand: 0 });
+  // Red apple seated firmly ON the top ochre book (top surface y = 632)
+  p.glaze(ellipse(-470, 634, 24, 6, 16), C.cocoa, 0.34);
+  const apple = ellipse(-470, 613, 21, 20, 18);
+  p.fill(apple, C.red, { w: 4, p: 1, passes: 1, angle: 30 });
+  p.clip(apple, () => {
+    p.glaze(ellipse(-462, 620, 16, 16, 14), shade(C.red, -0.26), 0.35);
+    p.dot(-478, 606, 5, C.butter, 0.72);
+  });
+  p.outline(apple, { ink: shade(C.red, -0.48), w: 1.6, p: 0.8 });
+  p.wax([[-470, 595], [-466, 580]], C.bark, { w: 3, p: 1, hand: 0.1 });
+  const aLeaf = smooth([[-467, 586], [-456, 578], [-446, 584], [-456, 591]], true, 2);
+  p.fill(aLeaf, C.leaf, { w: 3, p: 1, passes: 1 });
+  p.outline(aLeaf, { ink: shade(C.leaf, -0.45), w: 1.2, p: 0.75 });
   void shade;
   void ellipse;
 }

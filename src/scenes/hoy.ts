@@ -1,4 +1,4 @@
-import { Pt, circle, ellipse, rect, spline } from '../engine/geom';
+import { Pt, blob, circle, ellipse, rect, spline } from '../engine/geom';
 import { C, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
 import { TAU, rng } from '../engine/rng';
@@ -105,12 +105,20 @@ function draw(p: Painter): void {
     p.spot(x, -560, 8, C.charcoal);
   }
   // the whiteboard: the story comes back to Ishango and Euclid
+  p.glaze(ellipse(-560, 332, 200, 16, 20), C.indigo, 0.2);
+  for (const dx of [-140, 140]) p.wax([[-560 + dx, 85], [-560 + dx * 1.2, 330]], C.slate, { w: 8, p: 1, hand: 0 });
+  p.wax([[-715, 250], [-405, 250]], shade(C.slate, -0.15), { w: 6, p: 0.9, hand: 0.1 });
   blackboard(p, -560, -40, 380, 250, [], { color: C.ivory, frame: C.slate });
+  // Marker tray with blue and red markers
+  const tray = rect(-700, 92, 280, 12);
+  p.fill(tray, C.ash, { w: 4, p: 1, passes: 1 });
+  p.outline(tray, { w: 1.4, p: 0.75 });
+  p.wax([[-660, 88], [-610, 88]], C.cobalt, { w: 7, p: 1, hand: 0.1 });
+  p.wax([[-590, 88], [-545, 88]], C.red, { w: 7, p: 1, hand: 0.1 });
   p.text('11  13  17  19 ...', -560, -120, { size: 40, ink: 'blue' });
   p.text('¿infinitos?', -560, -60, { size: 40, ink: 'red' });
   p.text('Euclides: sí', -560, 0, { size: 40, ink: 'blue' });
   p.pen(ellipse(-560, -60, 110, 30, 30), { ink: 'red', w: 2, p: 0.7, dots: false, closed: true });
-  for (const dx of [-140, 140]) p.wax([[-560 + dx, 85], [-560 + dx * 1.2, 330]], C.slate, { w: 8, p: 1, hand: 0 });
 
   // string lights, swaying
   p.layer('lights', { anim: { pivot: [0, -560], rot: [0.012, 4, 0] } });
@@ -122,15 +130,19 @@ function draw(p: Painter): void {
   p.portal();
   p.layer('veil', { veil: true });
   const face = offset(MOON, 8);
-  p.fill(face, '#f3ecd6', { w: 14, angle: 30, p: 1, under: 0.95 });
+  p.fill(face, '#f3ecd6', { w: 14, angle: 30, p: 0.96, under: 0.78 });
   p.clip(face, () => {
-    const maria: Array<[number, number, number, number]> = [[-0.35, -0.3, 0.32, 0.22], [0.1, -0.35, 0.26, 0.18], [0.25, 0.05, 0.3, 0.24], [-0.2, 0.25, 0.24, 0.14], [0.45, 0.45, 0.14, 0.12]];
-    for (const [u, v, a, b] of maria) p.fill(ellipse(P.x + u * MOON_R, P.y + v * MOON_R, a * MOON_R, b * MOON_R, 24, R() * 0.6), C.ash, { w: 8, p: 0.55, passes: 1, under: 0.45 });
+    // Organic hand-scumbled crayon lunar maria (never geometric ovals)
+    const maria: Array<[number, number, number, number]> = [[-0.35, -0.28, 0.34, 0.24], [0.12, -0.34, 0.28, 0.2], [0.24, 0.06, 0.32, 0.25], [-0.22, 0.26, 0.26, 0.16], [0.44, 0.42, 0.16, 0.13]];
+    for (const [u, v, a, b] of maria) {
+      const sea = blob(P.x + u * MOON_R, P.y + v * MOON_R, a * MOON_R, b * MOON_R, R, 0.24, 22);
+      p.fill(sea, C.ash, { w: 9, p: 0.52, passes: 1, under: 0.22, angle: 25 + R() * 40 });
+    }
     for (let i = 0; i < 9; i++) {
       const a = R() * TAU;
       const d = R() * MOON_R * 0.72;
       const r = MOON_R * (0.04 + R() * 0.055);
-      p.pen(circle(P.x + Math.cos(a) * d, P.y + Math.sin(a) * d, r, 14), { ink: 'sepia', w: 1.3, p: 0.38, dots: false, closed: true });
+      p.pen(blob(P.x + Math.cos(a) * d, P.y + Math.sin(a) * d, r, r * 0.88, R, 0.14, 14), { ink: 'sepia', w: 1.3, p: 0.38, dots: false, closed: true });
     }
     p.glaze(ellipse(P.x + MOON_R * 0.36, P.y + MOON_R * 0.26, MOON_R * 0.92, MOON_R * 0.92, 40), C.lilac, 0.22);
     p.glaze(ellipse(P.x - MOON_R * 0.3, P.y - MOON_R * 0.28, MOON_R * 0.56, MOON_R * 0.48, 32), C.white, 0.2);
@@ -159,13 +171,15 @@ function draw(p: Painter): void {
     seed: 'astro',
   });
   table(p, 360, 520, 460, 180, C.ivory);
-  laptop(p, 370, 350, 300, ['theorem infinitos_primos (n : ℕ) :', '    ∃ p, n ≤ p ∧ p.Prime :=', '  Nat.exists_infinite_primes n', '-- sin errores']);
-  p.glaze(ellipse(580, 342, 24, 6, 14), C.indigo, 0.2);
-  const mug = rect(560, 300, 40, 40);
+  laptop(p, 388, 350, 300, ['theorem infinitos_primos (n : ℕ) :', '    ∃ p, n ≤ p ∧ p.Prime :=', '  Nat.exists_infinite_primes n', '-- sin errores']);
+  // Steaming red coffee mug placed cleanly on the left side of the desk, clear of the coder's arm
+  p.glaze(ellipse(178, 342, 24, 6, 14), C.indigo, 0.2);
+  const mug = rect(158, 300, 40, 40);
   p.fill(mug, C.red, { w: 4, p: 1, passes: 1 });
-  p.pen(spline([[600, 308], [614, 314], [614, 326], [600, 332]], 4), { ink: 'dark', w: 2.2, p: 0.85, dots: false });
+  p.glaze(rect(162, 304, 10, 32), C.coral, 0.35);
+  p.pen(spline([[158, 308], [144, 314], [144, 326], [158, 332]], 4), { ink: 'dark', w: 2.2, p: 0.85, dots: false });
   p.outline(mug, { w: 1.6, p: 0.8 });
-  steam(p, 'coffee', 580, 296, 54, { rho: 1.2 });
+  steam(p, 'coffee', 178, 296, 54, { rho: 1.2 });
   stool(p, 640, 530, 88, 128, C.charcoal);
   person(p, {
     x: 640,

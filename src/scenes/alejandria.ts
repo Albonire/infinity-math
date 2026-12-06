@@ -1,5 +1,5 @@
 import { Pt, circle, ellipse, rect, spline } from '../engine/geom';
-import { C } from '../engine/palette';
+import { C, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
 import { rng } from '../engine/rng';
 import { birds, cloud, sky, water } from '../kit/nature';
@@ -23,22 +23,49 @@ const BOARD = { x0: P.x - 390, x1: P.x + 390, y0: G[1] - 50, y1: A[1] + 44 };
 
 function pharos(p: Painter, x: number, y: number, h: number): void {
   const tiers: Array<[number, number, string]> = [
-    [h * 0.32, h * 0.5, C.ivory],
-    [h * 0.22, h * 0.3, C.cream],
-    [h * 0.14, h * 0.15, C.ivory],
+    [h * 0.34, h * 0.5, C.ivory],
+    [h * 0.24, h * 0.3, C.cream],
+    [h * 0.16, h * 0.15, C.wheat],
   ];
   let yy = y;
-  for (const [w, th, c] of tiers) {
-    const block: Pt[] = [[x - w / 2, yy], [x - w * 0.45, yy - th], [x + w * 0.45, yy - th], [x + w / 2, yy]];
+  p.glaze(ellipse(x, y + 4, h * 0.24, 10, 18), C.umber, 0.22);
+  for (let ti = 0; ti < tiers.length; ti++) {
+    const [w, th, c] = tiers[ti];
+    const block: Pt[] = [[x - w / 2, yy], [x - w * 0.44, yy - th], [x + w * 0.44, yy - th], [x + w / 2, yy]];
     p.fill(block, c, { w: 8, angle: 85, p: 1 });
-    p.outline(block, { w: 1.8, p: 0.8, ink: 'light' });
-    for (let k = 1; k < 4; k++) p.dot(x, yy - (th * k) / 4, 3, 'light');
+    p.clip(block, () => {
+      // Mediterranean sunlit left face + cool shadow right face + limestone courses
+      p.fill([[x + w * 0.08, yy], [x + w * 0.06, yy - th], [x + w * 0.48, yy - th], [x + w * 0.52, yy]], shade(c, -0.14), { w: 6, angle: 85, p: 0.72, passes: 1, under: 0.2 });
+      for (let row = 1; row < 4; row++) {
+        const ry = yy - (th * row) / 4;
+        p.pen([[x - w * 0.5, ry], [x + w * 0.5, ry]], { ink: 'sepia', w: 1.1, p: 0.32, dots: false });
+      }
+    });
+    // Stepped stone cornice capping each tier
+    const cornice = rect(x - w * 0.5, yy - th - 6, w, 7);
+    p.fill(cornice, shade(c, -0.06), { w: 4, p: 0.95, passes: 1 });
+    p.outline(cornice, { w: 1.4, p: 0.65, ink: 'sepia' });
+    p.outline(block, { w: 1.8, p: 0.78, ink: 'sepia' });
+    if (ti < 2) {
+      for (let k = 1; k < 4; k++) {
+        const wy = yy - (th * k) / 4;
+        p.fill(rect(x - 4, wy - 7, 8, 12), C.indigo, { w: 3, p: 0.9, passes: 1 });
+      }
+    } else {
+      // Open colonnade lantern chamber at the summit
+      for (const sx of [-0.28, 0, 0.28]) p.wax([[x + sx * w, yy], [x + sx * w, yy - th]], C.ivory, { w: 5, p: 1, hand: 0 });
+    }
     yy -= th;
   }
+  // Conical bronze cupola roof over the beacon fire
+  const dome: Pt[] = [[x - h * 0.09, yy - 24], [x, yy - 46], [x + h * 0.09, yy - 24]];
+  p.fill(dome, C.bronze, { w: 4, p: 1, passes: 1 });
+  p.outline(dome, { ink: 'sepia', w: 1.5, p: 0.75 });
   p.with({ glow: 1 }, () => {
-    p.light(x, yy - 20, 90, C.marigold, 0.5);
-    p.spot(x, yy - 14, 16, C.marigold);
-    p.spot(x, yy - 14, 8, C.lemon);
+    p.light(x, yy - 14, 105, C.marigold, 0.52);
+    p.spot(x, yy - 12, 16, C.tangerine);
+    p.spot(x, yy - 12, 10, C.marigold);
+    p.spot(x, yy - 12, 5, C.lemon);
   });
 }
 
@@ -111,16 +138,32 @@ function draw(p: Painter): void {
   p.outline(frieze, { w: 2, p: 0.8 });
   for (const x of [-740, 740]) column(p, x, 110, 640, 76, C.ivory, 'ionic');
   shelf(p, -620, 100, 190, 300, 3, 'scrolls', 'alex-shelf');
-  const amph = spline([[640, 110], [610, 60], [620, 0], [660, -20], [700, 0], [710, 60], [680, 110]], 5);
+  // Sculpted terracotta Greek amphora with twin handles, shadow & ochre band
+  p.glaze(ellipse(660, 113, 46, 11, 18), C.indigo, 0.2);
+  for (const s of [-1, 1]) {
+    p.wax(spline([[660 + s * 22, -16], [660 + s * 54, -4], [660 + s * 44, 36]], 5), shade(C.terracotta, -0.1), { w: 7, p: 0.95, hand: 0.2 });
+  }
+  const amph = spline([[640, 110], [614, 58], [620, 4], [644, -18], [642, -32], [678, -32], [676, -18], [700, 4], [706, 58], [680, 110]], 5);
   p.fill(amph, C.terracotta, { w: 6, p: 1, angle: 80 });
-  p.outline(amph, { w: 1.8, p: 0.8 });
+  p.clip(amph, () => {
+    p.glaze(rect(666, -34, 44, 146), shade(C.terracotta, -0.22), 0.35);
+    p.glaze(rect(624, -20, 20, 120), shade(C.terracotta, 0.2), 0.26);
+    p.wax([[612, 34], [708, 34]], C.ochre, { w: 12, p: 0.9, hand: 0.2 });
+    p.pen([[612, 28], [708, 28]], { ink: 'sepia', w: 1.4, p: 0.65, dots: false });
+    p.pen([[612, 40], [708, 40]], { ink: 'sepia', w: 1.4, p: 0.65, dots: false });
+  });
+  p.outline(amph, { ink: shade(C.terracotta, -0.48), w: 1.8, p: 0.8 });
 
-  // the sand board on its stand
+  // the sand board on its sturdy braced wooden stand
+  p.glaze(ellipse(P.x, 466, 350, 26, 24), C.indigo, 0.16);
   for (const sx of [-1, 1]) {
-    const leg = rect(P.x + sx * 300 - 16, BOARD.y1, 32, 300 - BOARD.y1 + 160);
+    const leg = rect(P.x + sx * 290 - 16, BOARD.y1, 32, 300 - BOARD.y1 + 160);
     p.fill(leg, C.umber, { w: 6, angle: 88, p: 1, passes: 1 });
     p.outline(leg, { w: 1.8, p: 0.8 });
   }
+  const brace = rect(P.x - 290, 412, 580, 22);
+  p.fill(brace, shade(C.umber, -0.1), { w: 6, angle: 2, p: 1, passes: 1 });
+  p.outline(brace, { w: 1.6, p: 0.78 });
   const frame = rect(BOARD.x0 - 22, BOARD.y0 - 22, BOARD.x1 - BOARD.x0 + 44, BOARD.y1 - BOARD.y0 + 44);
   p.fill(frame, C.umber, { w: 10, p: 1, angle: 0 });
   p.outline(frame, { w: 2.2, p: 0.85 });

@@ -341,25 +341,51 @@ export function fairyLights(p: Painter, pts: Pt[], colors: string[]): void {
 
 export function potPlant(p: Painter, x: number, y: number, s: number, leaf: string = C.leaf): void {
   const R = rng('plant', x, y);
-  for (let i = 0; i < 9; i++) {
-    const a = -Math.PI / 2 + (R() - 0.5) * 2.2;
-    const l = s * (0.7 + R() * 0.6);
-    const tip: Pt = [x + Math.cos(a) * l, y - s * 0.6 + Math.sin(a) * l];
-    const leafShape = smooth([[x, y - s * 0.6], [lerp(x, tip[0], 0.5) + 10, lerp(y - s * 0.6, tip[1], 0.5) - 6], tip, [lerp(x, tip[0], 0.5) - 10, lerp(y - s * 0.6, tip[1], 0.5) + 6]], true, 2);
-    p.fill(leafShape, R() < 0.5 ? leaf : shade(leaf, 0.15), { w: 4, p: 1, passes: 1 });
-    p.outline(leafShape, { w: 1.4, p: 0.7 });
+  const rimY = y - s * 0.6;
+  const leafInk = shade(leaf, -0.48);
+  const potInk = shade(C.terracotta, -0.48);
+  // Dark rich potting soil peeking above the rim
+  p.fill(ellipse(x, rimY, s * 0.38, s * 0.08, 16), C.bark, { w: 4, p: 0.95, passes: 1 });
+  // Back shaded fronds, then front sunlit fronds with graceful arch & central midribs
+  for (let i = 0; i < 11; i++) {
+    const t = i / 10;
+    const a = -Math.PI / 2 + (t - 0.5) * 2.15 + (R() - 0.5) * 0.2;
+    const l = s * (0.68 + 0.45 * Math.sin(t * Math.PI) + R() * 0.25);
+    const sx = x + (t - 0.5) * s * 0.34;
+    const sy = rimY + s * 0.02;
+    const droop = Math.abs(Math.cos(a)) * l * 0.24;
+    const mid: Pt = [sx + Math.cos(a) * l * 0.52, sy + Math.sin(a) * l * 0.56 - l * 0.08];
+    const tip: Pt = [sx + Math.cos(a) * l, sy + Math.sin(a) * l + droop];
+    const nx = -Math.sin(a);
+    const ny = Math.cos(a);
+    const hw = s * (0.1 + R() * 0.055);
+    const leafShape = smooth(
+      [
+        [sx, sy],
+        [mid[0] + nx * hw, mid[1] + ny * hw],
+        tip,
+        [mid[0] - nx * hw, mid[1] - ny * hw],
+      ],
+      true,
+      2
+    );
+    const col = i < 4 ? shade(leaf, -0.14) : i % 2 === 0 ? leaf : shade(leaf, 0.14);
+    p.fill(leafShape, col, { w: 4, p: 0.95, passes: 1, angle: (a * 180) / Math.PI });
+    p.pen(smooth([[sx, sy], mid, tip], false, 2), { ink: shade(col, -0.26), w: 1.2, p: 0.58, dots: false });
+    p.outline(leafShape, { ink: leafInk, w: 1.35, p: 0.68 });
   }
-  p.glaze(ellipse(x, y + 4, s * 0.42, s * 0.09, 18), C.indigo, 0.2);
-  const pot: Pt[] = [[x - s * 0.4, y - s * 0.6], [x + s * 0.4, y - s * 0.6], [x + s * 0.3, y], [x - s * 0.3, y]];
+  p.glaze(ellipse(x, y + 4, s * 0.44, s * 0.095, 18), C.indigo, 0.2);
+  const pot: Pt[] = [[x - s * 0.4, rimY], [x + s * 0.4, rimY], [x + s * 0.3, y], [x - s * 0.3, y]];
   p.fill(pot, C.terracotta, { w: 5, p: 1, passes: 1, angle: 80 });
   p.clip(pot, () => {
-    p.glaze(rect(x + s * 0.08, y - s * 0.6, s * 0.35, s * 0.62), shade(C.terracotta, -0.22), 0.32);
-    p.glaze(rect(x - s * 0.36, y - s * 0.6, s * 0.2, s * 0.62), shade(C.terracotta, 0.18), 0.25);
+    p.glaze(rect(x + s * 0.08, rimY, s * 0.35, s * 0.62), shade(C.terracotta, -0.24), 0.34);
+    p.glaze(rect(x - s * 0.36, rimY, s * 0.2, s * 0.62), shade(C.terracotta, 0.18), 0.26);
+    p.glaze(rect(x - s * 0.42, rimY, s * 0.84, s * 0.12), shade(C.terracotta, -0.32), 0.28);
   });
-  p.outline(pot, { w: 1.8, p: 0.85 });
+  p.outline(pot, { ink: potInk, w: 1.7, p: 0.82 });
   const lip = rect(x - s * 0.44, y - s * 0.66, s * 0.88, s * 0.11);
   p.fill(lip, shade(C.terracotta, 0.08), { w: 4, p: 1, passes: 1 });
-  p.outline(lip, { w: 1.6, p: 0.82 });
+  p.outline(lip, { ink: potInk, w: 1.55, p: 0.8 });
 }
 
 /** Sailing ship, side view. */
