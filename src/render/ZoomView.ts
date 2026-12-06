@@ -135,7 +135,7 @@ export class ZoomView {
   readonly stats = { fps: 0, ms: 0, p95: 0, frames: 0, builds: [] as Array<{ era: number; ms: number }> };
   private frameTimes: number[] = [];
   private frozen: { z: number; t: number } | null;
-  /** The stroke engine (?engine=stroke): drawings as triangles drawn by the GPU. */
+  /** The stroke engine (the default; ?engine=raster turns it off): drawings as triangles drawn by the GPU. */
   private sr: StrokeRenderer | null = null;
   private wantStroke: boolean;
   /** Grain, vignette and halation on the way to the screen (?film=0 turns them off). */
@@ -155,7 +155,7 @@ export class ZoomView {
     this.reducedMotion = opts.reducedMotion;
     if (this.reducedMotion) this.intro = 1;
     this.scenes = ERAS.map(() => ({ meta: null, shape: null, paper: rgb(DEFAULT_PAPER), lods: new Map(), aux: new Map(), windows: [], meshes: new Map() }));
-    this.wantStroke = opts.engine === 'stroke';
+    this.wantStroke = opts.engine !== 'raster';
     this.film = opts.film !== false;
 
     let be: Backend;

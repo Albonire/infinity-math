@@ -17,7 +17,7 @@ interface Params {
   freeze: { z: number; t: number } | null;
   /** Show the frame-time and memory overlay: ?stats=1. */
   stats: boolean;
-  /** Which drawing engine: ?engine=stroke tries the GPU stroke engine. */
+  /** Which drawing engine: the GPU stroke engine, or ?engine=raster for the painted bitmaps. */
   engine: 'raster' | 'stroke';
   /** Film grain, vignette and halation; ?film=0 turns them off. */
   film: boolean;
@@ -40,7 +40,7 @@ function readParams(): Params {
     return q.get(k) !== null && Number.isFinite(v) ? v : d;
   };
   const freeze = on('freeze') ? { z: num('z', era), t: num('t', 0) } : null;
-  return { era, paused: p === '1' || p === 'true' || !!freeze, freeze, stats: on('stats'), engine: q.get('engine') === 'stroke' ? 'stroke' : 'raster', film: q.get('film') !== '0' };
+  return { era, paused: p === '1' || p === 'true' || !!freeze, freeze, stats: on('stats'), engine: q.get('engine') === 'raster' ? 'raster' : 'stroke', film: q.get('film') !== '0' };
 }
 
 function prefersReducedMotion(): boolean {

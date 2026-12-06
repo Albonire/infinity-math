@@ -3,6 +3,7 @@ import { Pt, arc, circle, ellipse, rect, rotate, smooth } from '../engine/geom';
 import { C, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
 import { TAU, lerp, rng } from '../engine/rng';
+import { groundShadow } from './build';
 
 /** Open scroll or papyrus with lines of writing (or custom text). */
 export function scroll(p: Painter, x: number, y: number, w: number, h: number, o: { color?: string; lines?: string[]; ink?: string; size?: number; rot?: number } = {}): void {
@@ -86,7 +87,17 @@ export function book(p: Painter, x: number, y: number, w: number, h: number, o: 
   const pageC = o.color ?? C.ivory;
   const back: Pt[] = [[x - w / 2 - 6, y - h / 2 + 8], [x + w / 2 + 6, y - h / 2 + 8], [x + w / 2 + 8, y + h / 2 + 8], [x - w / 2 - 8, y + h / 2 + 8]];
   p.fill(back, cover, { w: 5, p: 1, passes: 1 });
+  p.glaze([[x - w / 2 - 8, y + h / 2], [x + w / 2 + 8, y + h / 2], [x + w / 2 + 8, y + h / 2 + 8], [x - w / 2 - 8, y + h / 2 + 8]], C.night, 0.22);
   p.outline(back, { w: 1.8, p: 0.8 });
+  // the edges of the pages under each side, fanned toward the spine
+  for (const s of [-1, 1]) {
+    for (let k = 1; k <= 3; k++) {
+      p.pen([[x + s * 6, y + h / 2 + 4 + k * 1.6], [x + (s * w) / 4, y + h / 2 - 4 + k * 1.9], [x + (s * w) / 2 + s * 2, y + h / 2 + k * 1.9]], { ink: 'sepia', w: 1, p: 0.45, dots: false, smooth: 2 });
+    }
+  }
+  // a ribbon marker hanging from the spine
+  const rib: Pt[] = [[x + 2, y + h / 2 + 2], [x + 6, y + h / 2 + h * 0.18], [x + 3, y + h / 2 + h * 0.3]];
+  p.wax(rib, C.red, { w: Math.max(4, w * 0.025), p: 1, hand: 0.3 });
   for (const s of [-1, 1]) {
     const pg: Pt[] = smooth(
       [
@@ -101,6 +112,8 @@ export function book(p: Painter, x: number, y: number, w: number, h: number, o: 
       1
     );
     p.fill(pg, pageC, { w: 5, p: 1, passes: 1, angle: 0 });
+    // the page curves down into the gutter: a shadow along the spine
+    p.clip(pg, () => p.glaze(rect(s < 0 ? x - w * 0.09 : x, y - h / 2, w * 0.09, h + 8), C.umber, 0.2));
     p.outline(pg, { w: 1.6, p: 0.75 });
     const lines = s < 0 ? o.left : o.right;
     const size = o.size ?? h / 9;
@@ -115,15 +128,26 @@ export function book(p: Painter, x: number, y: number, w: number, h: number, o: 
   }
 }
 
-/** Drawing compass (dividers) standing with legs apart. */
+/** Drawing compass (dividers) standing with legs apart: a handle, a hinge with its screw, steel points. */
 export function compass(p: Painter, x: number, y: number, len: number, spread = 0.45, rot = 0, color: string = C.brass): void {
   const top: Pt = rotate([[x, y - len]], x, y, rot)[0];
+  const lw = Math.max(3, len * 0.05);
   for (const s of [-1, 1]) {
     const foot = rotate([[x + s * Math.sin(spread) * len, y - len + Math.cos(spread) * len]], x, y, rot)[0];
-    p.wax([top, foot], color, { w: Math.max(3, len * 0.05), p: 1, hand: 0 });
+    const knee: Pt = [lerp(top[0], foot[0], 0.84), lerp(top[1], foot[1], 0.84)];
+    // brass leg, tapering, then the steel point
+    p.wax([top, knee], color, { w: lw, p: 1, hand: 0 });
+    p.wax([top, knee], shade(color, s < 0 ? 0.35 : -0.25), { w: lw * 0.35, p: 0.8, hand: 0 });
+    p.wax([knee, foot], C.slate, { w: lw * 0.55, p: 1, hand: 0 });
     p.pen([top, foot], { w: 1.4, p: 0.7, dots: false, wobble: 0 });
   }
-  p.spot(top[0], top[1], Math.max(3, len * 0.06), shade(color, -0.2));
+  const hr = Math.max(4, len * 0.085);
+  p.fill(ellipse(top[0], top[1], hr, hr, 16), shade(color, -0.08), { w: 3, p: 1, passes: 1 });
+  p.outline(ellipse(top[0], top[1], hr, hr, 16), { w: 1.4, p: 0.8 });
+  p.pen([[top[0] - hr * 0.5, top[1]], [top[0] + hr * 0.5, top[1]]], { ink: 'dark', w: 1.1, p: 0.7, dots: false, wobble: 0 });
+  const hand = rotate([[x, y - len - hr * 2.4]], x, y, rot)[0];
+  p.wax([[top[0], top[1] - hr * 0.8], hand], shade(color, -0.15), { w: hr * 0.7, p: 1, hand: 0 });
+  p.spot(hand[0], hand[1], hr * 0.5, shade(color, 0.1));
 }
 
 /** Astrolabe: a brass disc with rete, scales and star pointers. Returns its rim. */
@@ -267,16 +291,29 @@ export function candleHalo(p: Painter, x: number, y: number, s: number): void {
   p.with({ glow: 1 }, () => p.light(x, y - s * 1.45, s * 5.2, C.marigold, 0.36));
 }
 
-/** Barrel seen from its end, slightly in perspective. Returns the end disc. */
+/**
+ * Barrel seen from its end, slightly in perspective: bulging staves, iron hoops
+ * with rivets. Returns the end disc, for the scene to fill (and to draw the head on).
+ */
 export function barrelEnd(p: Painter, x: number, y: number, r: number, depth: number): Pt[] {
-  const side: Pt[] = [[x - depth, y - r * 0.92], [x, y - r], [x, y + r], [x - depth, y + r * 0.92]];
-  const body = smooth([...side.slice(0, 1), [x - depth * 1.1, y], side[3]], false, 2);
   const shape: Pt[] = [...arc(x - depth, y, r * 0.35, r * 0.92, Math.PI * 0.5, Math.PI * 1.5, 16), [x, y - r], [x, y + r]];
+  groundShadow(p, x - depth * 0.4, y + r + 2, depth + r * 0.5, Math.max(5, r * 0.12));
   p.fill(shape, C.umber, { w: 8, p: 1, angle: 0 });
-  for (let i = 1; i < 6; i++) p.pen([[x - depth * 1.05, y - r + (i * 2 * r) / 6], [x, y - r + (i * 2 * r) / 6]], { ink: 'sepia', w: 1.6, p: 0.5, dots: false });
-  for (const t of [0.2, 0.75]) p.wax([[lerp(x, x - depth, t), y - r * 0.98], [lerp(x, x - depth, t) - depth * 0.1, y + r * 0.98]], C.slate, { w: r * 0.08, p: 1, hand: 0 });
+  p.clip(shape, () => {
+    // the staves bulge: their seams bow out toward the middle
+    for (let i = 1; i < 6; i++) {
+      const v = -1 + (i * 2) / 6;
+      p.pen([[x - depth * 1.02, y + v * r * 0.9], [x - depth * 0.55, y + v * r * 1.02], [x, y + v * r]], { ink: 'sepia', w: 1.5, p: 0.5, dots: false, smooth: 2 });
+    }
+    p.glaze(rect(x - depth * 1.2, y - r, depth * 1.3, r * 0.4), shade(C.umber, 0.35), 0.3);
+    p.glaze(rect(x - depth * 1.2, y + r * 0.45, depth * 1.3, r * 0.6), C.night, 0.22);
+  });
+  for (const t of [0.15, 0.7]) {
+    const hx = lerp(x, x - depth, t);
+    p.wax([[hx, y - r * 0.99], [hx - depth * 0.08, y], [hx, y + r * 0.99]], C.slate, { w: r * 0.1, p: 1, hand: 0 });
+    for (const v of [-0.6, 0, 0.6]) p.dot(hx - depth * 0.04 * (1 - Math.abs(v)), y + v * r, Math.max(1.4, r * 0.03), C.charcoal, 0.9);
+  }
   p.outline(shape, { w: 2, p: 0.8 });
-  void body;
   const end = ellipse(x, y, r * 0.42, r, 48);
   return end;
 }

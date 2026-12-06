@@ -2,7 +2,7 @@ import { Pt, circle, ellipse, rect, smooth } from '../engine/geom';
 import { C, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
 import { TAU, rng } from '../engine/rng';
-import { floor, house } from '../kit/build';
+import { floor, house, mug, padlock, radiator } from '../kit/build';
 import { cloud, sky, tree } from '../kit/nature';
 import { person } from '../kit/people';
 import { book } from '../kit/props';
@@ -149,15 +149,13 @@ function draw(p: Painter): void {
   for (let i = 0; i < 14; i++) p.glaze(ellipse(-800 + R() * 1600, TAPE.y0 + R() * (TAPE.y1 - TAPE.y0), 40 + R() * 60, 10, 10, R() * 0.3), C.wheat, 0.18);
 
   // the radiator, and the mug Turing chained to it
-  const rad = rect(440, 96, 240, 80);
-  p.fill(rad, C.ash, { w: 6, p: 1, angle: 90 });
-  for (let x = 452; x < 680; x += 20) p.pen([[x, 102], [x, 172]], { ink: 'dark', w: 1.4, p: 0.6, dots: false });
-  p.outline(rad, { w: 1.8, p: 0.8 });
-  const mug = rect(470, 60, 40, 36);
-  p.fill(mug, C.ivory, { w: 4, p: 1, passes: 1 });
-  p.outline(mug, { w: 1.6, p: 0.8 });
-  p.pen(ellipse(516, 78, 9, 11, 10), { ink: 'dark', w: 2, p: 0.8, dots: false, closed: true });
-  for (let i = 0; i < 8; i++) p.pen(ellipse(526 + i * 12, 92 + Math.sin(i * 0.7) * 6, 6, 4, 8), { ink: C.slate, w: 1.8, p: 0.8, dots: false, closed: true });
+  radiator(p, 440, 176, 240, 80);
+  // the mug stands on the radiator; a chain runs from its handle to a padlock on a pipe
+  mug(p, 490, 96, 40, 36, C.ivory, C.cocoa);
+  const links: Pt[] = [];
+  for (let i = 0; i < 9; i++) links.push([528 + i * 11, 84 + Math.sin(i * 0.55) * 7 + i * 1.5]);
+  links.forEach(([lx, ly], i) => p.pen(ellipse(lx, ly, i % 2 ? 2 : 6, 4, 8), { ink: C.slate, w: 1.8, p: 0.85, dots: false, closed: true, wobble: 0 }));
+  padlock(p, 632, 106, 18);
 
   // two enamel lamps hanging from the rail, swaying a little
   for (const [i, x] of [[0, -560], [1, 560]] as Array<[number, number]>) {

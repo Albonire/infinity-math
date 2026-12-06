@@ -2,7 +2,7 @@ import { Pt, blob, circle, ellipse, rect, spline } from '../engine/geom';
 import { C, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
 import { TAU, rng } from '../engine/rng';
-import { stool, table } from '../kit/build';
+import { mug, stool, table } from '../kit/build';
 import { cloud, sky, stars } from '../kit/nature';
 import { cat, person } from '../kit/people';
 import { blackboard, fairyLights, laptop, potPlant } from '../kit/props';
@@ -172,13 +172,8 @@ function draw(p: Painter): void {
   });
   table(p, 360, 520, 460, 180, C.ivory);
   laptop(p, 388, 350, 300, ['theorem infinitos_primos (n : ℕ) :', '    ∃ p, n ≤ p ∧ p.Prime :=', '  Nat.exists_infinite_primes n', '-- sin errores']);
-  // Steaming red coffee mug placed cleanly on the left side of the desk, clear of the coder's arm
-  p.glaze(ellipse(178, 342, 24, 6, 14), C.indigo, 0.2);
-  const mug = rect(158, 300, 40, 40);
-  p.fill(mug, C.red, { w: 4, p: 1, passes: 1 });
-  p.glaze(rect(162, 304, 10, 32), C.coral, 0.35);
-  p.pen(spline([[158, 308], [144, 314], [144, 326], [158, 332]], 4), { ink: 'dark', w: 2.2, p: 0.85, dots: false });
-  p.outline(mug, { w: 1.6, p: 0.8 });
+  // a steaming red mug on the left of the desk, clear of the coder's arm
+  mug(p, 178, 340, 40, 38, C.red, C.cocoa);
   steam(p, 'coffee', 178, 296, 54, { rho: 1.2 });
   stool(p, 640, 530, 88, 128, C.charcoal);
   person(p, {

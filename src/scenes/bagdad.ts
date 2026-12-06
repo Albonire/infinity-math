@@ -178,7 +178,7 @@ function draw(p: Painter): void {
     for (let i = -12; i <= 12; i++) p.pen([[i * 70, FLOOR], [i * 160, 820]], { ink: 'sepia', w: 1.2, p: 0.3, dots: false });
   });
   rug(p, 0, 330, 1000, 200, [C.vermilion, C.lapis, C.marigold]);
-  shelf(p, -380, FLOOR, 170, 330, 4, 'books', 'bag-shelf');
+  shelf(p, -380, FLOOR, 170, 330, 4, 'stacks', 'bag-shelf');
   // lanterns on chains, swaying
   for (const [x, ph] of [[-300, 0], [300, 0.4], [-700, 0.2], [700, 0.7]] as const) {
     p.layer(`lantern${x}`, { anim: { pivot: [x, -500], rot: [0.06, 3.2 + ph, ph] } });
