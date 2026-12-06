@@ -45,6 +45,8 @@ const FLAG_EXT_X = 64;
 const FLAG_EXT_Y = 128;
 /** How much of the frame (1640 units) a shape must span to count as a background. */
 const BACKDROP = 1000;
+/** Half the side of a drawing's frame (the renderer's PAD): what reaches it can be pushed out to the apron. */
+const FRAME = 820;
 
 /** Pressure 0..2 stored in a byte. */
 const pByte = (p: number) => Math.round(clamp(p, 0, 2) * 100);
@@ -294,7 +296,14 @@ export class StrokePainter implements Painter {
     if (shape.length < 3) return;
     if (st.tool === TOOL.FILL || st.tool === TOOL.SOLID) {
       const bb = bbox(shape);
-      const ext = (bb.x1 - bb.x0 >= BACKDROP ? FLAG_EXT_X : 0) | (bb.y1 - bb.y0 >= BACKDROP ? FLAG_EXT_Y : 0);
+      // a backdrop spans the drawing one way; a band of sky or ground that spans it
+      // across and touches the top or the bottom of the frame carries on past it too,
+      // or a tall portal would show bare paper above and below the drawing inside
+      const spansX = bb.x1 - bb.x0 >= BACKDROP;
+      const spansY = bb.y1 - bb.y0 >= BACKDROP;
+      const touchesX = bb.x0 <= -FRAME + 2 || bb.x1 >= FRAME - 2;
+      const touchesY = bb.y0 <= -FRAME + 2 || bb.y1 >= FRAME - 2;
+      const ext = (spansX || (spansY && touchesX) ? FLAG_EXT_X : 0) | (spansY || (spansX && touchesY) ? FLAG_EXT_Y : 0);
       if (ext) st = { ...st, flags: st.flags | ext };
     }
     const clip = this.clipNow;
