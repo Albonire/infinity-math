@@ -1,14 +1,19 @@
 import { Pt, blob, circle, ellipse, rect, spline } from '../engine/geom';
 import { C, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
-import { TAU, rng } from '../engine/rng';
+import { rng } from '../engine/rng';
 import { bricks } from '../kit/build';
 import { birds, cloud, grassTufts, land, palm, pebbles, reeds, sky, water } from '../kit/nature';
 import { person } from '../kit/people';
 import { clayTablet, ybc7289 } from '../kit/props';
-import { SceneDef, portalOf, portalShape } from './types';
+import { SceneDef, portalOf } from './types';
+import { offset, roundRect } from './shapes';
 
 const ID = 'babilonia';
+const P = portalOf(ID);
+
+/** The teacher's big tablet, standing on an easel. */
+const TABLET: Pt[] = roundRect(P.x, P.y, 392, 356, 46);
 
 function ziggurat(p: Painter, x: number, y: number, w: number, h: number): void {
   const tiers = 4;
@@ -41,43 +46,80 @@ function reedBoat(p: Painter, x: number, y: number, s: number): void {
   p.outline(shape, { w: 2, p: 0.85 });
 }
 
+/** One cuneiform wedge: a triangular head with a short tail. */
+function wedge(p: Painter, x: number, y: number, s: number, rot: number): void {
+  const c = Math.cos(rot);
+  const sn = Math.sin(rot);
+  const T = (u: number, v: number): Pt => [x + u * c - v * sn, y + u * sn + v * c];
+  p.glaze([T(-s * 0.5, -s * 0.4), T(s * 0.2, 0), T(-s * 0.5, s * 0.4)], C.cocoa, 0.75);
+  p.pen([T(-s * 0.2, 0), T(s * 1.1, 0)], { ink: 'sepia', w: Math.max(1.4, s * 0.16), p: 0.85, dots: false, wobble: 0 });
+}
+
+/** A number in base 60 written as wedges: tens as corner wedges, units as upright ones. */
+function sexagesimal(p: Painter, x: number, y: number, n: number, s: number): number {
+  const tens = Math.floor(n / 10);
+  const units = n % 10;
+  let cx = x;
+  for (let i = 0; i < tens; i++) {
+    wedge(p, cx + s * 0.4, y, s, Math.PI * 0.75);
+    cx += s * 0.75;
+  }
+  for (let i = 0; i < units; i++) {
+    const row = i < 5 ? 0 : 1;
+    const col = i < 5 ? i : i - 5;
+    wedge(p, cx + col * s * 0.5, y - s * 0.45 + row * s * 0.9, s * 0.8, Math.PI / 2);
+  }
+  return cx + Math.min(units, 5) * s * 0.5 + s * 0.6 - x;
+}
+
 function draw(p: Painter): void {
-  const P = portalOf(ID);
   const R = rng(ID);
 
+  // ---------------------------------------------------------------- sky
+  p.layer('sky', { rho: 0.55 });
   sky(p, [
     { t: 0, color: C.cerulean },
     { t: 0.3, color: C.sky },
     { t: 0.5, color: C.mist },
-    { t: 0.62, color: C.butter },
-    { t: 0.7, color: C.peach },
+    { t: 0.6, color: C.butter },
+    { t: 0.68, color: C.peach },
   ], 140);
-  p.rings(-560, -560, [
+  p.rings(-560, -520, [
     { r: 60, color: C.butter },
     { r: 90, color: C.butter },
     { r: 160, color: C.butter },
     { r: 240, color: C.lemon },
     { r: 300, color: C.mist },
   ], { w: 18, p: 0.85, len: 100 });
-  p.fill(circle(-560, -560, 60, 40), C.lemon, { w: 10, p: 1 });
-  p.outline(circle(-560, -560, 60, 40), { ink: 'red', w: 2, p: 0.5 });
-  cloud(p, 380, -520, 280, 80, { under: C.peach });
-  cloud(p, -120, -620, 220, 60, { under: C.blush });
-  cloud(p, 640, -330, 180, 50, { under: C.peach });
-  birds(p, -260, -420, 6, 200);
+  p.glow(0.4);
+  p.fill(circle(-560, -520, 60, 40), C.lemon, { w: 10, p: 1 });
+  p.glow(0);
+  p.outline(circle(-560, -520, 60, 40), { ink: 'red', w: 2, p: 0.5 });
+  p.layer('clouds', { rho: 0.6, anim: { pivot: [0, -500], move: [40, 0, 46, 0.2] } });
+  cloud(p, 380, -500, 280, 80, { under: C.peach });
+  cloud(p, -150, -620, 220, 60, { under: C.blush });
+  cloud(p, 660, -300, 180, 50, { under: C.peach });
+  cloud(p, -700, -280, 160, 44, { under: C.peach });
+  p.layer('birds', { rho: 0.65, anim: { pivot: [-260, -400], move: [70, 16, 20, 0] } });
+  birds(p, -260, -400, 6, 200);
 
-  // the Euphrates and the far bank
+  // ---------------------------------------------------------------- the Euphrates and the far bank
+  p.layer('far', { rho: 0.8 });
   const farBank = spline([[-820, 40], [-400, 30], [0, 45], [400, 28], [820, 40]], 6);
   land(p, farBank, [{ t: 0, color: C.olive }, { t: 1, color: C.moss }], { bottom: 130, w: 14, p: 0.85, ink: 'light' });
   ziggurat(p, -470, 40, 440, 300);
-  for (let i = 0; i < 9; i++) palm(p, -780 + i * 70 + R() * 30, 60 + R() * 10, 90 + R() * 50, (R() - 0.5) * 0.3, `fp${i}`);
-  for (let i = 0; i < 6; i++) palm(p, 380 + i * 80 + R() * 20, 55 + R() * 10, 100 + R() * 40, (R() - 0.5) * 0.3, `fq${i}`);
+  p.with({ wind: 0.3 }, () => {
+    for (let i = 0; i < 9; i++) palm(p, -780 + i * 70 + R() * 30, 60 + R() * 10, 90 + R() * 50, (R() - 0.5) * 0.3, `fp${i}`);
+    for (let i = 0; i < 6; i++) palm(p, 380 + i * 80 + R() * 20, 55 + R() * 10, 100 + R() * 40, (R() - 0.5) * 0.3, `fq${i}`);
+  });
   water(p, rect(-820, 100, 1640, 70), [{ t: 0, color: C.aqua }, { t: 1, color: C.teal }], { region: { x0: -800, x1: 800, y0: 105, y1: 165 }, ripples: 26, seed: 'euphrates' });
+  p.layer('boat', { rho: 0.82, anim: { pivot: [560, 150], move: [40, 3, 18, 0.1], rot: [0.03, 4, 0] } });
   reedBoat(p, 560, 150, 110);
 
-  // courtyard of the tablet house: mud-brick walls with a gate
-  const wallL: Pt[] = [[-820, 160], [-820, -40], [-560, -40], [-560, 160]];
-  const wallR: Pt[] = [[560, 160], [560, -40], [820, -40], [820, 160]];
+  // ---------------------------------------------------------------- the courtyard of the tablet house
+  p.layer('main');
+  const wallL: Pt[] = [[-820, 170], [-820, -40], [-540, -40], [-540, 170]];
+  const wallR: Pt[] = [[540, 170], [540, -40], [820, -40], [820, 170]];
   bricks(p, wallL, C.sand, { bw: 54, bh: 24, tint: [C.clay, C.wheat], seed: 'wl' });
   bricks(p, wallR, C.sand, { bw: 54, bh: 24, tint: [C.clay, C.wheat], seed: 'wr' });
   for (const wall of [wallL, wallR]) {
@@ -89,40 +131,82 @@ function draw(p: Painter): void {
       p.outline(cren, { w: 1.6, p: 0.7 });
     }
   }
-  // glazed lion frieze on the left wall
-  for (let k = 0; k < 3; k++) {
-    const fx = -790 + k * 80;
-    p.fill(rect(fx, 40, 70, 40), C.lapis, { w: 6, p: 1, passes: 1 });
-    p.fill(ellipse(fx + 35, 60, 24, 12, 16), C.marigold, { w: 4, p: 1, passes: 1 });
+  // glazed lions on the walls
+  for (const fx0 of [-800, 560]) {
+    for (let k = 0; k < 3; k++) {
+      const fx = fx0 + k * 82;
+      p.fill(rect(fx, 40, 72, 42), C.lapis, { w: 6, p: 1, passes: 1 });
+      p.fill(ellipse(fx + 36, 62, 24, 12, 16), C.marigold, { w: 4, p: 1, passes: 1 });
+      p.fill(circle(fx + 18, 54, 9, 10), C.marigold, { w: 3, p: 1, passes: 1 });
+    }
   }
-
-  // courtyard floor
-  const court = spline([[-820, 160], [-300, 168], [300, 162], [820, 160]], 6);
+  const court = spline([[-820, 168], [-300, 172], [300, 166], [820, 168]], 6);
   land(p, court, [{ t: 0, color: C.wheat }, { t: 0.5, color: C.sand }, { t: 1, color: C.clay }], { w: 22, angle: 6, p: 0.95, len: 180 });
   pebbles(p, { x0: -800, x1: 800, y0: 200, y1: 760 }, 50, [C.clay, C.ochre, C.stone], 'bab-peb');
-
-  // tablets drying on a reed mat
-  const mat: Pt[] = [[-800, 470], [-430, 462], [-400, 600], [-820, 610]];
-  p.fill(mat, C.wheat, { w: 10, angle: 0, p: 1 });
-  p.hatch(mat, { angle: 90, gap: 9, ink: 'sepia', p: 0.4 });
-  p.outline(mat, { w: 2, p: 0.8 });
-  for (let i = 0; i < 6; i++) clayTablet(p, -740 + (i % 3) * 120 + R() * 14, 500 + Math.floor(i / 3) * 60, 80, 46, (R() - 0.5) * 0.2);
-
-  // water jar
+  // the easel
+  for (const sx of [-1, 1]) p.wax([[P.x + sx * 110, P.y + 150], [P.x + sx * 190, 370]], C.bark, { w: 15, p: 1 });
+  p.wax([[P.x, P.y + 160], [P.x + 8, 350]], C.bark, { w: 13, p: 1 });
+  p.wax([[P.x - 170, 250], [P.x + 170, 250]], C.bark, { w: 10, p: 1 });
+  // water jar and a basket of clay
   const jar = spline([[560, 470], [530, 390], [550, 330], [620, 320], [650, 350], [660, 410], [630, 470]], 5);
   p.fill(jar, C.terracotta, { w: 8, p: 1, angle: 70 });
   p.outline(jar, { w: 2, p: 0.85 });
   p.pen([[550, 370], [650, 370]], { ink: 'sepia', w: 2, p: 0.6, dots: false });
 
-  // the teaching tablet on its stand: the way through
-  for (const s of [-1, 1]) p.wax([[P.x + s * 70, P.y + P.r], [P.x + s * 150, 360]], C.bark, { w: 13, p: 1 });
-  p.wax([[P.x, P.y + P.r], [P.x + 10, 340]], C.bark, { w: 13, p: 1 });
+  // ---------------------------------------------------------------- the way in: the teaching tablet
+  p.portal();
+  p.layer('veil', { veil: true });
+  const face = offset(TABLET, 8);
+  p.bands(face, [{ t: 0, color: C.wheat }, { t: 0.6, color: C.sand }, { t: 1, color: C.clay }], { axis: 100, w: 14, angle: 25, p: 1 });
+  // ruled columns and rows from Plimpton 322, as written on the tablet (row 2 keeps
+  // the scribe's slip, 3,12,1 for 1,20,25): short side, diagonal, row number
+  const x0 = P.x - 170;
+  const x1 = P.x + 170;
+  const y0 = P.y - 150;
+  for (const cx of [P.x - 14, P.x + 118]) p.pen([[cx, y0 + 6], [cx, P.y + 160]], { ink: 'sepia', w: 2, p: 0.7, dots: false });
+  const rows: number[][][] = [
+    [[1, 59], [2, 49], [1]],
+    [[56, 7], [3, 12, 1], [2]],
+    [[1, 16, 41], [1, 50, 49], [3]],
+    [[3, 31, 49], [5, 9, 1], [4]],
+    [[1, 5], [1, 37], [5]],
+    [[5, 19], [8, 1], [6]],
+  ];
+  const cols = [x0 + 4, P.x - 4, P.x + 128];
+  rows.forEach((r, i) => {
+    const y = y0 + 34 + i * 50;
+    p.pen([[x0, y + 22], [x1, y + 22]], { ink: 'sepia', w: 1.4, p: 0.45, dots: false });
+    r.forEach((digits, c) => {
+      let x = cols[c];
+      for (const d of digits) x += sexagesimal(p, x, y, d, 11) + 5;
+    });
+  });
+  for (let i = 0; i < 16; i++) p.spot(x0 + R() * 340, y0 + R() * 300, 3 + R() * 4, C.umber, 0.5);
 
-  // teacher
+  // the tablet's thick edge and the clay worn round its corners
+  p.layer('rim');
+  const edge = offset(TABLET, 16);
+  p.wax([...edge, edge[0]], C.clay, { w: 26, p: 1, hand: 0.4 });
+  // shadow along the right and bottom edges (outline order: right-bottom, bottom-left, top-left, top-right)
+  const sh = offset(TABLET, 22);
+  const q = Math.floor((sh.length * 3) / 4);
+  p.wax([...sh.slice(q), ...sh.slice(0, q)].filter(([x, y]) => y > P.y + 60 || x > P.x + 150), C.umber, { w: 12, p: 0.8, hand: 0.4 });
+  p.wax([...offset(TABLET, 2), offset(TABLET, 2)[0]], C.wheat, { w: 6, p: 0.8, hand: 0.4 });
+  p.pen([...TABLET, TABLET[0]], { ink: 'sepia', w: 2.2, p: 0.85, dots: false });
+  p.pen([...offset(TABLET, 29), offset(TABLET, 29)[0]], { ink: 'sepia', w: 2.4, p: 0.85, dots: false });
+  // pegs holding it on the easel
+  for (const sx of [-1, 1]) {
+    const peg = rect(P.x + sx * 120 - 12, P.y + 180, 24, 26);
+    p.fill(peg, C.bark, { w: 5, p: 1, passes: 1 });
+    p.outline(peg, { w: 1.6, p: 0.8 });
+  }
+
+  // ---------------------------------------------------------------- teacher and apprentices
+  p.layer('near', { rho: 1.2 });
   person(p, {
-    x: -340,
-    y: 450,
-    h: 450,
+    x: -330,
+    y: 470,
+    h: 460,
     facing: 1,
     skin: C.skin3,
     outfit: 'robe',
@@ -134,22 +218,24 @@ function draw(p: Painter): void {
     beard: 'full',
     hat: 'band',
     hatColor: C.lapis,
-    hands: { l: [-450, 240], r: [-150, 30] },
+    hands: { l: [-440, 250], r: [-200, 60] },
+    arm: { layer: 'teacher-arm', rot: [0.06, 2.2, 0] },
     seed: 'teacher',
   });
-  p.wax([[-150, 30], [-110, -20]], C.wheat, { w: 7, p: 1, hand: 0 });
-  clayTablet(p, -460, 230, 80, 108, 0.1, C.sand);
+  p.layer('teacher-arm');
+  p.wax([[-200, 60], [-168, 18]], C.wheat, { w: 7, p: 1, hand: 0 });
+  p.layer('near');
+  clayTablet(p, -450, 240, 80, 108, 0.1, C.sand);
 
-  // apprentice with a small round tablet (YBC 7289)
-  const bench = rect(320, 340, 190, 34);
+  const bench = rect(270, 350, 200, 34);
   p.fill(bench, C.umber, { w: 6, p: 1, passes: 1 });
   p.outline(bench, { w: 1.8, p: 0.8 });
   person(p, {
-    x: 400,
-    y: 460,
+    x: 360,
+    y: 470,
     h: 400,
     pose: 'sit',
-    seat: 340,
+    seat: 350,
     facing: -1,
     skin: C.skin2,
     outfit: 'robe',
@@ -157,60 +243,45 @@ function draw(p: Painter): void {
     trim: C.marigold,
     hair: 'braid',
     hairColor: C.cocoa,
-    hands: { l: [250, 250], r: [330, 265] },
+    hands: { l: [220, 260], r: [290, 275] },
     seed: 'girl',
   });
-  ybc7289(p, 275, 250, 85);
+  ybc7289(p, 240, 258, 85);
 
-  // boy shaping a new tablet
   person(p, {
-    x: 120,
-    y: 470,
+    x: 40,
+    y: 480,
     h: 290,
     child: true,
     pose: 'sit',
-    seat: 420,
+    seat: 430,
     facing: 1,
     skin: C.skin3,
     outfit: 'tunic',
     color: C.olive,
     hair: 'crop',
     hairColor: C.cocoa,
-    hands: { l: [190, 380], r: [240, 385] },
+    hands: { l: [105, 390], r: [150, 395] },
+    arm: { layer: 'boy-arm', rot: [0.1, 0.8, 0.2] },
     seed: 'boy',
   });
-  clayTablet(p, 225, 400, 90, 50, 0.05, C.clay);
-  const lump = blob(305, 450, 40, 22, R, 0.15);
+  clayTablet(p, 140, 410, 90, 50, 0.05, C.clay);
+  const lump = blob(215, 460, 40, 22, R, 0.15);
   p.fill(lump, C.clay, { w: 5, p: 1 });
   p.outline(lump, { w: 1.6, p: 0.7, ink: 'sepia' });
 
-  grassTufts(p, { x0: -800, x1: 800, y0: 600, y1: 820 }, 40, [C.olive, C.moss], 'bab-grass', 24);
-  reeds(p, 770, 820, 420, 12, { seed: 'bab-fg' });
-  palm(p, 690, 470, 620, -0.12, 'bigpalm');
-
-  // portal: the face of the big round tablet
-  p.hole(portalShape(ID));
-  const rim = circle(P.x, P.y, P.r + 30, 64);
-  const ring: Pt[] = [...rim, rim[0], ...circle(P.x, P.y, P.r, 64).reverse(), circle(P.x, P.y, P.r, 64)[63]];
-  p.fill(ring, C.sand, { w: 10, p: 1, angle: 30 });
-  p.fill(circle(P.x + 14, P.y + 14, P.r + 26, 64).concat(circle(P.x, P.y, P.r + 4, 64).reverse()), C.clay, { w: 8, p: 0.5, passes: 1, under: 0 });
-  for (let i = 0; i < 48; i++) {
-    const a = (i / 48) * TAU;
-    const rr = P.r + 15;
-    p.glaze(
-      [
-        [P.x + Math.cos(a) * (rr - 6), P.y + Math.sin(a) * (rr - 6)],
-        [P.x + Math.cos(a + 0.04) * (rr + 6), P.y + Math.sin(a + 0.04) * (rr + 6)],
-        [P.x + Math.cos(a - 0.04) * (rr + 6), P.y + Math.sin(a - 0.04) * (rr + 6)],
-      ],
-      C.cocoa,
-      0.6
-    );
-  }
-  p.outline(rim, { ink: 'sepia', w: 2.6, p: 0.9 });
-  p.outline(circle(P.x, P.y, P.r, 64), { ink: 'sepia', w: 2.2, p: 0.9 });
-  p.text('√2 ≈ 1;24,51,10', 275, 135, { size: 30, ink: 'blue', rot: -0.05 });
-  p.text('base 60', -460, 150, { size: 30, ink: 'blue', rot: -0.08 });
+  // ---------------------------------------------------------------- foreground
+  p.layer('fore', { rho: 1.45 });
+  grassTufts(p, { x0: -820, x1: 820, y0: 560, y1: 820 }, 50, [C.olive, C.moss], 'bab-grass', 26);
+  // tablets drying on a reed mat
+  const mat: Pt[] = [[-300, 600], [260, 590], [300, 760], [-340, 770]];
+  p.fill(mat, C.wheat, { w: 10, angle: 0, p: 1 });
+  p.hatch(mat, { angle: 90, gap: 9, ink: 'sepia', p: 0.4 });
+  p.outline(mat, { w: 2, p: 0.8 });
+  for (let i = 0; i < 8; i++) clayTablet(p, -230 + (i % 4) * 140 + R() * 14, 640 + Math.floor(i / 4) * 72, 96, 54, (R() - 0.5) * 0.2);
+  reeds(p, -760, 840, 460, 12, { seed: 'bab-fg' });
+  p.layer('palm', { rho: 1.5, anim: { pivot: [770, 820], rot: [0.012, 5, 0] } });
+  palm(p, 770, 820, 940, -0.08, 'bigpalm');
 }
 
-export const babilonia: SceneDef = { id: ID, draw };
+export const babilonia: SceneDef = { id: ID, hole: TABLET, draw };

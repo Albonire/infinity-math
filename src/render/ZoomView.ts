@@ -1,36 +1,57 @@
 /**
- * Main-thread compositor. Drawings are rendered off the main thread (one or two
- * workers) into bitmaps at several levels of detail; every frame this class works
- * out where the base drawing and the drawings nested in its portals sit on screen
- * and paints the sharpest bitmaps it has for each.
+ * Main-thread conductor. Drawings are rasterised off the main thread, layer by
+ * layer and level by level; every frame this class places the base drawing, the
+ * drawing growing inside its portal and the last of the previous drawing still
+ * passing the camera, and hands them to the compositor (WebGL2, or the 2D canvas
+ * where WebGL2 is missing).
  */
 import { ERAS, LINKS } from '../data/eras';
+import { hexToRgb } from '../engine/palette';
 import {
-  Crop,
-  chain,
+  Affine,
+  APRON,
+  LEVELS,
+  PAD,
+  baseAffine,
+  childAffine,
+  clamp01,
+  depthScale,
   driftSpeed,
-  lodCrops,
-  pixelsPerUnit,
+  layerAffine,
+  lodStart,
+  parentAffine,
+  ramp,
   smoothstep,
   splitProgress,
-  viewAt,
   wrapIndex,
 } from './camera';
+import { Canvas2DCompositor } from './canvas2d';
+import type { RenderedAux, SceneMeta, Sizes } from './draw';
+import { GLCompositor, GLTex, Shape } from './gl';
 import type { RenderJob } from './worker';
 
-const LEVELS = 4;
-const DEPTH = 4;
-const PAPER = '#f5f0e3';
 const COUNT = ERAS.length;
 /** Drawings per second at the fastest point of the drift. */
-const DRIFT = 0.12;
+const DRIFT = 0.115;
 /** f at which the tag switches to the next drawing (it fills the screen by then). */
 const SWITCH_AT = 0.8;
+/** Portals open once the camera is this far into a step. */
+const OPEN_AT = 0.14;
+/** How far, as a share of the short side, the pointer leans the nearest layers. */
+const LOOK = 0.045;
+const DEFAULT_PAPER = '#f5f0e3';
 
-interface Texture {
-  source: CanvasImageSource & { close?: () => void };
-  crop: Crop;
-  size: number;
+type Backend = GLCompositor | Canvas2DCompositor;
+
+interface SceneState {
+  meta: SceneMeta | null;
+  shape: Shape | null;
+  paper: [number, number, number];
+  /** lod -> layer -> texture. A lod present with no layers means "done, nothing to draw". */
+  lods: Map<number, Map<number, GLTex>>;
+  aux: Map<number, GLTex>;
+  /** Default drawing-in window for each layer. */
+  windows: Array<[number, number]>;
 }
 
 interface Callbacks {
@@ -43,42 +64,76 @@ interface WorkerSlot {
   busy: boolean;
 }
 
+interface Arrival {
+  index: number;
+  lod: number;
+  meta: SceneMeta;
+  layers: Array<{ layer: number; crop: SceneMeta['plans'][0][0]['crop']; bitmap: ImageBitmap | HTMLCanvasElement }>;
+  aux: RenderedAux[];
+}
+
+function rgb(hex: string): [number, number, number] {
+  const [r, g, b] = hexToRgb(hex);
+  return [r / 255, g / 255, b / 255];
+}
+
 export class ZoomView {
   private canvas: HTMLCanvasElement;
-  private ctx: CanvasRenderingContext2D;
+  private be: Backend;
+  private isGL: boolean;
   private cb: Callbacks;
-  private textures = new Map<string, Texture>();
+  private scenes: SceneState[];
   private pending = new Map<number, string>();
-  private crops = LINKS.map((l) => lodCrops(l, LEVELS));
+  private inFlight = new Set<string>();
+  private arrivals: Arrival[] = [];
   private slots: WorkerSlot[] = [];
   private jobId = 0;
   private z: number;
   private target: number;
   private paused: boolean;
   private reducedMotion: boolean;
+  private intro = 0.2;
+  private time = 0;
   private lastT = 0;
   private raf = 0;
-  private dirty = true;
   private lastEra = -1;
   private lastLoading: boolean | null = null;
   private disposed = false;
-  private sizeL0: number;
-  private sizeHi: number;
+  private sizes: Sizes;
   private dpr = 1;
   private resizeObs: ResizeObserver | null = null;
   private fallbackBusy = false;
+  private pointer: [number, number] = [0, 0];
+  private look: [number, number] = [0, 0];
+  private lost = false;
 
   constructor(canvas: HTMLCanvasElement, cb: Callbacks, opts: { era: number; paused: boolean; reducedMotion: boolean }) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext('2d', { alpha: false })!;
     this.cb = cb;
     this.z = opts.era;
     this.target = opts.era;
     this.paused = opts.paused;
     this.reducedMotion = opts.reducedMotion;
+    if (this.reducedMotion) this.intro = 1;
+    this.scenes = ERAS.map(() => ({ meta: null, shape: null, paper: rgb(DEFAULT_PAPER), lods: new Map(), aux: new Map(), windows: [] }));
+
+    let be: Backend;
+    try {
+      be = new GLCompositor(canvas);
+      this.isGL = true;
+    } catch {
+      be = new Canvas2DCompositor(canvas);
+      this.isGL = false;
+    }
+    this.be = be;
+    if (this.isGL) {
+      canvas.addEventListener('webglcontextlost', this.onLost);
+      canvas.addEventListener('webglcontextrestored', this.onRestored);
+    }
+
     const big = Math.max(window.screen?.width ?? 1280, window.screen?.height ?? 800) * Math.min(2, window.devicePixelRatio || 1);
-    this.sizeL0 = big > 1600 ? 2048 : 1536;
-    this.sizeHi = big > 1600 ? 1600 : 1152;
+    const small = big <= 1600 || (navigator as { deviceMemory?: number }).deviceMemory! <= 4;
+    this.sizes = small ? { base: 1536, hi: 1152 } : { base: 2048, hi: 1600 };
 
     const canWork = typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined' && 'transferToImageBitmap' in OffscreenCanvas.prototype;
     const count = canWork ? Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1)) : 0;
@@ -110,40 +165,64 @@ export class ZoomView {
 
   nudge(dz: number): void {
     this.target += dz;
-    this.dirty = true;
   }
 
   setPaused(paused: boolean): void {
     this.paused = paused;
-    this.dirty = true;
   }
 
   setReducedMotion(reduced: boolean): void {
     this.reducedMotion = reduced;
+    if (reduced) this.intro = 1;
   }
 
-  /** Jump straight to a drawing (used by the timeline). */
+  /** Where the pointer is over the canvas, from -1 to 1 on each axis (0 when it leaves). */
+  setPointer(x: number, y: number): void {
+    this.pointer = [Math.max(-1, Math.min(1, x)), Math.max(-1, Math.min(1, y))];
+  }
+
+  /** Jump straight to a drawing (used by the timeline). It draws itself in again. */
   goTo(index: number): void {
     const { base } = splitProgress(this.z);
     const cycle = Math.floor(base / COUNT) * COUNT;
     this.z = this.target = cycle + wrapIndex(index, COUNT);
-    this.dirty = true;
+    if (!this.reducedMotion) this.intro = 0.2;
     this.schedule();
   }
 
   /** Smoothly travel to the next or previous whole drawing. */
   step(dir: 1 | -1): void {
     this.target = dir > 0 ? Math.floor(this.target + 1e-3) + 1 : Math.ceil(this.target - 1e-3) - 1;
-    this.dirty = true;
   }
 
   dispose(): void {
     this.disposed = true;
     cancelAnimationFrame(this.raf);
     this.resizeObs?.disconnect();
+    this.canvas.removeEventListener('webglcontextlost', this.onLost);
+    this.canvas.removeEventListener('webglcontextrestored', this.onRestored);
     for (const s of this.slots) s.worker?.terminate();
-    for (const t of this.textures.values()) t.source.close?.();
-    this.textures.clear();
+    for (let i = 0; i < COUNT; i++) this.release(i, null);
+    for (const a of this.arrivals) for (const l of a.layers) if ('close' in l.bitmap) l.bitmap.close();
+    this.arrivals = [];
+  }
+
+  /** Current position, for the URL and tests. */
+  get progress(): number {
+    return this.z;
+  }
+
+  get pixelRatio(): number {
+    return this.dpr;
+  }
+
+  get renderer(): string {
+    return this.isGL ? 'webgl2' : 'canvas2d';
+  }
+
+  /** Texture memory in use, in megabytes (for checks). */
+  get textureMB(): number {
+    return this.be.bytes / 1048576;
   }
 
   // ------------------------------------------------------------------ textures
@@ -152,42 +231,40 @@ export class ZoomView {
     return `${index}:${lod}`;
   }
 
+  private has(index: number, lod: number): boolean {
+    return this.scenes[index].lods.has(lod);
+  }
+
+  private lodsOf(index: number): number[] {
+    const meta = this.scenes[index].meta;
+    if (!meta) return [0];
+    const set = new Set<number>([0]);
+    for (const plan of meta.plans) for (const p of plan) set.add(p.lod);
+    return [...set].sort((a, b) => a - b);
+  }
+
   /** What should be rendered, most urgent first, for the current position. */
   private wanted(): Array<[number, number]> {
     const { base, f } = splitProgress(this.target);
     const b = wrapIndex(base, COUNT);
     const at = (d: number) => wrapIndex(b + d, COUNT);
-    const list: Array<[number, number]> = [
-      [b, 0],
-      [at(1), 0],
-      [at(2), 0],
-      [b, 1],
-      [b, 2],
-      [b, 3],
-      [at(3), 0],
-      [at(1), 1],
-      [at(1), 2],
-      [at(1), 3],
-      [at(4), 0],
-      [at(-1), 0],
-    ];
-    if (f > 0.6) list.splice(3, 0, [at(1), 1]);
+    const hi = (i: number) => this.lodsOf(i).filter((l) => l > 0).map((l) => [i, l] as [number, number]);
+    const list: Array<[number, number]> = [[b, 0], [at(1), 0], ...hi(b), [at(2), 0]];
+    if (f > 0.5) list.push(...hi(at(1)));
+    list.push([at(-1), 0]);
+    const prevTop = this.lodsOf(at(-1)).filter((l) => l > 0).pop();
+    if (prevTop !== undefined && f < 0.2) list.push([at(-1), prevTop]);
+    if (f <= 0.5) list.push(...hi(at(1)));
+    list.push([at(3), 0]);
     return list;
   }
 
   private schedule(): void {
-    if (this.disposed) return;
+    if (this.disposed || this.lost) return;
     const wanted = this.wanted();
     const keep = new Set(wanted.map(([i, l]) => this.key(i, l)));
-    // evict what is no longer near
-    for (const [k, t] of this.textures) {
-      if (!keep.has(k)) {
-        t.source.close?.();
-        this.textures.delete(k);
-      }
-    }
-    const inFlight = new Set(this.pending.values());
-    const todo = wanted.filter(([i, l]) => !this.textures.has(this.key(i, l)) && !inFlight.has(this.key(i, l)));
+    for (let i = 0; i < COUNT; i++) this.release(i, keep);
+    const todo = wanted.filter(([i, l]) => !this.has(i, l) && !this.inFlight.has(this.key(i, l)));
     const liveSlots = this.slots.filter((s) => s.worker);
     if (liveSlots.length) {
       for (const slot of liveSlots) {
@@ -197,31 +274,46 @@ export class ZoomView {
         this.dispatch(slot, next[0], next[1]);
       }
     } else if (!this.fallbackBusy && todo.length) {
-      this.renderOnMainThread(todo[0][0], todo[0][1]);
+      void this.renderOnMainThread(todo[0][0], todo[0][1]);
     }
     this.updateLoading();
   }
 
+  /** Frees the levels of a drawing not in `keep` (all of them when keep is null). */
+  private release(index: number, keep: Set<string> | null): void {
+    const s = this.scenes[index];
+    for (const [lod, layers] of s.lods) {
+      if (keep && keep.has(this.key(index, lod))) continue;
+      for (const t of layers.values()) this.be.free(t);
+      s.lods.delete(lod);
+      if (lod === 0) {
+        for (const t of s.aux.values()) this.be.free(t);
+        s.aux.clear();
+      }
+    }
+  }
+
   private dispatch(slot: WorkerSlot, index: number, lod: number): void {
     const id = ++this.jobId;
-    const job: RenderJob = { id, index, lod, crop: this.crops[index][lod], size: lod === 0 ? this.sizeL0 : this.sizeHi };
+    const job: RenderJob = { id, index, lod, sizes: this.sizes };
     slot.busy = true;
     this.pending.set(id, this.key(index, lod));
+    this.inFlight.add(this.key(index, lod));
     slot.worker!.postMessage(job);
   }
 
-  private onDone(slot: WorkerSlot, data: { id: number; bitmap?: ImageBitmap; error?: string }): void {
+  private onDone(slot: WorkerSlot, data: { id: number; meta?: SceneMeta; layers?: Arrival['layers']; aux?: RenderedAux[]; error?: string }): void {
     slot.busy = false;
     const key = this.pending.get(data.id);
     this.pending.delete(data.id);
+    if (key) this.inFlight.delete(key);
     if (this.disposed) {
-      data.bitmap?.close();
+      data.layers?.forEach((l) => 'close' in l.bitmap && l.bitmap.close());
       return;
     }
-    if (key && data.bitmap) {
+    if (key && data.meta && data.layers) {
       const [index, lod] = key.split(':').map(Number);
-      this.textures.set(key, { source: data.bitmap, crop: this.crops[index][lod], size: data.bitmap.width });
-      this.dirty = true;
+      this.arrivals.push({ index, lod, meta: data.meta, layers: data.layers, aux: data.aux ?? [] });
     } else if (data.error) {
       console.warn('drawing failed', key, data.error);
     }
@@ -230,32 +322,98 @@ export class ZoomView {
 
   private async renderOnMainThread(index: number, lod: number): Promise<void> {
     this.fallbackBusy = true;
-    const { renderDrawing } = await import('./draw');
-    // yield so input and the current frame are not blocked longer than needed
-    await new Promise((r) => setTimeout(r, 0));
-    if (this.disposed) return;
-    const size = lod === 0 ? Math.min(this.sizeL0, 1536) : Math.min(this.sizeHi, 1024);
-    const crop = this.crops[index][lod];
-    const canvas = renderDrawing(index, crop, size, (w, h) => {
-      const c = document.createElement('canvas');
-      c.width = w;
-      c.height = h;
-      return c;
-    }) as HTMLCanvasElement;
-    this.textures.set(this.key(index, lod), { source: canvas, crop, size });
-    this.fallbackBusy = false;
-    this.dirty = true;
+    const key = this.key(index, lod);
+    this.inFlight.add(key);
+    try {
+      const { renderLevel, sceneMeta } = await import('./draw');
+      await new Promise((r) => setTimeout(r, 0));
+      if (this.disposed) return;
+      const make = (w: number, h: number) => {
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        return c;
+      };
+      const sizes = { base: Math.min(this.sizes.base, 1536), hi: Math.min(this.sizes.hi, 1024) };
+      const meta = sceneMeta(index, sizes, make);
+      const out = renderLevel(meta, lod, make);
+      this.arrivals.push({ index, lod, meta, layers: out.layers.map((l) => ({ layer: l.layer, crop: l.crop, bitmap: l.canvas as HTMLCanvasElement })), aux: out.aux });
+    } catch (err) {
+      console.warn('drawing failed', key, err);
+    } finally {
+      this.inFlight.delete(key);
+      this.fallbackBusy = false;
+    }
     this.schedule();
+  }
+
+  /** Uploads arrived drawings, a little per frame so the zoom never stutters. */
+  private upload(budgetMs: number): void {
+    const t0 = performance.now();
+    while (this.arrivals.length && performance.now() - t0 < budgetMs) {
+      const a = this.arrivals.shift()!;
+      const s = this.scenes[a.index];
+      if (!s.meta) {
+        s.meta = a.meta;
+        s.paper = rgb(a.meta.paper);
+        if (a.meta.hole.length >= 3) s.shape = this.be.shape(a.meta.hole);
+        const order = a.meta.layers.filter((l) => !l.veil);
+        const n = Math.max(1, order.length);
+        s.windows = a.meta.layers.map((l) => {
+          const k = order.indexOf(l);
+          const r0 = 0.26 + (0.38 * Math.max(0, k)) / n;
+          return l.draw ?? [r0, r0 + 0.2];
+        });
+      }
+      const wanted = new Set(this.wanted().map(([i, l]) => this.key(i, l)));
+      if (!wanted.has(this.key(a.index, a.lod)) || s.lods.has(a.lod)) {
+        for (const l of a.layers) if ('close' in l.bitmap) l.bitmap.close();
+        continue;
+      }
+      const map = new Map<number, GLTex>();
+      for (const l of a.layers) {
+        map.set(l.layer, this.be.texture(l.bitmap, l.crop));
+        if (this.isGL && 'close' in l.bitmap) l.bitmap.close();
+      }
+      s.lods.set(a.lod, map);
+      if (a.lod === 0 && this.isGL) {
+        for (const x of a.aux) s.aux.set(x.layer, this.be.auxTexture(x.data, x.w, x.h, x.crop));
+      }
+    }
+    this.updateLoading();
   }
 
   private updateLoading(): void {
     const { base } = splitProgress(this.z);
-    const loading = !this.textures.has(this.key(wrapIndex(base, COUNT), 0));
+    const loading = !this.has(wrapIndex(base, COUNT), 0);
     if (loading !== this.lastLoading) {
       this.lastLoading = loading;
       this.cb.onLoading(loading);
     }
   }
+
+  private onLost = (e: Event): void => {
+    e.preventDefault();
+    this.lost = true;
+    // the textures went with the context; forget them without deleting
+    for (const s of this.scenes) {
+      s.lods.clear();
+      s.aux.clear();
+      s.shape = null;
+    }
+    (this.be as { bytes: number }).bytes = 0;
+  };
+
+  private onRestored = (): void => {
+    try {
+      this.be = new GLCompositor(this.canvas);
+    } catch {
+      return;
+    }
+    this.lost = false;
+    for (const s of this.scenes) if (s.meta && s.meta.hole.length >= 3) s.shape = this.be.shape(s.meta.hole);
+    this.schedule();
+  };
 
   // ------------------------------------------------------------------ frame loop
 
@@ -268,19 +426,21 @@ export class ZoomView {
       this.canvas.height = h;
     }
     this.dpr = dpr;
-    this.dirty = true;
   }
 
   private tick = (now: number): void => {
     if (this.disposed) return;
     const dt = Math.min(0.1, Math.max(0, (now - this.lastT) / 1000));
     this.lastT = now;
+    if (!this.reducedMotion) this.time += dt;
+
+    this.upload(this.isGL ? 7 : 3);
 
     const { base, f } = splitProgress(this.target);
-    const nextReady = this.textures.has(this.key(wrapIndex(base + 1, COUNT), 0)) && this.textures.has(this.key(wrapIndex(base, COUNT), 0));
-    if (!this.paused && nextReady) {
-      this.target += dt * driftSpeed(f, DRIFT);
-    }
+    const b = wrapIndex(base, COUNT);
+    const ready = this.has(b, 0) && this.has(wrapIndex(base + 1, COUNT), 0);
+    if (!this.paused && ready && this.intro >= 1) this.target += dt * driftSpeed(f, DRIFT);
+    if (this.has(wrapIndex(Math.floor(this.z), COUNT), 0) && this.intro < 1) this.intro = Math.min(1, this.intro + dt * 0.24);
 
     const prevZ = this.z;
     if (this.reducedMotion) {
@@ -290,15 +450,14 @@ export class ZoomView {
       this.z += (this.target - this.z) * k;
       if (Math.abs(this.target - this.z) < 1e-5) this.z = this.target;
     }
-    if (this.z !== prevZ) this.dirty = true;
+    const kl = 1 - Math.exp(-dt * 3);
+    this.look[0] += (this.pointer[0] - this.look[0]) * kl;
+    this.look[1] += (this.pointer[1] - this.look[1]) * kl;
 
     const prevBase = Math.floor(prevZ);
     if (Math.floor(this.z) !== prevBase || Math.floor(this.target) !== prevBase) this.schedule();
 
-    if (this.dirty) {
-      this.dirty = false;
-      this.draw();
-    }
+    if (!this.lost) this.draw();
 
     const zs = splitProgress(this.z);
     const era = wrapIndex(zs.f > SWITCH_AT ? zs.base + 1 : zs.base, COUNT);
@@ -310,77 +469,141 @@ export class ZoomView {
   };
 
   private draw(): void {
-    const { ctx, canvas } = this;
-    const W = canvas.width;
-    const H = canvas.height;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = PAPER;
-    ctx.fillRect(0, 0, W, H);
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-
+    const be = this.be;
+    const W = this.canvas.width;
+    const H = this.canvas.height;
     const { base, f } = splitProgress(this.z);
     const b = wrapIndex(base, COUNT);
-    const view = viewAt(f, LINKS[b]);
-    const ppu = pixelsPerUnit(W, H);
-    const layers = chain(LINKS, b, DEPTH);
+    const S = this.scenes[b];
+    be.time = this.time;
+    be.boilK = Math.floor(this.time * 6);
+    be.boil = this.reducedMotion ? 0 : 1.1 * this.dpr;
+    be.begin(W, H, S.paper);
+    if (!S.meta || !S.lods.has(0)) return;
+    const X = baseAffine(W, H, f, LINKS[b]);
+    const m = Math.pow(LINKS[b].k, f);
+    this.drawScene(b, X, m, this.intro, f, 0, 0);
 
-    // Deepest first. Near the end of a step the nested drawing is laid once more over
-    // the base, fading in across its whole square, so the frame of the portal dissolves
-    // instead of popping when the nested drawing becomes the base.
-    // start when the nested drawing already covers ~87% of the view width
-    const f0 = 1 - Math.log(1.15) / Math.log(LINKS[b].k);
-    const fade = smoothstep(f0, 1, f);
-    const order: number[] = [];
-    for (let j = DEPTH - 1; j >= 0; j--) order.push(j);
-    if (fade > 0.001) order.push(1);
-    for (let n = 0; n < order.length; n++) {
-      const j = order[n];
-      ctx.globalAlpha = n === order.length - 1 && fade > 0.001 && j === 1 ? fade : 1;
-      const idx = wrapIndex(b + j, COUNT);
-      const L = layers[j];
-      const a = (L.scale / view.s) * ppu; // screen px per unit of this drawing
-      if (1640 * a < 3) continue;
-      const ex = W / 2 + ((L.ox - view.cx) / view.s) * ppu;
-      const ey = H / 2 + ((L.oy - view.cy) / view.s) * ppu;
-
-      const t0 = this.textures.get(this.key(idx, 0));
-      if (!t0) {
-        // not drawn yet: blank paper with a hint of the frame so the hole is not empty
-        if (ctx.globalAlpha === 1) {
-          ctx.fillStyle = PAPER;
-          ctx.fillRect(ex - 820 * a, ey - 820 * a, 1640 * a, 1640 * a);
-        }
-        continue;
-      }
-      let prevDensity = 0;
-      for (let lod = 0; lod < LEVELS; lod++) {
-        const t = lod === 0 ? t0 : this.textures.get(this.key(idx, lod));
-        if (!t) continue;
-        const cw = t.crop.x1 - t.crop.x0;
-        const density = t.size / cw;
-        if (lod > 0 && prevDensity >= a * 0.92) break;
-        const x = ex + t.crop.x0 * a;
-        const y = ey + t.crop.y0 * a;
-        const w = cw * a;
-        const h = (t.crop.y1 - t.crop.y0) * a;
-        if (x > W || y > H || x + w < 0 || y + h < 0) {
-          prevDensity = density;
-          continue;
-        }
-        ctx.drawImage(t.source, x, y, w, h);
-        prevDensity = density;
+    // the near frame of the previous drawing is still passing the camera
+    if (f < 0.16) {
+      const p = wrapIndex(b - 1, COUNT);
+      const P = this.scenes[p];
+      if (P.meta && P.lods.has(0)) {
+        be.level(0);
+        const Xp = parentAffine(X, LINKS[p]);
+        const mp = m * LINKS[p].k;
+        const fp = 1 + (f * Math.log(LINKS[b].k)) / Math.log(LINKS[p].k);
+        P.meta.layers.forEach((l, li) => {
+          if (l.front && !l.veil && l.rho === 1) this.drawLayer(p, li, Xp, mp, 1, fp, 0);
+        });
       }
     }
-    ctx.globalAlpha = 1;
   }
 
-  /** Current position, for the URL and tests. */
-  get progress(): number {
-    return this.z;
+  private drawScene(i: number, X: Affine, m: number, a: number, f: number, level: number, depth: number): void {
+    const be = this.be;
+    const S = this.scenes[i];
+    if (!S.meta) return;
+    const next = wrapIndex(i + 1, COUNT);
+    const open = f > OPEN_AT && depth === 0 && !!S.shape;
+    if (open) {
+      be.cut(S.shape!, X, level);
+      be.only(level);
+    } else {
+      be.level(level);
+    }
+    S.meta.layers.forEach((l, li) => {
+      if (!l.front) this.drawLayer(i, li, X, m, a, f, depth);
+    });
+    if (open) {
+      be.level(level + 1);
+      const N = this.scenes[next];
+      be.fill(S.shape!, X, N.paper);
+      if (N.meta && N.lods.has(0)) {
+        const cX = childAffine(X, LINKS[i]);
+        const cm = m / LINKS[i].k;
+        const cf = Math.log(cm) / Math.log(LINKS[next].k);
+        this.drawScene(next, cX, cm, clamp01(f), cf, level + 1, depth + 1);
+      }
+      be.level(level);
+    }
+    S.meta.layers.forEach((l, li) => {
+      if (l.front) this.drawLayer(i, li, X, m, a, f, depth);
+    });
   }
 
-  get pixelRatio(): number {
-    return this.dpr;
+  private drawLayer(i: number, li: number, X: Affine, m: number, a: number, f: number, depth: number): void {
+    const S = this.scenes[i];
+    const spec = S.meta!.layers[li];
+    const sc = depthScale(m, spec.rho);
+    if (!(sc < 14)) return;
+    let reveal = 1;
+    if (spec.veil) reveal = (1 - ramp(f, spec.undraw[0], spec.undraw[1])) * (a < 1 ? ramp(a, 0.5, 0.86) : 1);
+    else if (a < 1) reveal = ramp(a, S.windows[li][0], S.windows[li][1]);
+    if (reveal <= 0) return;
+    let fade = 1;
+    if (sc > 6) fade *= 1 - smoothstep(6, 12, sc);
+    if (spec.rho > 1 && !spec.hold) fade *= 1 - smoothstep(0.86, 0.99, f);
+    if (fade <= 0.01) return;
+
+    // sharpest level already uploaded that covers this point of the step
+    let tex: GLTex | undefined;
+    if (depth === 0) {
+      for (let lod = LEVELS - 1; lod >= 0 && !tex; lod--) {
+        if (lod > 0 && lodStart(lod, LEVELS) > f + 1e-6) continue;
+        tex = S.lods.get(lod)?.get(li);
+      }
+    } else {
+      tex = S.lods.get(0)?.get(li);
+    }
+    if (!tex) return;
+
+    const aff = { ...layerAffine(X, m, spec.rho, LINKS[i]) };
+    if (depth === 0 && spec.rho !== 1 && !this.reducedMotion) {
+      const lean = (spec.rho - 1) * LOOK * Math.min(this.canvas.width, this.canvas.height);
+      aff.tx -= this.look[0] * lean;
+      aff.ty -= this.look[1] * lean * 0.6;
+    }
+    let angle = 0;
+    let move: [number, number] = [0, 0];
+    const an = spec.anim;
+    const t = this.time;
+    if (an) {
+      if (an.rot) angle += an.rot[0] * Math.sin(Math.PI * 2 * (t / an.rot[1] + an.rot[2]));
+      if (an.spin) angle += an.spin * t;
+      if (an.move) {
+        const th = Math.PI * 2 * (t / an.move[2] + an.move[3]);
+        move = [an.move[0] * Math.sin(th), an.move[1] * Math.sin(th + Math.PI / 2)];
+      }
+    }
+    // a drawing seen through its parent's portal: the portal can be wider than the
+    // drawing, so layers that reach the drawing's edge are stretched out to cover it
+    let extend: GLTex['crop'] | undefined;
+    if (depth > 0 && !an) {
+      const c = tex.crop;
+      const at = (v: number, edge: number) => Math.abs(v - edge) < 1;
+      if (at(c.x0, -PAD) || at(c.x1, PAD) || at(c.y0, -PAD) || at(c.y1, PAD)) {
+        extend = {
+          x0: at(c.x0, -PAD) ? -APRON : c.x0,
+          x1: at(c.x1, PAD) ? APRON : c.x1,
+          y0: at(c.y0, -PAD) ? -APRON : c.y0,
+          y1: at(c.y1, PAD) ? APRON : c.y1,
+        };
+      }
+    }
+    const flick = this.reducedMotion ? 0 : 0.11 * (Math.sin(t * 13.1) + 0.6 * Math.sin(t * 7.3 + 1) + 0.4 * Math.sin(t * 23.7 + 2));
+    this.be.layer({
+      tex,
+      aux: S.aux.get(li) ?? null,
+      aff,
+      pivot: an?.pivot ?? [0, 0],
+      angle,
+      move,
+      reveal,
+      fade,
+      wind: this.reducedMotion ? 0 : 1,
+      flick,
+      extend,
+    });
   }
 }

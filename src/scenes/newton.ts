@@ -1,36 +1,55 @@
-import { Pt, circle, ellipse, rect } from '../engine/geom';
+import { Pt, circle, ellipse, rect, thicken } from '../engine/geom';
 import { C, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
 import { lerp, rng } from '../engine/rng';
-import { floor, opening, shelf, table } from '../kit/build';
+import { curtain, floor, shelf, table } from '../kit/build';
 import { cloud, grassTufts, land, sky, tree } from '../kit/nature';
 import { cat, person } from '../kit/people';
 import { book, candle, prism } from '../kit/props';
-import { SceneDef, portalOf, portalShape } from './types';
+import { SceneDef, portalOf } from './types';
+import { offset } from './shapes';
 
 const ID = 'newton';
+const P = portalOf(ID);
+const WIN = { x0: P.x - 172, x1: P.x + 172, y0: P.y - 176, y1: P.y + 176 };
 
-function orchard(p: Painter): void {
-  sky(p, [{ t: 0, color: C.sky }, { t: 0.5, color: C.mist }, { t: 0.7, color: C.butter }], -40);
-  cloud(p, 560, -420, 200, 60, { under: C.blush });
-  land(p, [[-820, -60], [0, -80], [820, -50]], [{ t: 0, color: C.grass }, { t: 1, color: C.leaf }], { w: 16 });
-  tree(p, 560, 80, 380, { kind: 'apple', colors: [C.leaf, C.moss, C.grass], seed: 'woolsthorpe' });
-  grassTufts(p, { x0: 380, x1: 800, y0: 0, y1: 120 }, 30, [C.moss, C.leaf], 'orch-grass', 20);
-  // the apple, falling
-  p.spot(470, 30, 12, C.red);
-  p.pen([[470, -20], [470, 10]], { ink: 'light', w: 1.4, p: 0.6, dots: false });
+/** The darkened window, its shutters closed but for one small round hole. */
+const WINDOW: Pt[] = [[WIN.x0, WIN.y1], [WIN.x0, WIN.y0], [WIN.x1, WIN.y0], [WIN.x1, WIN.y1]];
+const SIDE = { x0: 420, x1: 740, y0: -400, y1: -80 };
+const PIN: Pt = [P.x + 40, P.y - 20];
+
+function orchard(p: Painter, R: () => number): void {
+  sky(p, [{ t: 0, color: C.sky }, { t: 0.5, color: C.mist }, { t: 0.7, color: C.butter }], -150);
+  cloud(p, 640, -360, 200, 60, { under: C.blush });
+  land(p, [[300, -170], [600, -190], [820, -160]], [{ t: 0, color: C.grass }, { t: 1, color: C.leaf }], { w: 16, bottom: 0 });
+  p.with({ wind: 0.4 }, () => {
+    tree(p, 600, -40, 360, { kind: 'apple', colors: [C.leaf, C.moss, C.grass], seed: 'woolsthorpe' });
+    grassTufts(p, { x0: 380, x1: 800, y0: -120, y1: -60 }, 20, [C.moss, C.leaf], 'orch-grass', 20);
+  });
+  void R;
 }
 
 function draw(p: Painter): void {
-  const P = portalOf(ID);
   const R = rng(ID);
 
-  // panelled room
-  const wall = rect(-820, -820, 1640, 1000);
-  p.fill(wall, C.wheat, { w: 22, angle: 80, p: 0.95, len: 260 });
-  p.clip(wall, () => {
-    for (let x = -820; x < 820; x += 160) p.pen([[x, -820], [x, 180]], { ink: 'sepia', w: 1.6, p: 0.35, dots: false });
-  });
+  // ---------------------------------------------------------------- the orchard, through the other window
+  p.layer('orchard', { rho: 0.75 });
+  orchard(p, R);
+  p.layer('apple', { rho: 0.75, anim: { pivot: [520, -200], rot: [0.25, 2.2, 0] } });
+  p.pen([[520, -200], [522, -168]], { ink: 'sepia', w: 1.6, p: 0.8, dots: false });
+  p.spot(522, -156, 13, C.red);
+  p.dot(518, -160, 3, 'white', 0.8);
+
+  // ---------------------------------------------------------------- the room at Woolsthorpe
+  p.layer('main');
+  const wallColor = C.wheat;
+  for (const piece of [rect(-820, -820, 1640, SIDE.y0 + 820), rect(-820, SIDE.y1, 1640, 180 - SIDE.y1), rect(-820, SIDE.y0, SIDE.x0 + 820, SIDE.y1 - SIDE.y0), rect(SIDE.x1, SIDE.y0, 820 - SIDE.x1, SIDE.y1 - SIDE.y0)]) {
+    p.fill(piece, wallColor, { w: 22, angle: 80, p: 0.95, len: 260 });
+  }
+  for (let x = -820; x < 820; x += 160) {
+    if (x > SIDE.x0 - 4 && x < SIDE.x1 + 4) continue;
+    p.pen([[x, -820], [x, 180]], { ink: 'sepia', w: 1.6, p: 0.35, dots: false });
+  }
   const beam = rect(-820, -700, 1640, 60);
   p.fill(beam, C.umber, { w: 10, p: 1, passes: 1 });
   p.outline(beam, { w: 2, p: 0.8 });
@@ -40,62 +59,100 @@ function draw(p: Painter): void {
     for (let x = -820; x < 820; x += 80) p.outline(rect(x + 8, 72, 64, 96), { ink: 'sepia', w: 1.4, p: 0.5 });
   });
   floor(p, 180, 820, C.umber, { kind: 'planks', vx: 100 });
-
-  // the open window with the orchard and the apple tree
-  opening(p, 470, -230, 330, 360, { kind: 'flat', frame: C.umber, frameW: 26, panes: true, sill: true, view: () => orchard(p) });
-
-  // the darkened window: shutter with a round hole letting in the sunbeam
-  const shutter = rect(P.x - 230, P.y - 230, 460, 460);
-  p.fill(shutter, C.bark, { w: 12, angle: 88, p: 1 });
-  p.clip(shutter, () => {
-    for (let x = shutter[0][0]; x < shutter[1][0]; x += 46) p.pen([[x, shutter[0][1]], [x, shutter[2][1]]], { ink: 'dark', w: 1.6, p: 0.5, dots: false });
-  });
-  p.outline(shutter, { w: 2.2, p: 0.85 });
-  for (const yy of [P.y - 170, P.y + 170]) p.wax([[P.x - 230, yy], [P.x + 230, yy]], C.cocoa, { w: 18, p: 1, hand: 0 });
-
-  // the beam crossing the room, the prism and the spectrum on the wall
-  const prismAt: Pt = [140, 150];
-  // the beam leaves the whole width of the hole: its back edge is a diameter, hidden by the hole
-  const bd = Math.hypot(prismAt[0] - P.x, prismAt[1] - P.y);
-  const nx = -(prismAt[1] - P.y) / bd;
-  const ny = (prismAt[0] - P.x) / bd;
-  const beamShape: Pt[] = [[P.x + nx * P.r * 0.85, P.y + ny * P.r * 0.85], [prismAt[0] + nx * 14, prismAt[1] - 10 + ny * 14], [prismAt[0] - nx * 14, prismAt[1] - 10 - ny * 14], [P.x - nx * P.r * 0.85, P.y - ny * P.r * 0.85]];
-  p.glaze(beamShape, C.lemon, 0.35);
-  p.glaze(beamShape.map(([a, b], i) => (i === 0 || i === 3 ? [lerp(a, P.x, 0.5), lerp(b, P.y, 0.5)] : [a, b]) as Pt), C.ivory, 0.35);
+  // the open side window
+  const sideFrame = rect(SIDE.x0 - 24, SIDE.y0 - 24, SIDE.x1 - SIDE.x0 + 48, 24);
+  for (const fr of [sideFrame, rect(SIDE.x0 - 24, SIDE.y0, 24, SIDE.y1 - SIDE.y0), rect(SIDE.x1, SIDE.y0, 24, SIDE.y1 - SIDE.y0), rect(SIDE.x0 - 40, SIDE.y1, SIDE.x1 - SIDE.x0 + 80, 28)]) {
+    p.fill(fr, C.umber, { w: 6, p: 1, passes: 1 });
+    p.outline(fr, { w: 1.8, p: 0.8 });
+  }
+  p.wax([[(SIDE.x0 + SIDE.x1) / 2, SIDE.y0], [(SIDE.x0 + SIDE.x1) / 2, SIDE.y1]], C.umber, { w: 10, p: 1, hand: 0 });
+  p.wax([[SIDE.x0, (SIDE.y0 + SIDE.y1) / 2], [SIDE.x1, (SIDE.y0 + SIDE.y1) / 2]], C.umber, { w: 10, p: 1, hand: 0 });
+  // the sunbeam crossing the room to the prism, and the spectrum on the far wall
+  const prismAt: Pt = [200, 170];
+  const dx = prismAt[0] - PIN[0];
+  const dy = prismAt[1] - PIN[1];
+  const l = Math.hypot(dx, dy);
+  const nx = -dy / l;
+  const ny = dx / l;
+  const beamShape: Pt[] = [[PIN[0] + nx * 20, PIN[1] + ny * 20], [prismAt[0] + nx * 14, prismAt[1] - 10 + ny * 14], [prismAt[0] - nx * 14, prismAt[1] - 10 - ny * 14], [PIN[0] - nx * 20, PIN[1] - ny * 20]];
+  p.glaze(beamShape, C.lemon, 0.4);
+  p.glaze(beamShape.map(([a, b], i) => (i === 0 || i === 3 ? [lerp(a, PIN[0], 0.5), lerp(b, PIN[1], 0.5)] : [a, b]) as Pt), C.ivory, 0.35);
   const spectrum = [C.red, C.tangerine, C.lemon, C.grass, C.cerulean, C.indigo, C.violet];
   const target: Pt = [820, -20];
   spectrum.forEach((c, i) => {
     const y0 = prismAt[1] - 6 + i * 2;
-    const y1 = target[1] - 110 + i * 40;
-    p.glaze([[prismAt[0] + 20, y0], [target[0], y1], [target[0], y1 + 40], [prismAt[0] + 20, y0 + 2]], c, 0.5);
+    const y1 = target[1] - 30 + i * 26;
+    p.glaze([[prismAt[0] + 20, y0], [target[0], y1], [target[0], y1 + 26], [prismAt[0] + 20, y0 + 2]], c, 0.45);
   });
-  p.light(prismAt[0], prismAt[1], 110, C.ivory, 0.45);
-  // the spectrum painted on the far wall
-  spectrum.forEach((c, i) => p.fill(rect(700, target[1] - 110 + i * 40 + 6, 120, 30), c, { w: 8, p: 0.8, passes: 1 }));
-
-  // shelf, fireplace, cat
-  shelf(p, -600, 40, 260, 380, 4, 'books', 'nshelf');
+  spectrum.forEach((c, i) => p.fill(rect(760, target[1] - 30 + i * 26 + 4, 60, 20), c, { w: 8, p: 0.8, passes: 1 }));
+  // shelf, fireplace, a clock and a sketch of an orbit pinned to the wall
+  shelf(p, -560, 60, 220, 380, 4, 'books', 'nshelf');
+  const sketch = rect(-560, -520, 220, 160);
+  p.fill(sketch, C.cream, { w: 6, p: 1, passes: 1 });
+  p.pen(ellipse(-450, -440, 80, 46, 40), { ink: 'sepia', w: 2, p: 0.8, dots: false, closed: true });
+  p.spot(-420, -440, 9, C.marigold);
+  p.spot(-530, -440, 5, C.cerulean);
+  p.outline(sketch, { ink: 'sepia', w: 1.8, p: 0.8 });
+  const clock = circle(-760, -440, 50, 30);
+  p.fill(clock, C.ivory, { w: 5, p: 1, passes: 1 });
+  p.outline(clock, { ink: 'sepia', w: 2.4, p: 0.85 });
+  p.pen([[-760, -440], [-760, -474]], { ink: 'dark', w: 2.4, p: 0.9, dots: false, wobble: 0 });
+  p.pen([[-760, -440], [-736, -432]], { ink: 'dark', w: 2.4, p: 0.9, dots: false, wobble: 0 });
   const fire = rect(-800, 230, 230, 200);
   p.fill(fire, C.brick, { w: 10, p: 1 });
   const hearth = rect(-760, 280, 150, 150);
   p.fill(hearth, C.cocoa, { w: 8, p: 1 });
-  p.light(-685, 400, 160, C.tangerine, 0.4);
-  p.spot(-700, 410, 30, C.tangerine);
-  p.spot(-670, 400, 22, C.marigold);
   p.outline(fire, { w: 2, p: 0.8 });
-  cat(p, -500, 470, 90, C.charcoal, 1);
+  p.layer('fire', { rho: 1 });
+  p.with({ glow: 1 }, () => {
+    p.light(-685, 400, 160, C.tangerine, 0.4);
+    p.spot(-700, 410, 30, C.tangerine);
+    p.spot(-670, 400, 22, C.marigold);
+    p.spot(-690, 380, 14, C.lemon);
+  });
 
-  // Newton at his desk with the prism
-  table(p, 120, 450, 520, 230, C.umber);
+  // ---------------------------------------------------------------- the way in: the shutters
+  p.portal();
+  p.layer('veil', { veil: true });
+  const sh = offset(WINDOW, 8);
+  p.fill(sh, C.bark, { w: 12, angle: 88, p: 1 });
+  p.clip(sh, () => {
+    for (let x = WIN.x0; x < WIN.x1; x += 43) p.pen([[x, WIN.y0], [x, WIN.y1]], { ink: 'dark', w: 1.6, p: 0.5, dots: false });
+  });
+  p.wax([[P.x, WIN.y0], [P.x, WIN.y1]], C.cocoa, { w: 6, p: 1, hand: 0 });
+  for (const yy of [WIN.y0 + 50, WIN.y1 - 50]) p.wax([[WIN.x0, yy], [WIN.x1, yy]], C.cocoa, { w: 18, p: 1, hand: 0 });
+  for (const yy of [WIN.y0 + 50, WIN.y1 - 50]) for (const xx of [WIN.x0 + 20, WIN.x1 - 20]) p.spot(xx, yy, 7, C.slate);
+  p.with({ glow: 0.6 }, () => {
+    p.light(PIN[0], PIN[1], 70, C.lemon, 0.6);
+    p.fill(circle(PIN[0], PIN[1], 12, 16), C.ivory, { w: 4, p: 1, passes: 1 });
+  });
+
+  // the window frame, and curtains pulled aside
+  p.layer('rim');
+  for (const fr of [rect(WIN.x0 - 30, WIN.y0 - 30, WIN.x1 - WIN.x0 + 60, 30), rect(WIN.x0 - 30, WIN.y0, 30, WIN.y1 - WIN.y0), rect(WIN.x1, WIN.y0, 30, WIN.y1 - WIN.y0), rect(WIN.x0 - 50, WIN.y1, WIN.x1 - WIN.x0 + 100, 32)]) {
+    p.fill(fr, C.umber, { w: 6, p: 1, passes: 1, angle: 10 });
+    p.outline(fr, { w: 1.8, p: 0.8 });
+  }
+  p.with({ wind: 0.5 }, () => {
+    curtain(p, WIN.x0 - 110, WIN.x0 + 10, WIN.y0 - 40, WIN.y1 + 60, C.brick);
+    curtain(p, WIN.x1 - 10, WIN.x1 + 110, WIN.y0 - 40, WIN.y1 + 60, C.brick);
+  });
+  p.wax([[WIN.x0 - 140, WIN.y0 - 44], [WIN.x1 + 140, WIN.y0 - 44]], C.bronze, { w: 8, p: 1, hand: 0 });
+
+  // ---------------------------------------------------------------- Newton at his desk with the prism
+  p.layer('near', { rho: 1.2 });
+  table(p, 180, 470, 520, 230, C.umber);
   prism(p, prismAt[0], prismAt[1], 90);
-  book(p, -40, 210, 240, 120, { cover: C.forest, left: ['fluxiones', 'ẋ , ẏ'], right: ['y = x²', 'ẏ = 2x ẋ'], size: 26 });
-  candle(p, 330, 220, 60);
+  book(p, 0, 230, 240, 120, { cover: C.forest, left: ['fluxiones', '1666'], right: ['y = x²', 'pendiente: 2x'], size: 26 });
+  p.layer('candle', { rho: 1.2 });
+  candle(p, 380, 240, 60);
+  p.layer('near');
   person(p, {
-    x: 420,
-    y: 470,
+    x: 480,
+    y: 490,
     h: 450,
     pose: 'sit',
-    seat: 330,
+    seat: 350,
     facing: -1,
     skin: C.skin1,
     outfit: 'coat',
@@ -104,22 +161,42 @@ function draw(p: Painter): void {
     hair: 'long',
     hairColor: C.umber,
     shoes: C.cocoa,
-    hands: { l: [180, 200], r: [260, 230] },
+    hands: { l: [240, 220], r: [320, 250] },
+    arm: { layer: 'newton-arm', rot: [0.05, 2.8, 0] },
     seed: 'newton',
   });
-  p.wax([[180, 200], [140, 150]], C.ivory, { w: 4, p: 1, hand: 0 });
-  // stool
-  p.wax([[470, 330], [480, 470]], C.bark, { w: 10, p: 1 });
-  void prismAt;
-  void R;
-  void ellipse;
+  p.layer('newton-arm');
+  p.wax([[240, 220], [200, 170]], C.ivory, { w: 4, p: 1, hand: 0 });
+  p.layer('near');
+  p.wax([[530, 350], [540, 490]], C.bark, { w: 10, p: 1 });
+  p.layer('cat', { rho: 1.2, anim: { pivot: [-420, 500], rot: [0.03, 3.2, 0] } });
+  cat(p, -420, 500, 90, C.charcoal, 1);
 
-  // portal: the round hole in the shutter, full of sunlight
-  p.light(P.x, P.y, P.r * 2.2, C.lemon, 0.5);
-  p.hole(portalShape(ID));
-  p.wax(circle(P.x, P.y, P.r + 6, 64).concat([[P.x + P.r + 6, P.y]]), C.lemon, { w: 12, p: 1, hand: 0.2 });
-  p.outline(circle(P.x, P.y, P.r + 1, 64), { w: 2.6, p: 0.9 });
+  // ---------------------------------------------------------------- foreground: his reflecting telescope and a heap of books
+  p.layer('fore', { rho: 1.45 });
+  for (const leg of [[-20, 820], [60, 820], [150, 820]] as Pt[]) p.wax([[40, 640], leg], C.bark, { w: 12, p: 1 });
+  const tube = thicken([[-130, 700], [190, 556]], [56, 56]);
+  p.fill(tube, C.ochre, { w: 8, p: 1, angle: -24 });
+  p.clip(tube, () => {
+    for (const t of [0.12, 0.5, 0.88]) {
+      const x = -130 + 320 * t;
+      const y = 700 - 144 * t;
+      p.wax([[x - 14, y - 34], [x + 14, y + 34]], C.brass, { w: 12, p: 1, hand: 0 });
+    }
+  });
+  p.outline(tube, { ink: 'sepia', w: 2, p: 0.85 });
+  p.fill(ellipse(190, 556, 16, 30, 16, -0.42), C.brass, { w: 4, p: 1, passes: 1 });
+  p.wax([[150, 560], [160, 520]], C.brass, { w: 14, p: 1, hand: 0 });
+  p.spot(40, 640, 12, C.bronze);
+  for (let i = 0; i < 4; i++) {
+    const b = rect(-620 + i * 8, 740 - i * 36, 260 - i * 20, 36);
+    p.fill(b, [C.brick, C.forest, C.lapis, C.ochre][i], { w: 6, p: 1, passes: 1, angle: 0 });
+    p.outline(b, { w: 1.6, p: 0.8 });
+  }
+  p.spot(-470, 586, 20, C.red);
+  p.wax([[-470, 568], [-466, 552]], C.bark, { w: 3, p: 1, hand: 0 });
   void shade;
+  void ellipse;
 }
 
-export const newton: SceneDef = { id: ID, draw };
+export const newton: SceneDef = { id: ID, hole: WINDOW, draw };

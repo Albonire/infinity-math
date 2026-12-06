@@ -325,12 +325,14 @@ export function shelf(p: Painter, x: number, y: number, w: number, h: number, ro
 
 /** Hanging or standing lamp glow. */
 export function lantern(p: Painter, x: number, y: number, s: number, color: string = C.brass, glow = true): void {
+  p.glow(glow ? 0.9 : 0);
   if (glow) p.light(x, y, s * 5, C.marigold, 0.35);
   p.pen([[x, y - s * 3], [x, y - s * 0.9]], { ink: 'dark', w: 2, p: 0.8, dots: false, wobble: 0 });
   const body = smooth([[x - s * 0.6, y - s * 0.9], [x - s * 0.8, y], [x - s * 0.5, y + s * 0.8], [x + s * 0.5, y + s * 0.8], [x + s * 0.8, y], [x + s * 0.6, y - s * 0.9]], true, 1);
   p.fill(body, color, { w: 5, p: 1, passes: 1 });
   p.fill(ellipse(x, y, s * 0.35, s * 0.45, 12), C.lemon, { w: 4, p: 1, passes: 1 });
   p.outline(body, { w: 1.8, p: 0.85 });
+  p.glow(0);
 }
 
 export function rug(p: Painter, x: number, y: number, w: number, h: number, colors: string[]): void {

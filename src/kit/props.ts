@@ -240,6 +240,7 @@ export function blackboard(p: Painter, x: number, y: number, w: number, h: numbe
 }
 
 export function candle(p: Painter, x: number, y: number, s: number): void {
+  p.glow(1);
   p.light(x, y - s * 1.6, s * 5, C.marigold, 0.4);
   const body = rect(x - s * 0.18, y - s, s * 0.36, s);
   p.fill(body, C.ivory, { w: 4, p: 1, passes: 1, angle: 88 });
@@ -247,6 +248,7 @@ export function candle(p: Painter, x: number, y: number, s: number): void {
   const flame = smooth([[x, y - s * 1.5], [x + s * 0.12, y - s * 1.15], [x, y - s * 1.02], [x - s * 0.12, y - s * 1.15]], true, 2);
   p.fill(flame, C.marigold, { w: 3, p: 1, passes: 1 });
   p.outline(flame, { ink: 'red', w: 1.4, p: 0.7 });
+  p.glow(0);
   const plate = ellipse(x, y, s * 0.45, s * 0.1, 14);
   p.fill(plate, C.brass, { w: 3, p: 1, passes: 1 });
   p.outline(plate, { w: 1.5, p: 0.8 });
