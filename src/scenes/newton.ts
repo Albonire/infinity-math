@@ -9,6 +9,7 @@ import { book, candle, candleHalo, prism } from '../kit/props';
 import { motes } from '../kit/life';
 import { SceneDef, portalOf } from './types';
 import { offset } from './shapes';
+import { snail, tally } from '../kit/motif';
 
 const ID = 'newton';
 const P = portalOf(ID);
@@ -277,6 +278,10 @@ function draw(p: Painter): void {
   p.outline(aLeaf, { ink: shade(C.leaf, -0.45), w: 1.2, p: 0.75 });
   void shade;
   void ellipse;
+
+  // the snail and the five notches that turn up in every drawing
+  snail(p, -200, 140, 15, { f: 1 });
+  tally(p, 300, 80, 22, { ink: 'dark' });
 }
 
 export const newton: SceneDef = { id: ID, hole: WINDOW, draw };

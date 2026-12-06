@@ -9,6 +9,7 @@ import { blackboard, fairyLights, laptop, potPlant } from '../kit/props';
 import { fireflies, steam } from '../kit/life';
 import { SceneDef, clearRadius, portalOf } from './types';
 import { offset } from './shapes';
+import { snail, tally } from '../kit/motif';
 
 const ID = 'hoy';
 const P = portalOf(ID);
@@ -280,6 +281,10 @@ function draw(p: Painter): void {
     potPlant(p, 720, 790, 180, C.moss);
   });
   void shade;
+
+  // the snail and the five notches that turn up in every drawing
+  snail(p, 230, 140, 15, { f: -1 });
+  tally(p, -300, 140, 22, { ink: 'dark' });
 }
 
 export const hoy: SceneDef = { id: ID, hole: MOON, draw };

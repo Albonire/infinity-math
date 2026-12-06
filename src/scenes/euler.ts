@@ -8,6 +8,7 @@ import { person } from '../kit/people';
 import { butterfly } from '../kit/life';
 import { SceneDef, portalOf } from './types';
 import { offset, organic } from './shapes';
+import { snail, tally } from '../kit/motif';
 
 const ID = 'euler';
 const P = portalOf(ID);
@@ -438,6 +439,10 @@ function draw(p: Painter): void {
   const inkpot = ellipse(420, 680, 34, 16, 16);
   p.fill(inkpot, C.indigo, { w: 4, p: 1, passes: 1 });
   p.outline(inkpot, { w: 1.6, p: 0.8 });
+
+  // the snail and the five notches that turn up in every drawing
+  snail(p, 250, 196, 13, { f: -1 });
+  tally(p, -80, 130, 20, { ink: 'dark' });
 }
 
 export const euler: SceneDef = { id: ID, hole: KNEIPHOF, draw };

@@ -10,7 +10,7 @@ import { lerp, rng } from '../engine/rng';
 
 export type Outfit = 'robe' | 'tunic' | 'dress' | 'coat' | 'suit' | 'wrap' | 'shirt' | 'toga' | 'skirt';
 export type Hair = 'short' | 'long' | 'bun' | 'bald' | 'curly' | 'wig' | 'bob' | 'braid' | 'none' | 'crop';
-export type Hat = 'turban' | 'cap' | 'headscarf' | 'tophat' | 'tricorne' | 'band' | 'hood' | 'beret' | 'kufi' | 'none';
+export type Hat = 'turban' | 'cap' | 'headscarf' | 'tophat' | 'tricorne' | 'band' | 'hood' | 'beret' | 'kufi' | 'guan' | 'plume' | 'none';
 
 export interface PersonOpts {
   x: number;
@@ -876,6 +876,26 @@ function drawHat(p: Painter, o: PersonOpts, c: Pt, r: number, f: number, w: numb
     }
     return;
   }
+  if (hat === 'guan') {
+    // a Han scholar's small cap of black gauze over the topknot, held on by a hairpin
+    const t = smooth(
+      [
+        [c[0] - r * 0.5, c[1] - r * 0.82],
+        [c[0] - r * 0.46, c[1] - r * 1.42],
+        [c[0] + r * 0.06, c[1] - r * 1.62],
+        [c[0] + r * 0.46, c[1] - r * 1.4],
+        [c[0] + r * 0.5, c[1] - r * 0.82],
+      ],
+      true,
+      2
+    );
+    p.fill(t, color, { w: 4, p: 1, passes: 1, angle: 70 });
+    p.outline(t, ink);
+    p.wax([[c[0] - r * 0.78, c[1] - r * 1.12], [c[0] + r * 0.78, c[1] - r * 1.2]], C.gold, { w: r * 0.08, p: 1, hand: 0 });
+    // the ties under the chin
+    p.pen([[c[0] - r * 0.46, c[1] - r * 0.86], [c[0] - r * 0.62, c[1] + r * 0.2], [c[0] - r * 0.2, c[1] + r * 0.98]], { ink: shade(color, 0.3), w: w * 0.5, p: 0.6, dots: false });
+    return;
+  }
   if (hat === 'kufi') {
     const t = [...arc(c[0], c[1] - r * 0.55, r * 0.95, r * 0.6, Math.PI, Math.PI * 2, 16)] as Pt[];
     p.fill(t, color, { w: 4, p: 1, passes: 1 });
@@ -934,6 +954,22 @@ function drawHat(p: Painter, o: PersonOpts, c: Pt, r: number, f: number, w: numb
     p.fill(brim, color, { w: 4, p: 1, passes: 1 });
     p.outline(crown, ink);
     p.outline(brim, ink);
+    return;
+  }
+  if (hat === 'plume') {
+    // a cloth band round the head, a jade bead at the front and long feathers standing at the back
+    const fc = [C.forest, C.teal, C.leaf];
+    for (let i = 0; i < 3; i++) {
+      const base: Pt = [c[0] - f * r * (0.3 + i * 0.18), c[1] - r * 0.8];
+      const tip: Pt = [base[0] - f * r * (0.5 + i * 0.45), base[1] - r * (1.7 - i * 0.25)];
+      const mid: Pt = [(base[0] + tip[0]) / 2 + f * r * 0.12, (base[1] + tip[1]) / 2];
+      const feather = smooth([base, [mid[0] - r * 0.16, mid[1]], tip, [mid[0] + r * 0.16, mid[1]]], true, 2);
+      p.fill(feather, fc[i], { w: 3, p: 1, passes: 1, angle: 70 });
+      p.pen([base, mid, tip], { ink: shade(fc[i], 0.4), w: w * 0.5, p: 0.7, dots: false });
+      p.outline(feather, { w: w * 0.7, p: 0.75 });
+    }
+    p.wax(arc(c[0], c[1] - r * 0.15, r * 1.02, r * 0.75, Math.PI * 1.02, Math.PI * 1.98, 14), color, { w: r * 0.24, p: 1, hand: 0 });
+    p.fill(ellipse(c[0] + f * r * 0.45, c[1] - r * 0.78, r * 0.14, r * 0.12, 10), C.mint, { w: 2, p: 1, passes: 1 });
     return;
   }
   if (hat === 'band') {

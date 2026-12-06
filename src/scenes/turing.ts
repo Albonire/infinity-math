@@ -9,6 +9,7 @@ import { book } from '../kit/props';
 import { motes, steam, sunflowerHead } from '../kit/life';
 import { SceneDef, portalOf } from './types';
 import { offset } from './shapes';
+import { snail, tally } from '../kit/motif';
 
 const ID = 'turing';
 const P = portalOf(ID);
@@ -322,6 +323,10 @@ function draw(p: Painter): void {
   p.outline(smooth([[688, 712], [716, 716], [712, 738], [684, 740]], false, 2), { w: 1.6, p: 0.85 });
   p.fill(ellipse(640, 700, 50, 9, 18), C.cocoa, { w: 3, p: 1, passes: 1 });
   steam(p, 'tea-steam', 640, 690, 90, { rho: 1.4 });
+
+  // the snail and the five notches that turn up in every drawing
+  snail(p, -100, 150, 15, { f: 1 });
+  tally(p, 250, 170, 22, { ink: C.cream });
 }
 
 export const turing: SceneDef = { id: ID, hole: CELL, draw };

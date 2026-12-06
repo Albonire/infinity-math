@@ -8,6 +8,7 @@ import { person } from '../kit/people';
 import { compass, potPlant, scroll, ship } from '../kit/props';
 import { SceneDef, portalOf } from './types';
 import { offset } from './shapes';
+import { snail, tally } from '../kit/motif';
 
 const ID = 'alejandria';
 const P = portalOf(ID);
@@ -303,6 +304,10 @@ function draw(p: Painter): void {
   });
   void ellipse;
   void circle;
+
+  // the snail and the five notches that turn up in every drawing
+  snail(p, 40, 300, 15, { f: 1 });
+  tally(p, -330, 150, 22, { ink: 'dark' });
 }
 
 export const alejandria: SceneDef = { id: ID, hole: TRI, draw };

@@ -1,5 +1,5 @@
 /**
- * The story: fourteen drawings, each one inside the last. Dates and claims were
+ * The story: twenty drawings, each one inside the last. Dates and claims were
  * checked against standard histories of mathematics; where a story is a legend or
  * an interpretation, the text says so.
  */
@@ -67,6 +67,28 @@ export const ERAS: readonly Era[] = [
     ratio: 6.5,
   },
   {
+    id: 'siracusa',
+    when: 'c. 250 a. C.',
+    title: 'Siracusa: Arquímedes y el círculo',
+    story:
+      'En Siracusa, Arquímedes encerró el círculo entre dos polígonos, uno dentro y otro fuera, y fue doblando sus lados de 6 a 96. Así probó que π está entre 3 + 10/71 y 3 + 1/7, es decir, entre 3,1408 y 3,1429. También se le atribuye el tornillo que sube el agua al girar.',
+    people: 'Arquímedes y vecinos de Siracusa',
+    alt: 'Patio junto al puerto de Siracusa, con el templo de Atenea en la isla de Ortigia al fondo. En la arena hay un gran círculo con un hexágono dentro y otro fuera, y la cuenta 3 + 10/71 < π < 3 + 1/7. Arquímedes lo señala con una vara; un niño gira la manivela de un tornillo que sube agua de un canal, y hay barcos, un olivo y ánforas.',
+    portal: { x: 0, y: 40 },
+    ratio: 6.5,
+  },
+  {
+    id: 'wei',
+    when: '263',
+    title: 'Reino de Wei: Liu Hui y el círculo',
+    story:
+      'En el reino de Wei, Liu Hui comentó los Nueve capítulos del arte matemático. Para medir el círculo le inscribió polígonos con cada vez más lados: con 96 y 192 obtuvo 3,14, y llevando el método hasta 3072 lados, 3,1416. Calculaba con varillas sobre un tablero, rojas para los números positivos y negras para los negativos, y dejaba vacío el lugar del cero.',
+    people: 'Liu Hui y un alumno',
+    alt: 'Pabellón de madera con celosías entre bambúes, con montañas en la niebla. En un soporte cuelga un espejo redondo de bronce con el dibujo TLV. Liu Hui escribe con pincel junto a un círculo dividido en un polígono, sobre tablillas de bambú atadas con cordel; un alumno coloca varillas rojas y negras en un tablero, con un hueco donde iría el cero.',
+    portal: { x: 0, y: -110 },
+    ratio: 6.5,
+  },
+  {
     id: 'india',
     when: '628',
     title: 'India: Brahmagupta y el cero',
@@ -76,6 +98,17 @@ export const ERAS: readonly Era[] = [
     alt: 'Templo de piedra rojiza con una torre curva en el norte de la India. Por la puerta se ve el santuario a oscuras, donde catorce lámparas de aceite forman un cero. Brahmagupta escribe reglas como a + 0 = a ante sus alumnos; hay un baniano, un pavo real, guirnaldas de caléndulas y un kolam dibujado en el suelo.',
     portal: { x: 0, y: -100 },
     ratio: 6,
+  },
+  {
+    id: 'copan',
+    when: 'c. 750',
+    title: 'Copán: el cero maya',
+    story:
+      'En Copán, en la actual Honduras, los escribas mayas escribían los números con puntos (uno), barras (cinco) y una concha para el cero, en un sistema posicional basado en el 20. Inventaron el cero por su cuenta, sin contacto con la India. En las estelas anotaban fechas de la Cuenta Larga, como 9.16.0.0.0, que cae hacia el año 751.',
+    people: 'Un escriba maya y su aprendiz',
+    alt: 'Gran plaza de Copán con una estela tallada, escalinatas de piedra y la selva al fondo, donde vuelan guacamayas rojas. En el muro de estuco hay pintada una gran concha, el signo del cero. Un escriba pinta números de puntos y barras en un códice plegado de papel de corteza, con un tintero de concha; la estela lleva la fecha 9.16.0.0.0 y humea un incensario.',
+    portal: { x: 0, y: -120 },
+    ratio: 6.5,
   },
   {
     id: 'bagdad',
@@ -97,6 +130,17 @@ export const ERAS: readonly Era[] = [
     people: 'Fibonacci y mercaderes',
     alt: 'Puerto de Pisa con la catedral y la torre a medio construir. Un Liber Abaci gigante está abierto sobre un atril: en una página, las nueve cifras indias y el cero; en la otra, el problema de los conejos con su árbol de parejas y la lista 1, 2, 3, 5... 377. Fibonacci lo señala ante un mercader y una niña; hay un corral de conejos, una mesa de cuentas y un gato.',
     portal: { x: 20, y: -80 },
+    ratio: 6.5,
+  },
+  {
+    id: 'descartes',
+    when: '1637',
+    title: 'Países Bajos: Descartes y las curvas',
+    story:
+      'Descartes vivía en los Países Bajos cuando publicó en Leiden La Géométrie, un apéndice de su Discurso del método: en ella las curvas se describen con ecuaciones y las ecuaciones se resuelven con curvas. Fermat llegó a la misma idea por su cuenta hacia 1636. Los ejes perpendiculares que hoy llamamos cartesianos llegaron después, y lo de la mosca en el techo es una leyenda.',
+    people: 'René Descartes',
+    alt: 'Habitación holandesa con suelo de baldosas, azulejos de Delft y un mapa en la pared. Por una ventana emplomada de cristales cuadrados se ven un canal y un molino. Descartes escribe junto a una vela, con La Géométrie abierta por una curva y sus rectas; una mosca da vueltas por el techo.',
+    portal: { x: 120, y: -150 },
     ratio: 6.5,
   },
   {
@@ -133,6 +177,17 @@ export const ERAS: readonly Era[] = [
     ratio: 6.5,
   },
   {
+    id: 'cantor',
+    when: '1874',
+    title: 'Halle: Cantor y los infinitos',
+    story:
+      'En Halle, Georg Cantor publicó en 1874 que los números reales no se pueden poner en una lista: siempre queda alguno fuera. Así hay infinitos de distinto tamaño, y hay más reales que naturales. Su famoso argumento diagonal llegó en 1891. Muchos rechazaron sus ideas, pero Hilbert diría que nadie nos echará del paraíso que Cantor creó.',
+    people: 'Georg Cantor',
+    alt: 'Estudio de Cantor en Halle con un espejo ovalado frente a otro, que repiten la habitación hacia dentro sin fin. Cantor dibuja en un cuaderno intervalos encajados, uno dentro de otro, sobre una recta; por la ventana se ven las torres de la iglesia del mercado y un reloj de péndulo marca el tiempo.',
+    portal: { x: -60, y: -120 },
+    ratio: 6.5,
+  },
+  {
     id: 'noether',
     when: '1918',
     title: 'Gotinga: Emmy Noether',
@@ -141,6 +196,17 @@ export const ERAS: readonly Era[] = [
     people: 'Emmy Noether y sus estudiantes',
     alt: 'Aula de Gotinga con una gran pizarra: a un lado, simetrías (tiempo, traslación, rotación) y al otro lo que conservan (energía, momento, momento angular). Emmy Noether señala con la tiza un cuadrado dibujado con una esfera dentro; sus estudiantes, de espaldas, toman apuntes, y por la ventana se ven las torres de la iglesia de San Juan.',
     portal: { x: -30, y: -120 },
+    ratio: 6.5,
+  },
+  {
+    id: 'godel',
+    when: '1931',
+    title: 'Viena: Gödel y la incompletitud',
+    story:
+      'En Viena, Kurt Gödel demostró a los 24 años que cualquier sistema de axiomas coherente que contenga la aritmética deja afirmaciones verdaderas que no puede demostrar. Lo consiguió convirtiendo las fórmulas en números. Cinco años después, Church y Turing mostraron que tampoco existe un método que decida todas las preguntas.',
+    people: 'Kurt Gödel en un café vienés',
+    alt: 'Mesa de mármol de un café de Viena vista desde arriba: una taza de café con espuma, un azucarero, el periódico en su soporte de madera y el cuaderno de Gödel con el título de su artículo. Al fondo hay sillas de madera curvada, un camarero con bandeja y gente leyendo junto a las ventanas.',
+    portal: { x: 0, y: 40 },
     ratio: 6.5,
   },
   {

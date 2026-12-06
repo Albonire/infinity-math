@@ -9,6 +9,7 @@ import { book } from '../kit/props';
 import { motes } from '../kit/life';
 import { SceneDef, portalOf } from './types';
 import { offset } from './shapes';
+import { snail, tally } from '../kit/motif';
 
 const ID = 'noether';
 const P = portalOf(ID);
@@ -223,6 +224,10 @@ function draw(p: Painter): void {
   }
   void shade;
   void person;
+
+  // the snail and the five notches that turn up in every drawing
+  snail(p, -200, 112, 14, { f: 1 });
+  tally(p, 330, 40, 30, { ink: C.ivory });
 }
 
 export const noether: SceneDef = { id: ID, hole: SQUARE, draw };
