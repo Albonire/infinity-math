@@ -216,29 +216,39 @@ function draw(p: Painter): void {
   p.layer('cat', { rho: 1.2, anim: { pivot: [-420, 500], rot: [0.03, 3.2, 0] } });
   cat(p, -420, 500, 90, C.charcoal, 1);
 
-  // ---------------------------------------------------------------- foreground: his reflecting telescope and a heap of books
+  // ---------------------------------------------------------------- foreground: a burning lens on its stand, a second prism, and a heap of books
+  // (his reflecting telescope came later, in 1668, so the table holds the tools of 1666)
   p.layer('fore', { rho: 1.45 });
-  p.glaze(ellipse(55, 816, 130, 18, 20), C.indigo, 0.2);
-  for (const leg of [[-20, 820], [60, 820], [150, 820]] as Pt[]) p.wax([[40, 640], leg], C.bark, { w: 12, p: 1 });
-  const tube = thicken([[-130, 700], [190, 556]], [56, 56]);
-  p.fill(tube, C.ochre, { w: 8, p: 1, angle: -24 });
-  p.clip(tube, () => {
-    p.glaze([[-130, 712], [190, 568], [202, 594], [-118, 738]], shade(C.ochre, -0.26), 0.34);
-    p.wax([[-120, 682], [180, 546]], shade(C.ochre, 0.26), { w: 9, p: 0.55, hand: 0.15 });
-    for (const t of [0.12, 0.5, 0.88]) {
-      const x = -130 + 320 * t;
-      const y = 700 - 144 * t;
-      p.wax([[x - 14, y - 34], [x + 14, y + 34]], C.brass, { w: 12, p: 1, hand: 0 });
-    }
+  p.glaze(ellipse(40, 816, 140, 18, 20), C.indigo, 0.2);
+  // turned wooden stand: three splayed legs, a collar and an upright
+  for (const leg of [[-40, 818], [40, 826], [126, 818]] as Pt[]) {
+    p.wax([[40, 700], leg], C.bark, { w: 12, p: 1 });
+    p.spot(leg[0], leg[1] - 2, 7, shade(C.bark, -0.2));
+  }
+  p.fill(ellipse(40, 700, 26, 10, 16), C.cocoa, { w: 5, p: 1, passes: 1 });
+  p.wax([[40, 700], [40, 600]], C.bark, { w: 14, p: 1, hand: 0.2 });
+  p.wax([[34, 696], [34, 606]], shade(C.bark, 0.25), { w: 4, p: 0.6, hand: 0.2 });
+  // the brass ring with the lens, tilted towards the window
+  const ring = ellipse(40, 520, 74, 84, 40, -0.16);
+  const glass = ellipse(40, 520, 60, 70, 36, -0.16);
+  p.fill(ring, C.brass, { w: 6, p: 1, angle: 30 });
+  p.fill(glass, C.mist, { w: 6, p: 0.7, angle: -30, under: 0.5 });
+  p.clip(glass, () => {
+    p.glaze(ellipse(58, 548, 46, 50, 24), C.aqua, 0.22);
+    p.wax([[10, 470], [-6, 520], [6, 566]], C.ivory, { w: 8, p: 0.7, hand: 0.3 });
+    p.light(70, 500, 40, C.butter, 0.3);
   });
-  p.outline(tube, { ink: 'sepia', w: 2, p: 0.85 });
-  const mouthRim = ellipse(190, 556, 17, 30, 18, -0.42);
-  p.fill(mouthRim, C.brass, { w: 4, p: 1, passes: 1 });
-  p.fill(ellipse(191, 556, 11, 22, 16, -0.42), C.indigo, { w: 3, p: 0.95, passes: 1 });
-  p.dot(188, 548, 3.5, C.mist, 0.85);
-  p.outline(mouthRim, { ink: 'sepia', w: 1.6, p: 0.8 });
-  p.wax([[150, 560], [160, 520]], C.brass, { w: 14, p: 1, hand: 0 });
-  p.spot(40, 640, 12, C.bronze);
+  p.outline(ring, { ink: 'sepia', w: 2, p: 0.85 });
+  p.pen(ellipse(40, 520, 60, 70, 36, -0.16), { ink: 'sepia', w: 1.2, p: 0.5, dots: false });
+  for (const [sx, sy] of [[-34, 520], [114, 520]] as Pt[]) p.spot(sx, sy, 6, shade(C.brass, -0.25));
+  p.wax([[40, 604], [40, 590]], C.brass, { w: 10, p: 1, hand: 0 });
+  // a second prism lying on its side, with a tiny spectrum on the cloth
+  const pr: Pt[] = [[220, 790], [330, 790], [290, 744]];
+  p.fill(pr, C.mist, { w: 5, p: 0.75, angle: 10, under: 0.45 });
+  p.glaze([[290, 744], [330, 790], [306, 790]], C.aqua, 0.25);
+  p.outline(pr, { ink: 'sepia', w: 1.6, p: 0.7 });
+  const band = [C.red, C.tangerine, C.lemon, C.grass, C.cerulean, C.violet];
+  band.forEach((c, i) => p.wax([[338, 784 - i * 3], [392, 770 - i * 7]], c, { w: 3, p: 0.8, hand: 0.1, alpha: 0.85 }));
   // Grounded heap of leather-bound books with cream page edges & gilt spine bands
   p.glaze(ellipse(-490, 780, 152, 18, 22), C.indigo, 0.24);
   for (let i = 0; i < 4; i++) {

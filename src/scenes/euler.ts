@@ -361,28 +361,33 @@ function draw(p: Painter): void {
   p.outline(letter, { ink: 'sepia', w: 1.8, p: 0.8 });
   p.text('Solutio problematis ad', -20, 600, { size: 30, ink: 'sepia', align: 'center', rot: -0.02 });
   p.text('geometriam situs pertinentis', -20, 636, { size: 30, ink: 'sepia', align: 'center', rot: -0.02 });
-  // the graph: four land masses, seven bridges
-  const gA: Pt = [-160, 720];
-  const gB: Pt = [-160, 670];
-  const gC: Pt = [-160, 780];
-  const gD: Pt = [-20, 725];
-  const edges: Array<[Pt, Pt, number]> = [
-    [gA, gB, 16],
-    [gA, gB, -16],
-    [gA, gC, 16],
-    [gA, gC, -16],
-    [gA, gD, 0],
-    [gB, gD, -14],
-    [gC, gD, 14],
-  ];
-  for (const [u, v, bend] of edges) {
-    const mx = (u[0] + v[0]) / 2 + bend;
-    const my = (u[1] + v[1]) / 2;
-    p.pen(spline([u, [mx, my], v], 8), { ink: 'sepia', w: 2.4, p: 0.9, dots: false });
+  // Euler's own figure: not a graph (that drawing only came in 1892) but a map of the
+  // river, with the land masses A to D and the bridges a to g
+  const north: Pt[] = [[-300, 688], [40, 682], [40, 698], [-300, 706]];
+  const south: Pt[] = [[-300, 748], [40, 744], [40, 760], [-300, 766]];
+  const cross: Pt[] = [[-112, 702], [-96, 702], [-96, 748], [-112, 748]];
+  for (const w of [north, south, cross]) p.fill(w, C.sky, { w: 4, p: 0.9, passes: 1, angle: 4, under: 0.6 });
+  for (const w of [north, south]) {
+    p.pen([w[0], w[1]], { ink: 'sepia', w: 1.3, p: 0.7, dots: false });
+    p.pen([w[3], w[2]], { ink: 'sepia', w: 1.3, p: 0.7, dots: false });
   }
-  for (const [q, l] of [[gA, 'A'], [gB, 'B'], [gC, 'C'], [gD, 'D']] as Array<[Pt, string]>) {
-    p.dot(q[0], q[1], 8, 'red');
-    p.text(l, q[0] - 26, q[1] + 8, { size: 24, ink: 'blue' });
+  p.pen([[-112, 706], [-112, 748]], { ink: 'sepia', w: 1.3, p: 0.7, dots: false });
+  p.pen([[-96, 700], [-96, 746]], { ink: 'sepia', w: 1.3, p: 0.7, dots: false });
+  // bridges as little planks across the water, each with its letter
+  const bridges: Array<[number, number, boolean, string]> = [
+    [-240, 697, true, 'a'], [-170, 696, true, 'b'],
+    [-240, 757, true, 'c'], [-170, 756, true, 'd'],
+    [-104, 726, false, 'e'],
+    [-20, 690, true, 'f'], [-20, 752, true, 'g'],
+  ];
+  for (const [bx, by, vertical, l] of bridges) {
+    const plank = vertical ? rect(bx - 5, by - 13, 10, 26) : rect(bx - 13, by - 5, 26, 10);
+    p.fill(plank, C.umber, { w: 3, p: 1, passes: 1 });
+    p.outline(plank, { ink: 'sepia', w: 1, p: 0.7 });
+    p.text(l, vertical ? bx + 9 : bx, vertical ? by - 4 : by - 9, { size: 15, ink: 'sepia', align: vertical ? 'left' : 'center' });
+  }
+  for (const [x, y, l] of [[-190, 732, 'A'], [-120, 668, 'B'], [-120, 790, 'C'], [-30, 728, 'D']] as Array<[number, number, string]>) {
+    p.text(l, x, y, { size: 24, ink: 'blue', align: 'center' });
   }
   p.text('A 5 · B 3 · C 3 · D 3', 160, 700, { size: 26, ink: 'red', align: 'center' });
   p.text('cuatro impares:', 160, 740, { size: 26, ink: 'red', align: 'center' });

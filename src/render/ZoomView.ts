@@ -111,11 +111,21 @@ export class ZoomView {
   private softTimer = 0;
   private softDrawn = '';
 
-  constructor(canvas: HTMLCanvasElement, cb: Callbacks, opts: { era: number; paused: boolean; reducedMotion: boolean }) {
+  /** Frame statistics, read by the ?stats=1 overlay and by browser checks. */
+  readonly stats = { fps: 0, ms: 0, p95: 0, frames: 0, builds: [] as Array<{ era: number; ms: number }> };
+  private frameTimes: number[] = [];
+  private frozen: { z: number; t: number } | null;
+
+  constructor(canvas: HTMLCanvasElement, cb: Callbacks, opts: { era: number; paused: boolean; reducedMotion: boolean; freeze?: { z: number; t: number } | null }) {
     this.canvas = canvas;
     this.cb = cb;
-    this.z = opts.era;
-    this.target = opts.era;
+    this.frozen = opts.freeze ?? null;
+    this.z = this.frozen ? this.frozen.z : opts.era;
+    this.target = this.z;
+    if (this.frozen) {
+      this.time = this.frozen.t;
+      this.intro = 1;
+    }
     this.paused = opts.paused;
     this.reducedMotion = opts.reducedMotion;
     if (this.reducedMotion) this.intro = 1;
@@ -186,6 +196,12 @@ export class ZoomView {
   setReducedMotion(reduced: boolean): void {
     this.reducedMotion = reduced;
     if (reduced) this.intro = 1;
+  }
+
+  /** True once the drawing in view and the one inside its portal are both ready to show. */
+  ready(): boolean {
+    const base = Math.floor(this.z);
+    return this.has(wrapIndex(base, COUNT), 0) && this.has(wrapIndex(base + 1, COUNT), 0) && this.arrivals.length === 0;
   }
 
   /** Where the pointer is over the canvas, from -1 to 1 on each axis (0 when it leaves). */
@@ -448,9 +464,11 @@ export class ZoomView {
 
   private tick = (now: number): void => {
     if (this.disposed) return;
-    const dt = Math.min(0.1, Math.max(0, (now - this.lastT) / 1000));
+    const raw = Math.max(0, now - this.lastT);
+    const dt = Math.min(0.1, raw / 1000);
     this.lastT = now;
-    if (!this.reducedMotion) this.time += dt;
+    this.measure(raw);
+    if (!this.reducedMotion && !this.frozen) this.time += dt;
 
     this.upload(this.isGL ? 7 : 3);
 
@@ -507,6 +525,21 @@ export class ZoomView {
       this.raf = requestAnimationFrame(this.tick);
     }
   };
+
+  /** Moving average and 95th percentile of frame time over the last two seconds or so. */
+  private measure(ms: number): void {
+    if (ms <= 0 || ms > 1000) return;
+    const st = this.stats;
+    st.frames++;
+    st.ms = st.ms ? st.ms + (ms - st.ms) * 0.05 : ms;
+    st.fps = 1000 / st.ms;
+    this.frameTimes.push(ms);
+    if (this.frameTimes.length > 120) this.frameTimes.shift();
+    if (st.frames % 30 === 0) {
+      const sorted = [...this.frameTimes].sort((a, b) => a - b);
+      st.p95 = sorted[Math.floor(sorted.length * 0.95)] ?? 0;
+    }
+  }
 
   private draw(): void {
     const be = this.be;

@@ -21,52 +21,72 @@ const G: Pt = [P.x, P.y + INR - (SIDE * Math.sqrt(3)) / 2];
 const TRI: Pt[] = [A, G, B];
 const BOARD = { x0: P.x - 390, x1: P.x + 390, y0: G[1] - 50, y1: A[1] + 44 };
 
+/**
+ * The Pharos while it was being built (c. 300 to 280 BC): the square lower tier done,
+ * the octagonal one rising in courses, wrapped in scaffolding, with a crane lifting a block.
+ */
 function pharos(p: Painter, x: number, y: number, h: number): void {
-  const tiers: Array<[number, number, string]> = [
-    [h * 0.34, h * 0.5, C.ivory],
-    [h * 0.24, h * 0.3, C.cream],
-    [h * 0.16, h * 0.15, C.wheat],
-  ];
-  let yy = y;
-  p.glaze(ellipse(x, y + 4, h * 0.24, 10, 18), C.umber, 0.22);
-  for (let ti = 0; ti < tiers.length; ti++) {
-    const [w, th, c] = tiers[ti];
-    const block: Pt[] = [[x - w / 2, yy], [x - w * 0.44, yy - th], [x + w * 0.44, yy - th], [x + w / 2, yy]];
+  const R = rng('pharos-works');
+  p.glaze(ellipse(x, y + 4, h * 0.26, 10, 18), C.umber, 0.22);
+  const tier = (yy: number, w: number, th: number, c: string, ragged: boolean): void => {
+    const top: Pt[] = [];
+    const steps = 6;
+    for (let k = 0; k <= steps; k++) {
+      const t = k / steps;
+      const lift = ragged ? (k % 2 ? 0 : th * 0.08) + R() * th * 0.04 : 0;
+      top.push([x - w * 0.44 + w * 0.88 * t, yy - th + lift]);
+    }
+    const block: Pt[] = [[x - w / 2, yy], ...top, [x + w / 2, yy]];
     p.fill(block, c, { w: 8, angle: 85, p: 1 });
     p.clip(block, () => {
-      // Mediterranean sunlit left face + cool shadow right face + limestone courses
       p.fill([[x + w * 0.08, yy], [x + w * 0.06, yy - th], [x + w * 0.48, yy - th], [x + w * 0.52, yy]], shade(c, -0.14), { w: 6, angle: 85, p: 0.72, passes: 1, under: 0.2 });
-      for (let row = 1; row < 4; row++) {
-        const ry = yy - (th * row) / 4;
+      for (let row = 1; row < 6; row++) {
+        const ry = yy - (th * row) / 6;
         p.pen([[x - w * 0.5, ry], [x + w * 0.5, ry]], { ink: 'sepia', w: 1.1, p: 0.32, dots: false });
+        const off = (row % 2) * 0.5;
+        for (let k = 0; k < 5; k++) {
+          const bx = x - w * 0.5 + w * ((k + off) / 5);
+          p.pen([[bx, ry], [bx, ry + th / 6]], { ink: 'sepia', w: 0.9, p: 0.25, dots: false });
+        }
       }
     });
-    // Stepped stone cornice capping each tier
-    const cornice = rect(x - w * 0.5, yy - th - 6, w, 7);
-    p.fill(cornice, shade(c, -0.06), { w: 4, p: 0.95, passes: 1 });
-    p.outline(cornice, { w: 1.4, p: 0.65, ink: 'sepia' });
     p.outline(block, { w: 1.8, p: 0.78, ink: 'sepia' });
-    if (ti < 2) {
-      for (let k = 1; k < 4; k++) {
-        const wy = yy - (th * k) / 4;
-        p.fill(rect(x - 4, wy - 7, 8, 12), C.indigo, { w: 3, p: 0.9, passes: 1 });
-      }
-    } else {
-      // Open colonnade lantern chamber at the summit
-      for (const sx of [-0.28, 0, 0.28]) p.wax([[x + sx * w, yy], [x + sx * w, yy - th]], C.ivory, { w: 5, p: 1, hand: 0 });
-    }
-    yy -= th;
+  };
+  const w0 = h * 0.34;
+  const t0 = h * 0.5;
+  tier(y, w0, t0, C.ivory, false);
+  // finished cornice and three small windows on the lower tier
+  const cornice = rect(x - w0 * 0.5, y - t0 - 6, w0, 7);
+  p.fill(cornice, shade(C.ivory, -0.06), { w: 4, p: 0.95, passes: 1 });
+  p.outline(cornice, { w: 1.4, p: 0.65, ink: 'sepia' });
+  for (let k = 1; k < 4; k++) p.fill(rect(x - 4, y - (t0 * k) / 4 - 7, 8, 12), C.indigo, { w: 3, p: 0.9, passes: 1 });
+  const w1 = h * 0.24;
+  const t1 = h * 0.16;
+  tier(y - t0 - 6, w1, t1, C.cream, true);
+  // scaffolding: poles lashed with cross ties around the rising tier
+  const top = y - t0 - 6 - t1;
+  for (const sx of [-0.62, -0.2, 0.2, 0.62]) p.wax([[x + sx * w1, y - t0 + 4], [x + sx * w1, top - 40]], C.bark, { w: 3.2, p: 1, hand: 0.4 });
+  for (let k = 0; k < 3; k++) {
+    const ly = y - t0 - 2 - k * 22;
+    p.wax([[x - 0.66 * w1, ly], [x + 0.66 * w1, ly]], C.umber, { w: 2.6, p: 1, hand: 0.3 });
   }
-  // Conical bronze cupola roof over the beacon fire
-  const dome: Pt[] = [[x - h * 0.09, yy - 24], [x, yy - 46], [x + h * 0.09, yy - 24]];
-  p.fill(dome, C.bronze, { w: 4, p: 1, passes: 1 });
-  p.outline(dome, { ink: 'sepia', w: 1.5, p: 0.75 });
-  p.with({ glow: 1 }, () => {
-    p.light(x, yy - 14, 105, C.marigold, 0.52);
-    p.spot(x, yy - 12, 16, C.tangerine);
-    p.spot(x, yy - 12, 10, C.marigold);
-    p.spot(x, yy - 12, 5, C.lemon);
-  });
+  p.pen([[x - 0.62 * w1, y - t0], [x - 0.2 * w1, top - 30]], { ink: 'sepia', w: 1.2, p: 0.55, dots: false });
+  p.pen([[x + 0.62 * w1, y - t0], [x + 0.2 * w1, top - 30]], { ink: 'sepia', w: 1.2, p: 0.55, dots: false });
+  // a jib crane leaning out from the top, a stone block on its rope
+  const foot: Pt = [x - 0.2 * w1, top - 4];
+  const tip: Pt = [x - w1 * 1.2, top - 80];
+  p.wax([foot, tip], C.bark, { w: 4, p: 1, hand: 0.2 });
+  p.pen([[x + 0.2 * w1, top - 30], tip], { ink: 'sepia', w: 1, p: 0.6, dots: false });
+  p.pen([tip, [tip[0], top - 22]], { ink: 'dark', w: 1, p: 0.7, dots: false });
+  const stone = rect(tip[0] - 8, top - 22, 16, 11);
+  p.fill(stone, C.cream, { w: 3, p: 1, passes: 1 });
+  p.outline(stone, { ink: 'sepia', w: 1, p: 0.7 });
+  // a pile of dressed blocks waiting on the quay
+  for (let k = 0; k < 4; k++) {
+    const b = rect(x - w0 * 0.9 + k * 13 - (k > 2 ? 26 : 0), y - 10 - (k > 2 ? 10 : 0), 12, 10);
+    p.fill(b, C.cream, { w: 3, p: 1, passes: 1 });
+    p.outline(b, { ink: 'sepia', w: 0.9, p: 0.6 });
+  }
 }
 
 /** Points of a straight segment, so it can be resampled and wobble like a hand line. */
