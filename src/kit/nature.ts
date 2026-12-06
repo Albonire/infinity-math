@@ -252,41 +252,52 @@ export function tree(
   const trunkC = o.trunk ?? C.bark;
   const tw = h * (kind === 'cypress' ? 0.05 : kind === 'pine' ? 0.06 : 0.08);
   const crownY = y - h * (kind === 'acacia' ? 0.82 : kind === 'cypress' ? 0.12 : 0.6);
-  p.glaze(ellipse(x + h * 0.03, y + 3, h * (kind === 'cypress' ? 0.14 : 0.24), h * 0.05, 20), C.indigo, 0.15);
+  // the shadow falls away from the light of the drawing
+  const sx = -p.lightDir[0];
+  p.glaze(ellipse(x + sx * h * 0.12, y + 3, h * (kind === 'cypress' ? 0.16 : 0.28), h * 0.05, 20), C.indigo, 0.15);
+  // no two trees grow straight up the same way: each leans a little its own way
+  const lean = kind === 'cypress' || kind === 'pine' ? (R() - 0.5) * h * 0.03 : (R() - 0.5) * h * 0.14;
+  const cx = x + lean;
   const trunk: Pt[] = [
     [x - tw, y],
-    [x - tw * 0.6, crownY + 10],
-    [x + tw * 0.6, crownY + 10],
+    [cx - tw * 0.6, crownY + 10],
+    [cx + tw * 0.6, crownY + 10],
     [x + tw, y],
   ];
   p.fill(trunk, trunkC, { w: 7, angle: 85, p: 0.95 });
   p.clip(trunk, () => {
-    p.glaze(rect(x + tw * 0.05, crownY, tw, y - crownY + 4), shade(trunkC, -0.22), 0.34);
-    p.pen([[x - tw * 0.22, y - 4], [x - tw * 0.15, crownY + 14]], { ink: 'sepia', w: 1.3, p: 0.45, dots: false });
+    p.glaze(rect(Math.min(x, cx) + sx * tw * 0.05, crownY, tw * 1.6, y - crownY + 4), shade(trunkC, -0.22), 0.34);
+    p.pen([[x - tw * 0.22, y - 4], [cx - tw * 0.15, crownY + 14]], { ink: 'sepia', w: 1.3, p: 0.45, dots: false });
   });
   p.outline(trunk, { w: 2, p: 0.7 });
+  // an acacia forks into two to four limbs of its own lengths, each holding up a pad
+  const tips: Pt[] = [];
   if (kind === 'acacia') {
-    for (const s of [-1, 1]) {
-      const br = spline([[x, crownY + h * 0.25], [x + s * h * 0.12, crownY + h * 0.08], [x + s * h * 0.28, crownY]], 6);
-      const sh = thicken(br, br.map((_, i) => lerp(tw * 1.1, tw * 0.4, i / (br.length - 1))));
+    const n = 2 + Math.floor(R() * 3);
+    for (let i = 0; i < n; i++) {
+      const s = i % 2 ? 1 : -1;
+      const spread = h * (0.12 + R() * 0.2);
+      const from: Pt = [lerp(x, cx, 0.7), crownY + h * (0.14 + R() * 0.14)];
+      const to: Pt = [cx + s * spread, crownY - h * (R() * 0.06)];
+      const br = spline([from, [lerp(from[0], to[0], 0.45) + (R() - 0.5) * h * 0.04, lerp(from[1], to[1], 0.6)], to], 6);
+      const sh = thicken(br, br.map((_, j) => lerp(tw * 1.1, tw * 0.35, j / (br.length - 1))));
       p.fill(sh, trunkC, { w: 6, p: 0.95 });
       p.outline(sh, { w: 1.8, p: 0.7 });
+      tips.push(to);
     }
   }
   let crowns: Pt[][] = [];
   if (kind === 'acacia') {
-    crowns = [
-      scallop(x, crownY - h * 0.04, h * 0.48, h * 0.11, 9, R, 0.25),
-      scallop(x - h * 0.15, crownY - h * 0.1, h * 0.25, h * 0.07, 6, R, 0.25),
-      scallop(x + h * 0.18, crownY - h * 0.09, h * 0.22, h * 0.07, 6, R, 0.25),
-    ];
+    const wide = 0.38 + R() * 0.2;
+    crowns = [scallop(cx + (R() - 0.5) * h * 0.08, crownY - h * 0.05, h * wide, h * (0.08 + R() * 0.05), 8 + Math.floor(R() * 3), R, 0.25)];
+    for (const [tx, ty] of tips) crowns.push(scallop(tx, ty - h * 0.05, h * (0.13 + R() * 0.1), h * (0.05 + R() * 0.03), 6, R, 0.28));
   } else if (kind === 'cypress') {
     const sh: Pt[] = [];
     for (let i = 0; i <= 24; i++) {
       const t = i / 24;
       const a = t * TAU;
       const rr = h * 0.14 * Math.sin(Math.min(1, (Math.sin(a / 2) * 1.05)) * Math.PI * 0.5);
-      sh.push([x + Math.cos(a - Math.PI / 2) * rr * (1 + (R() - 0.5) * 0.15), crownY - h * 0.44 - Math.sin(a - Math.PI / 2) * h * 0.46]);
+      sh.push([cx + Math.cos(a - Math.PI / 2) * rr * (1 + (R() - 0.5) * 0.15), crownY - h * 0.44 - Math.sin(a - Math.PI / 2) * h * 0.46]);
     }
     crowns = [smooth(sh, true, 1)];
   } else if (kind === 'pine') {
@@ -294,33 +305,34 @@ export function tree(
       const ty = crownY + h * 0.1 - i * h * 0.2;
       const ww = h * (0.3 - i * 0.06);
       crowns.push([
-        [x - ww, ty + h * 0.05],
-        [x, ty - h * 0.25],
-        [x + ww, ty + h * 0.05],
+        [cx - ww, ty + h * 0.05],
+        [cx, ty - h * 0.25],
+        [cx + ww, ty + h * 0.05],
       ]);
     }
   } else {
     const rx = h * (kind === 'oak' ? 0.42 : 0.34);
     const ry = h * (kind === 'oak' ? 0.32 : 0.34);
-    crowns = [scallop(x, crownY - ry * 0.3, rx, ry, 9, R, 0.2)];
+    crowns = [scallop(cx, crownY - ry * 0.3, rx, ry, 9, R, 0.2)];
     for (let i = 0; i < 3; i++) {
-      crowns.push(scallop(x + (R() - 0.5) * rx, crownY - ry * 0.3 + (R() - 0.6) * ry, rx * 0.45, ry * 0.4, 6, R, 0.25));
+      crowns.push(scallop(cx + (R() - 0.5) * rx, crownY - ry * 0.3 + (R() - 0.6) * ry, rx * 0.45, ry * 0.4, 6, R, 0.25));
     }
   }
   p.wind(kind === 'cypress' ? 0.25 : 0.4);
   crowns.forEach((c, i) => {
     p.fill(c, colors[i % colors.length], { w: 12, angle: 30 + R() * 50, p: 0.95, cross: true });
   });
-  // Cool underside shadow + directional pen shadow hatching + warm sunlit foliage rim
+  // Cool shadow on the side away from the light, pen hatching in it, and a warm lit side
   const main = crowns[0];
+  const [lx, ly] = p.lightDir;
   p.clip(main, () => {
-    const shaded = main.map(([cx, cy]) => [cx + h * 0.08, cy + h * 0.16] as Pt);
+    const shaded = main.map(([qx, qy]) => [qx - lx * h * 0.12, qy - ly * h * 0.18] as Pt);
     p.glaze(shaded, shade(colors[0], -0.32), 0.28);
     p.glaze(shaded, C.indigo, 0.1);
     if (h >= 120) {
       p.hatch(shaded, { angle: 56, gap: Math.max(8, h * 0.055), ink: shade(colors[0], -0.48), w: 1.15, p: 0.34, len: Math.max(18, h * 0.12) });
     }
-    const lit = main.map(([cx, cy]) => [lerp(cx, x - h * 0.12, 0.42), lerp(cy, crownY - h * 0.28, 0.42)] as Pt);
+    const lit = main.map(([qx, qy]) => [lerp(qx, cx + lx * h * 0.2, 0.42), lerp(qy, crownY - h * 0.1 + ly * h * 0.22, 0.42)] as Pt);
     p.fill(lit, shade(colors[1 % colors.length], 0.24), { w: 9, p: 0.62, passes: 1, under: 0 });
     p.glaze(lit, C.butter, 0.14);
   });
@@ -329,7 +341,7 @@ export function tree(
     for (let i = 0; i < 14; i++) {
       const a = R() * TAU;
       const d = Math.sqrt(R()) * 0.8;
-      const fx = x + Math.cos(a) * h * 0.3 * d;
+      const fx = cx + Math.cos(a) * h * 0.3 * d;
       const fy = crownY - h * 0.1 + Math.sin(a) * h * 0.28 * d;
       p.spot(fx, fy, h * 0.025, o.fruit ?? C.red);
       p.dot(fx - h * 0.006, fy - h * 0.008, 1.5, 'white', 0.8);

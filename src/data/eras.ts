@@ -19,6 +19,12 @@ export interface Era {
   /** Portal centre in scene units, and the zoom ratio into the next drawing. */
   portal: { x: number; y: number };
   ratio: number;
+  /**
+   * How the camera's path bows sideways on the way in, as a share of the screen's
+   * short side. Unset: a gentle arc across the line to the portal, turning to the
+   * other side from one drawing to the next, so the journey snakes.
+   */
+  bow?: [number, number];
 }
 
 export const ERAS: readonly Era[] = [
@@ -52,7 +58,7 @@ export const ERAS: readonly Era[] = [
       'El escriba Ahmes copió el papiro que hoy llamamos Rhind: más de 80 problemas de fracciones, repartos de pan, áreas y volúmenes. Para el área del círculo usaba un valor equivalente a π ≈ 3,16. Tras cada crecida del Nilo había que volver a medir los campos con cuerdas anudadas.',
     people: 'El escriba Ahmes y agrimensores',
     alt: 'Puerta de un templo a orillas del Nilo, con el sol alado en el dintel y puertas de cedro. En las torres están tallados en jeroglíficos los números del problema 79 del papiro: 7 casas, 49 gatos, 343 ratones y 2401 espigas. El escriba Ahmes escribe sentado; detrás, un cigoñal saca agua del río, y hay palmeras, papiros, panes y un gato.',
-    portal: { x: 0, y: -130 },
+    portal: { x: 70, y: -130 },
     ratio: 6,
   },
   {
@@ -244,4 +250,16 @@ export const ERAS: readonly Era[] = [
   },
 ];
 
-export const LINKS = ERAS.map((e) => ({ px: e.portal.x, py: e.portal.y, k: e.ratio }));
+/** Size of the default sideways arc of the camera's path. */
+const BOW = 0.045;
+
+function defaultBow(e: Era, i: number): [number, number] {
+  const { x, y } = e.portal;
+  const l = Math.hypot(x, y);
+  // across the line from the middle to the portal; across the screen when the portal is in the middle
+  const [nx, ny] = l > 20 ? [-y / l, x / l] : [1, 0];
+  const side = i % 2 === 0 ? 1 : -1;
+  return [nx * BOW * side, ny * BOW * side * 0.6];
+}
+
+export const LINKS = ERAS.map((e, i) => ({ px: e.portal.x, py: e.portal.y, k: e.ratio, bow: e.bow ?? defaultBow(e, i) }));

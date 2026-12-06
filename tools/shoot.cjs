@@ -81,7 +81,7 @@ async function diff(page, a, b, heat) {
     for (const i of only) {
       for (const d of depths) {
         const z = i + d;
-        const name = `${String(i).padStart(2, '0')}-${d.toFixed(1)}-${size}.png`;
+        const name = `${String(i).padStart(2, '0')}-${d.toFixed(2)}-${size}.png`;
         await page.goto(`${url}/?freeze=1&z=${z}&t=${t}&era=${i}${extra}`);
         await page.waitForFunction(() => window.__zoom && window.__zoom.ready(), null, { timeout: 90000 });
         await page.waitForTimeout(900);

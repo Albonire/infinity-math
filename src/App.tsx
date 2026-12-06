@@ -9,6 +9,8 @@ const WHEEL_PER_DRAWING = 830;
 const WHEEL_MAX = 0.35;
 /** Drag distance (in CSS pixels) that moves one drawing. */
 const DRAG_PER_DRAWING = 250;
+/** Quiet time (ms) after which the controls step back while the journey plays. */
+const IDLE_AFTER = 2600;
 
 interface Params {
   era: number;
@@ -57,6 +59,31 @@ export default function App() {
   const [paused, setPaused] = useState(initial.paused || prefersReducedMotion());
   const [story, setStory] = useState<number | null>(null);
   const storyOpen = story !== null;
+  // the first drawing has not been seen yet: the title stands on the bare paper meanwhile
+  const [opening, setOpening] = useState(true);
+  const [idle, setIdle] = useState(false);
+
+  useEffect(() => {
+    if (!loading) setOpening(false);
+  }, [loading]);
+
+  // while the journey plays by itself, the controls step back; any movement brings them back
+  useEffect(() => {
+    let timer = 0;
+    const wake = () => {
+      setIdle(false);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setIdle(true), IDLE_AFTER);
+    };
+    wake();
+    const evs = ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart'] as const;
+    for (const ev of evs) window.addEventListener(ev, wake, { passive: true });
+    return () => {
+      window.clearTimeout(timer);
+      for (const ev of evs) window.removeEventListener(ev, wake);
+    };
+  }, []);
+  const quiet = idle && !paused && !storyOpen && !opening;
 
   // the engine lives for the lifetime of the canvas
   useEffect(() => {
@@ -191,7 +218,7 @@ export default function App() {
   const current = ERAS[era];
 
   return (
-    <main className="app">
+    <main className={quiet ? 'app quiet' : 'app'}>
       <InkFilters />
       <canvas
         ref={canvasRef}
@@ -214,21 +241,21 @@ export default function App() {
         {current.when}, {current.title}.
       </div>
 
-      <header className="brand">
+      <header className={opening ? 'brand opening' : 'brand'}>
         <Lettered as="h1" text="Tiempo matemático" />
         <p>un viaje sin fin por la historia de los números</p>
       </header>
 
       {initial.stats && <Stats view={viewRef} />}
 
-      {loading && (
+      {loading && !opening && (
         <div className="loading" role="status">
+          dibujando…
+        </div>
+      )}
+      {loading && opening && (
+        <div className="sr-only" role="status">
           Dibujando
-          <span className="dots" aria-hidden="true">
-            <i>.</i>
-            <i>.</i>
-            <i>.</i>
-          </span>
         </div>
       )}
 

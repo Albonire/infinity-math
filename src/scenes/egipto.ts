@@ -1,4 +1,4 @@
-import { Pt, circle, ellipse, rect, spline, thicken } from '../engine/geom';
+import { Pt, circle, ellipse, rect, smooth, spline, thicken } from '../engine/geom';
 import { C, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
 import { lerp, rng } from '../engine/rng';
@@ -102,6 +102,52 @@ function tower(p: Painter, xi: number, xo: number, top: number, base: number, R:
   });
 }
 
+/**
+ * A goose in flight, seen from the side: neck stretched forward, wings up in the
+ * stroke, black-tipped. (x, y) is its body, s its length, f which way it flies.
+ */
+function goose(p: Painter, x: number, y: number, s: number, f: number, up: number): void {
+  const X = (u: number) => x + f * u * s;
+  const Y = (v: number) => y + v * s;
+  const ink = { ink: 'sepia' as const, w: 1.6, p: 0.85 };
+  // a wing raised in the stroke: broad at the shoulder, swept back to a black tip
+  const wing = (ox: number, k: number): { all: Pt[]; tip: Pt[]; cov: Pt[] } => {
+    const W = (u: number, v: number): Pt => [X(ox + u * k), Y(v * up * k)];
+    return {
+      all: smooth([W(0.1, -0.04), W(0.06, -0.34), W(-0.12, -0.6), W(-0.44, -0.74), W(-0.32, -0.5), W(-0.24, -0.26), W(-0.2, -0.04)], true, 2),
+      tip: smooth([W(-0.12, -0.6), W(-0.44, -0.74), W(-0.32, -0.5), W(-0.16, -0.48)], true, 1),
+      cov: smooth([W(0.08, -0.06), W(0.05, -0.28), W(-0.12, -0.3), W(-0.18, -0.06)], true, 1),
+    };
+  };
+  const far = wing(0.06, 0.8);
+  // a body of colour first, so nothing behind shows through the bird
+  p.glaze(far.all, shade(C.sand, -0.18), 0.92);
+  p.fill(far.all, shade(C.sand, -0.18), { w: 4, p: 1, passes: 1, angle: 70 });
+  p.fill(far.tip, shade(C.charcoal, 0.1), { w: 3, p: 1, passes: 1 });
+  const body = smooth([[X(-0.42), Y(0.02)], [X(-0.2), Y(-0.1)], [X(0.2), Y(-0.09)], [X(0.32), Y(0.02)], [X(0.12), Y(0.12)], [X(-0.3), Y(0.1)]], true, 2);
+  p.glaze(body, C.sand, 0.92);
+  p.fill(body, C.sand, { w: 5, p: 1, angle: 10 });
+  p.fill(smooth([[X(-0.42), Y(0.02)], [X(-0.3), Y(0.1)], [X(0.05), Y(0.12)], [X(-0.1), Y(0.04)]], true, 1), C.ivory, { w: 3, p: 1, passes: 1 });
+  const neck = thicken(spline([[X(0.26), Y(-0.02)], [X(0.42), Y(-0.08)], [X(0.56), Y(-0.1)]], 4), [s * 0.07, s * 0.05, s * 0.045]);
+  p.glaze(neck, shade(C.sand, -0.08), 0.92);
+  p.fill(neck, shade(C.sand, -0.08), { w: 3, p: 1, passes: 1 });
+  const head = ellipse(X(0.6), Y(-0.11), s * 0.06, s * 0.045, 14);
+  p.fill(head, C.sand, { w: 3, p: 1, passes: 1 });
+  // the dark patch round the eye of an Egyptian goose
+  p.spot(X(0.6), Y(-0.11), s * 0.025, C.rust, 0.9);
+  p.fill([[X(0.65), Y(-0.13)], [X(0.74), Y(-0.1)], [X(0.65), Y(-0.08)]], C.coral, { w: 2, p: 1, passes: 1 });
+  const near = wing(0, 1);
+  p.glaze(near.all, shade(C.sand, -0.04), 0.92);
+  p.fill(near.all, shade(C.sand, -0.04), { w: 4, p: 1, passes: 1, angle: 80 });
+  p.fill(near.tip, C.charcoal, { w: 3, p: 1, passes: 1 });
+  p.fill(near.cov, C.ivory, { w: 3, p: 0.9, passes: 1 });
+  p.outline(far.all, ink);
+  p.outline(body, ink);
+  p.outline(neck, { ...ink, w: 1.4 });
+  p.outline(head, { ...ink, w: 1.3 });
+  p.outline(near.all, ink);
+}
+
 function draw(p: Painter): void {
   const R = rng(ID);
 
@@ -143,7 +189,8 @@ function draw(p: Painter): void {
 
   // ---------------------------------------------------------------- the Nile
   p.layer('nile', { rho: 0.85 });
-  const nile = rect(-820, 70, 1640, 150);
+  // the river runs on under the fields, so they never pull away from it as we come in
+  const nile = rect(-820, 70, 1640, 320);
   water(p, nile, [{ t: 0, color: C.peach }, { t: 0.3, color: C.aqua }, { t: 1, color: C.teal }], { region: { x0: -800, x1: 800, y0: 80, y1: 210 }, ripples: 40, glints: C.butter, seed: 'nile' });
   glitter(p, sun[0] * 0.9, 80, 200, 90, [C.lemon, C.butter, C.ivory]);
   p.layer('ship', { rho: 0.85, anim: { pivot: [560, 165], move: [46, 2, 26, 0], rot: [0.03, 5, 0.2] } });
@@ -165,11 +212,11 @@ function draw(p: Painter): void {
   wader(p, -540, 330, 130, C.ivory, C.charcoal, 1, true);
   shaduf(p, -640, 260, 110);
   // surveyors stretching a knotted rope over a field
-  const ropeA: Pt = [470, 300];
-  const ropeB: Pt = [700, 292];
-  person(p, { x: 430, y: 400, h: 250, facing: 1, skin: C.skin3, outfit: 'skirt', color: C.ivory, belt: C.red, hair: 'bob', hairColor: C.charcoal, sleeves: 'none', hands: { l: [410, 290], r: ropeA }, seed: 's1' });
-  person(p, { x: 740, y: 396, h: 245, facing: -1, skin: C.skin4, outfit: 'skirt', color: C.ivory, belt: C.cobalt, hair: 'crop', hairColor: C.charcoal, sleeves: 'none', hands: { l: ropeB, r: [770, 260] }, seed: 's2' });
-  const rope = spline([ropeA, [585, 306], ropeB], 10);
+  const ropeA: Pt = [520, 300];
+  const ropeB: Pt = [730, 292];
+  person(p, { x: 480, y: 400, h: 250, facing: 1, skin: C.skin3, outfit: 'skirt', color: C.ivory, belt: C.red, hair: 'bob', hairColor: C.charcoal, sleeves: 'none', hands: { l: [460, 290], r: ropeA }, seed: 's1' });
+  person(p, { x: 770, y: 396, h: 245, facing: -1, skin: C.skin4, outfit: 'skirt', color: C.ivory, belt: C.cobalt, hair: 'crop', hairColor: C.charcoal, sleeves: 'none', hands: { l: ropeB, r: [800, 260] }, seed: 's2' });
+  const rope = spline([ropeA, [625, 306], ropeB], 10);
   p.wax(rope, C.wheat, { w: 6, p: 1, hand: 0 });
   for (let i = 1; i < 12; i++) {
     const q = rope[Math.round((i / 12) * (rope.length - 1))];
@@ -262,8 +309,10 @@ function draw(p: Painter): void {
     seed: 'ahmes',
   });
   scroll(p, -120, 380, 300, 110, { color: C.cream, lines: ['1/2 + 1/4', '(8/9 · d)²', 'π ≈ 3,16'], ink: 'sepia', rot: 0.05 });
+  // the reed brush held like a pen, its tip on the papyrus, a bead of ink at the tip
   p.layer('ahmes-arm');
-  p.wax([[-150, 340], [-110, 270]], C.wheat, { w: 5, p: 1, hand: 0 });
+  p.wax([[-170, 300], [-150, 340], [-137, 368]], C.wheat, { w: 5, p: 1, hand: 0 });
+  p.spot(-136, 370, 3.2, C.charcoal);
   p.layer('near');
   const pal = rect(-610, 450, 110, 34);
   p.fill(pal, C.ivory, { w: 5, p: 1, passes: 1 });
@@ -295,9 +344,22 @@ function draw(p: Painter): void {
   void shade;
   void lerp;
 
+  // ---------------------------------------------------------------- geese close by
+  // A pair flies in over the left tower as the camera starts to move, and is passed above it.
+  p.layer('geese', { rho: 1.5, enter: [0.02, 0.16], anim: { pivot: [-200, -190], move: [-34, -10, 8, 0], rot: [0.03, 1.1, 0.4] } });
+  goose(p, -250, -200, 170, -1, 1);
+  goose(p, -110, -150, 140, -1, 0.7);
+
   // the snail and the five notches that turn up in every drawing
   snail(p, 300, 330, 15, { f: -1 });
   tally(p, 320, 100, 24, { ink: 'dark' });
 }
 
-export const egipto: SceneDef = { id: ID, hole: DOORWAY, draw };
+export const egipto: SceneDef = {
+  id: ID,
+  hole: DOORWAY,
+  draw,
+  // a warm ochre sheet, the afternoon sun low on the left, a dusty golden air
+  paper: '#efd9ae',
+  atmos: { haze: '#f1d4a6', light: [-0.8, -0.5], grade: { tint: '#de9752', amount: 0.08, sat: 0.86 } },
+};

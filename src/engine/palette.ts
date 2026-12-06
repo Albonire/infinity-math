@@ -98,3 +98,55 @@ export function mix(a: string, b: string, t: number): string {
 export function shade(c: string, t: number): string {
   return t >= 0 ? mix(c, '#fff8ea', t) : mix(c, '#1d1f3f', -t);
 }
+
+/**
+ * The light and air of one drawing: what keeps a scene in one key, the way a
+ * painter tones the sheet and keeps to one light before laying a single colour.
+ */
+export interface Atmos {
+  /** The air: far layers fade toward it, and the next drawing is first seen through it. */
+  haze: string;
+  /** Direction the light comes from, in the drawing (x right, y down). */
+  light: [number, number];
+  /**
+   * Colour grade over every crayon of the drawing: shift toward a tint keeping each
+   * colour's lightness, and keep only this share of its saturation.
+   */
+  grade?: { tint: string; amount: number; sat: number };
+}
+
+/** Light from the upper left, the air the colour of the paper, no grade. */
+export function atmosFor(paper: string, o: Partial<Atmos> = {}): Atmos {
+  const [lx, ly] = o.light ?? [-0.6, -0.8];
+  const l = Math.hypot(lx, ly) || 1;
+  return { haze: o.haze ?? paper, light: [lx / l, ly / l], grade: o.grade };
+}
+
+/** Relative lightness of a colour (Rec. 601 weights), 0..255. */
+function luma(r: number, g: number, b: number): number {
+  return 0.299 * r + 0.587 * g + 0.114 * b;
+}
+
+/** A colour (0..255 per channel) through a drawing's grade. */
+export function gradeRgb(c: [number, number, number], g: Atmos['grade']): [number, number, number] {
+  if (!g) return c;
+  const L = luma(c[0], c[1], c[2]);
+  // less saturation: toward the grey of the same lightness
+  let r = L + (c[0] - L) * g.sat;
+  let gg = L + (c[1] - L) * g.sat;
+  let b = L + (c[2] - L) * g.sat;
+  // toward the tint, at the colour's own lightness
+  const T = hexToRgb(g.tint);
+  const k = L / Math.max(1, luma(T[0], T[1], T[2]));
+  r += (T[0] * k - r) * g.amount;
+  gg += (T[1] * k - gg) * g.amount;
+  b += (T[2] * k - b) * g.amount;
+  const cl = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
+  return [cl(r), cl(gg), cl(b)];
+}
+
+export function gradeHex(hex: string, g: Atmos['grade']): string {
+  if (!g) return hex;
+  const [r, gg, b] = gradeRgb(hexToRgb(hex), g);
+  return toHex(r, gg, b);
+}

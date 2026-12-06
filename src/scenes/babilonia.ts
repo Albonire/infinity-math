@@ -57,6 +57,55 @@ function wedge(p: Painter, x: number, y: number, s: number, rot: number): void {
   p.pen([T(-s * 0.2, 0), T(s * 1.1, 0)], { ink: 'sepia', w: Math.max(1.4, s * 0.16), p: 0.85, dots: false, wobble: 0 });
 }
 
+/** How wide sexagesimal() writes n at size s. */
+function sexWidth(n: number, s: number): number {
+  return Math.floor(n / 10) * s * 0.75 + Math.min(n % 10, 5) * s * 0.5 + s * 0.6;
+}
+
+/**
+ * A palm frond reaching in from above with a hanging bunch of dates. (x, y) is
+ * where it comes in, (tx, ty) its tip.
+ */
+function frond(p: Painter, x: number, y: number, tx: number, ty: number, seed: string): void {
+  const R = rng('frond', seed);
+  const mx = (x + tx) / 2 + (ty - y) * 0.18;
+  const my = (y + ty) / 2 - (tx - x) * 0.12;
+  const rib = spline([[x, y], [mx, my], [tx, ty]], 14);
+  const L = Math.hypot(tx - x, ty - y);
+  p.with({ wind: 0.6 }, () => {
+    // leaflets in pairs along the rib, longest in the middle, drooping under their weight
+    for (let i = 2; i < rib.length - 1; i += 2) {
+      const [ax, ay] = rib[i];
+      const [bx, by] = rib[i + 1];
+      const d = Math.hypot(bx - ax, by - ay) || 1;
+      const ux = (bx - ax) / d;
+      const uy = (by - ay) / d;
+      const t = i / rib.length;
+      const len = L * (0.1 + 0.2 * Math.sin(Math.PI * Math.min(1, t * 1.1)));
+      for (const k of [-1, 1]) {
+        const nx = -uy * k;
+        const ny = ux * k;
+        const ex = ax + (nx * 0.75 + ux * 0.6) * len;
+        const ey = ay + (ny * 0.75 + uy * 0.6) * len + len * 0.25;
+        const leaf = spline([[ax, ay], [ax + (ex - ax) * 0.5 + nx * 4, ay + (ey - ay) * 0.45], [ex, ey]], 4);
+        p.wax(leaf, R() < 0.3 ? C.olive : R() < 0.6 ? C.grass : C.moss, { w: 5 + R() * 2.5, p: 0.95, hand: 0.4 });
+      }
+    }
+    p.wax(rib, shade(C.olive, -0.15), { w: 7, p: 1, hand: 0.2 });
+  });
+  // the bunch of dates on its stalk, from the first third of the frond
+  const [sx, sy] = rib[Math.floor(rib.length * 0.3)];
+  const stalk = spline([[sx, sy], [sx - 10, sy + 60], [sx - 4, sy + 120]], 5);
+  p.wax(stalk, C.ochre, { w: 6, p: 1, hand: 0.2 });
+  for (let i = 0; i < 46; i++) {
+    const a = R() * Math.PI * 2;
+    const r = Math.sqrt(R());
+    const dx = sx - 4 + Math.cos(a) * r * 34;
+    const dy = sy + 150 + Math.sin(a) * r * 44 - (1 - r) * 8;
+    p.spot(dx, dy, 6 + R() * 2.5, R() < 0.5 ? C.tangerine : R() < 0.7 ? C.rust : C.marigold);
+  }
+}
+
 /** A number in base 60 written as wedges: tens as corner wedges, units as upright ones. */
 function sexagesimal(p: Painter, x: number, y: number, n: number, s: number): number {
   const tens = Math.floor(n / 10);
@@ -131,7 +180,8 @@ function draw(p: Painter): void {
     for (let i = 0; i < 9; i++) palm(p, -780 + i * 70 + R() * 30, 60 + R() * 10, 90 + R() * 50, (R() - 0.5) * 0.3, `fp${i}`);
     for (let i = 0; i < 6; i++) palm(p, 380 + i * 80 + R() * 20, 55 + R() * 10, 100 + R() * 40, (R() - 0.5) * 0.3, `fq${i}`);
   });
-  water(p, rect(-820, 100, 1640, 70), [{ t: 0, color: C.aqua }, { t: 1, color: C.teal }], { region: { x0: -800, x1: 800, y0: 105, y1: 165 }, ripples: 26, seed: 'euphrates' });
+  // the river runs on under the courtyard, so the near ground never pulls away from it
+  water(p, rect(-820, 100, 1640, 260), [{ t: 0, color: C.aqua }, { t: 0.3, color: C.teal }, { t: 1, color: C.teal }], { region: { x0: -800, x1: 800, y0: 105, y1: 165 }, ripples: 26, seed: 'euphrates' });
   p.layer('boat', { rho: 0.82, anim: { pivot: [560, 150], move: [40, 3, 18, 0.1], rot: [0.03, 4, 0] } });
   reedBoat(p, 560, 150, 110);
 
@@ -191,16 +241,23 @@ function draw(p: Painter): void {
     [[1, 5], [1, 37], [5]],
     [[5, 19], [8, 1], [6]],
   ];
-  const cols = [x0 + 4, P.x - 4, P.x + 128];
+  // each cell keeps clear of the rulings: a long number is written smaller to fit
+  const cols: Array<[number, number]> = [
+    [x0 + 6, P.x - 22],
+    [P.x - 6, P.x + 110],
+    [P.x + 126, x1 - 6],
+  ];
   rows.forEach((r, i) => {
     const y = y0 + 34 + i * 50;
     p.pen([[x0, y + 22], [x1, y + 22]], { ink: 'sepia', w: 1.4, p: 0.45, dots: false });
     r.forEach((digits, c) => {
-      let x = cols[c];
-      for (const d of digits) x += sexagesimal(p, x, y, d, 11) + 5;
+      const [c0, c1] = cols[c];
+      const want = digits.reduce((w, d) => w + sexWidth(d, 11) + 5, -5);
+      const k = Math.min(1, (c1 - c0) / want);
+      let x = c0;
+      for (const d of digits) x += sexagesimal(p, x, y, d, 11 * k) + 5 * k;
     });
   });
-  for (let i = 0; i < 16; i++) p.spot(x0 + R() * 340, y0 + R() * 300, 3 + R() * 4, C.umber, 0.5);
 
   // the tablet's thick edge and the clay worn round its corners
   p.layer('rim');
@@ -304,9 +361,21 @@ function draw(p: Painter): void {
   p.layer('palm', { rho: 1.5, anim: { pivot: [770, 820], rot: [0.012, 5, 0] } });
   palm(p, 770, 820, 940, -0.08, 'bigpalm');
 
+  // ---------------------------------------------------------------- a frond close by
+  // It draws itself in as the camera starts to move and is passed on the upper right.
+  p.layer('frond', { rho: 1.55, enter: [0.02, 0.18], anim: { pivot: [640, -620], rot: [0.03, 5.5, 0.2], bend: 420 } });
+  frond(p, 640, -620, 270, -330, 'bab');
+
   // the snail and the five notches that turn up in every drawing
   snail(p, 300, 150, 15, { f: 1 });
   tally(p, -600, 40, 24, { ink: 'dark' });
 }
 
-export const babilonia: SceneDef = { id: ID, hole: TABLET, draw };
+export const babilonia: SceneDef = {
+  id: ID,
+  hole: TABLET,
+  draw,
+  // a sand-toned sheet, the midday sun high on the left, a pale hot air
+  paper: '#f1dfb9',
+  atmos: { haze: '#f2e4c6', light: [-0.55, -0.85], grade: { tint: '#d9a35c', amount: 0.07, sat: 0.88 } },
+};

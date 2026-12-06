@@ -10,7 +10,7 @@
 import earcut from 'earcut';
 import polygonClipping, { MultiPolygon } from 'polygon-clipping';
 import { Pt, bbox, resample, smooth } from '../geom';
-import { INK, Ink, hexToRgb, shade } from '../palette';
+import { Atmos, INK, Ink, atmosFor, gradeRgb, hexToRgb, shade } from '../palette';
 import { Rng, TAU, clamp, rng } from '../rng';
 import type { Anim, Box, Hot, LayerOpts, LayerSpec, Painter, PenOpts, Stop, WaxOpts } from '../painter';
 import { LINE_SCALE, SWEEP, inkOf, offsetLine, wobblePath } from '../painter';
@@ -45,6 +45,8 @@ const FLAG_EXT_X = 64;
 const FLAG_EXT_Y = 128;
 /** How much of the frame (1640 units) a shape must span to count as a background. */
 const BACKDROP = 1000;
+/** Half the side of a drawing's frame (the renderer's PAD): what reaches it can be pushed out to the apron. */
+const FRAME = 820;
 
 /** Pressure 0..2 stored in a byte. */
 const pByte = (p: number) => Math.round(clamp(p, 0, 2) * 100);
@@ -75,8 +77,17 @@ export class StrokePainter implements Painter {
   readonly missing = new Set<string>();
   private readonly hots: Hot[] = [];
 
-  constructor() {
+  /** The drawing's light and colour grade. */
+  private readonly atmos: Atmos;
+
+  constructor(o: { atmos?: Atmos } = {}) {
+    this.atmos = o.atmos ?? atmosFor('#f5f0e3');
     this.layer('main');
+  }
+
+  /** Direction the light comes from in this drawing (unit vector, y down). */
+  get lightDir(): Pt {
+    return this.atmos.light;
   }
 
   get layerName(): string {
@@ -113,6 +124,7 @@ export class StrokePainter implements Painter {
         veil: !!o.veil,
         undraw: o.undraw ?? [0.16, 0.6],
         draw: o.draw ?? null,
+        enter: o.enter ?? null,
         anim: o.anim ?? null,
         hold: !!o.hold,
         box: null,
@@ -166,10 +178,13 @@ export class StrokePainter implements Painter {
   }
 
   private style(tool: number, colA: RGBA, o: Partial<Style> = {}, R?: Rng): Style {
+    // every colour of the drawing through its grade, so the scene keeps to one key
+    const g = this.atmos.grade;
+    const a3 = gradeRgb([colA[0], colA[1], colA[2]], g);
     return {
       tool,
-      colA,
-      colB: o.colB ?? [colA[0], colA[1], colA[2]],
+      colA: [a3[0], a3[1], a3[2], colA[3]],
+      colB: gradeRgb(o.colB ?? [colA[0], colA[1], colA[2]], g),
       p: o.p ?? 100,
       seed: o.seed ?? (R ? Math.floor(R() * 256) : 0),
       wind: Math.round(this.windAmt * 255),
@@ -177,7 +192,7 @@ export class StrokePainter implements Painter {
       flags: o.flags ?? 0,
       vary: o.vary ?? 0,
       under: o.under ?? 0,
-      bone: 0,
+      bone: o.bone ?? 0,
     };
   }
 
@@ -281,7 +296,14 @@ export class StrokePainter implements Painter {
     if (shape.length < 3) return;
     if (st.tool === TOOL.FILL || st.tool === TOOL.SOLID) {
       const bb = bbox(shape);
-      const ext = (bb.x1 - bb.x0 >= BACKDROP ? FLAG_EXT_X : 0) | (bb.y1 - bb.y0 >= BACKDROP ? FLAG_EXT_Y : 0);
+      // a backdrop spans the drawing one way; a band of sky or ground that spans it
+      // across and touches the top or the bottom of the frame carries on past it too,
+      // or a tall portal would show bare paper above and below the drawing inside
+      const spansX = bb.x1 - bb.x0 >= BACKDROP;
+      const spansY = bb.y1 - bb.y0 >= BACKDROP;
+      const touchesX = bb.x0 <= -FRAME + 2 || bb.x1 >= FRAME - 2;
+      const touchesY = bb.y0 <= -FRAME + 2 || bb.y1 >= FRAME - 2;
+      const ext = (spansX || (spansY && touchesX) ? FLAG_EXT_X : 0) | (spansY || (spansX && touchesY) ? FLAG_EXT_Y : 0);
       if (ext) st = { ...st, flags: st.flags | ext };
     }
     const clip = this.clipNow;
@@ -379,10 +401,16 @@ export class StrokePainter implements Painter {
       for (let i = 0; i < sorted.length - 1; i++) slabs.push({ t0: sorted[i].t, t1: sorted[i + 1].t, a: sorted[i].color, b: sorted[i + 1].color });
       slabs.push({ t0: sorted[sorted.length - 1].t, t1: 1e9, a: sorted[sorted.length - 1].color, b: sorted[sorted.length - 1].color });
     }
+    // modelled by the light: k runs from 0 on the side facing the light to 1 on the far side
+    const size = Math.max(b.x1 - b.x0, b.y1 - b.y0);
+    const lit = sorted.length === 1 ? clamp(o.lit ?? (size >= 50 ? 0.6 : 0), 0, 1) : 0;
+    const [lx, ly] = this.atmos.light;
+    const lr = Math.max(1, Math.hypot(b.x1 - b.x0, b.y1 - b.y0) / 2);
     for (const sl of slabs) {
       if (sl.t1 <= sl.t0) continue;
-      const st = this.style(TOOL.FILL, rgba(sl.a, 1), { colB: hexToRgb(sl.b) as [number, number, number], p: pByte(p), seed, flags, vary, under: Math.round(clamp(under, 0, 1) * 255) });
+      const st = this.style(TOOL.FILL, rgba(sl.a, 1), { colB: hexToRgb(sl.b) as [number, number, number], p: pByte(p), seed, flags, vary, under: Math.round(clamp(under, 0, 1) * 255), bone: Math.round(lit * 255) });
       const attr = (x: number, y: number) => {
+        if (lit > 0) return { sweep: sw(x, y), k: clamp(0.5 - (0.5 * ((x - cx) * lx + (y - cy) * ly)) / lr, 0, 1) };
         const t = (x * gx + y * gy - g.t0) / span;
         return { sweep: sw(x, y), k: sl.t1 - sl.t0 > 1e8 ? 0 : clamp((t - sl.t0) / (sl.t1 - sl.t0), 0, 1) };
       };

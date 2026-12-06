@@ -48,6 +48,12 @@ export interface WaxOpts {
   edge?: number;
   /** Seed salt so two identical shapes are not hatched identically. */
   seed?: string | number;
+  /**
+   * How much the shape is modelled by the drawing's light: lighter strokes on the
+   * side facing the light, denser ones and a cross pass on the side away from it
+   * (0 flat; default 0.6 for single-colour shapes wider than 50 units).
+   */
+  lit?: number;
 }
 
 export interface PenOpts {
@@ -74,6 +80,12 @@ export interface Anim {
   pivot: Pt;
   /** Rocking: amplitude (radians), period (seconds), phase (0..1). */
   rot?: [number, number, number];
+  /**
+   * Bending instead of turning stiffly: the rocking grows from nothing at the pivot
+   * to all of it this many units away, so an arm, a stem or a tail curves along its
+   * length (stroke engine; the raster fallback turns the layer whole).
+   */
+  bend?: number;
   /** Continuous turning, radians per second. */
   spin?: number;
   /** Swaying: amplitude x, amplitude y (scene units), period (s), phase (0..1). */
@@ -117,6 +129,12 @@ export interface LayerOpts {
   undraw?: [number, number];
   /** Range of the parent's zoom over which this layer draws itself in. */
   draw?: [number, number];
+  /**
+   * Range of this drawing's own zoom (0..1) over which the layer draws itself in:
+   * something that is not there when the drawing is first seen and comes into
+   * view, stroke by stroke, as the camera moves in (and goes again on the way back).
+   */
+  enter?: [number, number];
   anim?: Anim;
   /** A near layer that stays to the end of the step instead of fading. */
   hold?: boolean;
@@ -137,6 +155,7 @@ export interface LayerSpec {
   veil: boolean;
   undraw: [number, number];
   draw: [number, number] | null;
+  enter: [number, number] | null;
   anim: Anim | null;
   hold: boolean;
   /** Bounds of everything drawn in the layer, or null if it is empty. */
@@ -175,6 +194,8 @@ const maskCache = new Map<number, AnyCanvas[]>();
  * implement it, so every drawing works with either engine.
  */
 export interface Painter {
+  /** Direction the drawing's light comes from (unit vector, y down): shadows fall the other way. */
+  readonly lightDir: Pt;
   readonly layerName: string;
   readonly layerRho: number;
   readonly layerAnim: Anim | null;
@@ -213,6 +234,8 @@ export interface Painter {
 }
 
 export class RasterPainter implements Painter {
+  /** The raster fallback keeps the default light, from the upper left. */
+  readonly lightDir: Pt = [-0.6, -0.8];
   /** Context of the layer being drawn. Only valid while a mark is rasterised. */
   ctx!: Ctx2D;
   /** Device pixels per scene unit at this level of detail. */
@@ -279,6 +302,7 @@ export class RasterPainter implements Painter {
         veil: !!o.veil,
         undraw: o.undraw ?? [0.16, 0.6],
         draw: o.draw ?? null,
+        enter: o.enter ?? null,
         anim: o.anim ?? null,
         hold: !!o.hold,
         box: null,
@@ -1192,20 +1216,57 @@ export function pickStop(stops: Stop[], t: number, R: () => number): string {
 }
 
 /** Low-frequency hand tremor along a path. */
+/** Smooth 1D value noise in -1..1, the same for the same seed. */
+function vnoise(x: number, seed: number): number {
+  const i = Math.floor(x);
+  const f = x - i;
+  const h = (n: number) => {
+    const v = Math.sin(n * 127.1 + seed * 311.7) * 43758.5453;
+    return v - Math.floor(v);
+  };
+  const u = f * f * (3 - 2 * f);
+  return (h(i) + (h(i + 1) - h(i)) * u) * 2 - 1;
+}
+
+/**
+ * A hand following a path: it drifts slowly off the line and back (noise along the
+ * length, not per point, so the wander has the same scale however the path is
+ * sampled), and on long lines it hesitates now and then, a small bump sideways
+ * where the hand slowed and corrected. Short marks wander less.
+ */
 export function wobblePath(pts: Pt[], amp: number, R: () => number): Pt[] {
   if (amp <= 0 || pts.length < 3) return pts;
-  const f1 = 0.08 + R() * 0.08;
-  const f2 = 0.21 + R() * 0.1;
-  const p1 = R() * TAU;
-  const p2 = R() * TAU;
+  const n = pts.length;
+  const s = new Float64Array(n);
+  for (let i = 1; i < n; i++) s[i] = s[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+  const L = s[n - 1];
+  if (!(L > 0)) return pts;
+  const lam = 46 + 110 * R();
+  const ph = 100 * R();
+  const sa = R() * 997;
+  const sb = R() * 991;
+  const K = amp * Math.min(1, Math.max(0.3, L / 60));
+  const hes: Array<{ pos: number; a: number; hw: number }> = [];
+  if (L > 150) {
+    let pos = 40 + 220 * R();
+    while (pos < L - 25 && hes.length < 16) {
+      hes.push({ pos, a: (0.55 + 0.7 * R()) * (R() < 0.5 ? -1 : 1), hw: 4 + 5 * R() });
+      pos += 260 + 480 * R();
+    }
+  }
   const out: Pt[] = [];
-  for (let i = 0; i < pts.length; i++) {
+  for (let i = 0; i < n; i++) {
     const a = pts[Math.max(0, i - 1)];
-    const b = pts[Math.min(pts.length - 1, i + 1)];
+    const b = pts[Math.min(n - 1, i + 1)];
     const dx = b[0] - a[0];
     const dy = b[1] - a[1];
     const l = Math.hypot(dx, dy) || 1;
-    const o = amp * (0.7 * Math.sin(i * f1 * 6 + p1) + 0.3 * Math.sin(i * f2 * 6 + p2));
+    const q = s[i] / lam + ph;
+    let o = K * (0.82 * vnoise(q, sa) + 0.32 * vnoise(q * 2.3 + 17, sb));
+    for (const h of hes) {
+      const u = (s[i] - (h.pos - h.hw)) / (2 * h.hw);
+      if (u > 0 && u < 1) o += Math.sin(Math.PI * u) * h.a * K;
+    }
     out.push([pts[i][0] - (dy / l) * o, pts[i][1] + (dx / l) * o]);
   }
   return out;

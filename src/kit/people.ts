@@ -754,7 +754,9 @@ export function person(p: Painter, o: PersonOpts): PersonInfo {
   if (o.arm) {
     const back = p.layerName;
     const root = nearSide < 0 ? shoulders.l : shoulders.r;
-    p.layer(o.arm.layer, { rho: p.layerRho, anim: { pivot: root, rot: o.arm.rot, group: puppet ? tag : undefined } });
+    // the turn grows along the arm from the shoulder, so it bends instead of swinging stiff
+    const reach = Math.hypot(nearTarget[0] - root[0], nearTarget[1] - root[1]);
+    p.layer(o.arm.layer, { rho: p.layerRho, anim: { pivot: root, rot: o.arm.rot, bend: Math.max(20, reach * 0.9), group: puppet ? tag : undefined } });
     nearHand = drawArm(nearSide, nearTarget, true);
     p.layer(back);
   } else {

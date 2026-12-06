@@ -174,12 +174,22 @@ export function opening(
 }
 
 /**
- * A shadow cast on the ground: a cool glaze with a few pen hatches in it, the way a
- * hand puts a thing down on the floor.
+ * A shadow cast on the ground, away from the drawing's light: a dark core where the
+ * thing touches the floor, a cool glaze that trails off on the far side, and a few
+ * pen hatches in the trail.
  */
 export function groundShadow(p: Painter, x: number, y: number, rx: number, ry: number): void {
-  p.glaze(ellipse(x, y, rx, ry, 24), C.indigo, 0.17);
-  if (rx > 44) p.hatch(ellipse(x + rx * 0.08, y + ry * 0.1, rx * 0.8, ry * 0.6, 20), { angle: 62, gap: clamp(rx * 0.06, 4, 9), ink: 'dark', w: 1.1, p: 0.26 });
+  const [lx] = p.lightDir;
+  // the light's sideways lean throws the shadow the other way, and longer the lower it is
+  const lean = -lx;
+  const trail = rx * (1 + 0.45 * Math.abs(lean));
+  const cx = x + lean * rx * 0.32;
+  p.glaze(ellipse(cx, y + ry * 0.08, trail, ry * 0.95, 24), C.indigo, 0.13);
+  p.glaze(ellipse(x + lean * rx * 0.08, y, rx * 0.72, ry * 0.55, 20), C.indigo, 0.12);
+  if (rx > 44) {
+    const hx = x + lean * rx * 0.5;
+    p.hatch(ellipse(hx, y + ry * 0.12, trail * 0.55, ry * 0.55, 20), { angle: lean >= 0 ? 62 : 118, gap: clamp(rx * 0.06, 4, 9), ink: 'dark', w: 1.1, p: 0.26 });
+  }
 }
 
 /** Wood grain: long faint lines along a board, waving round the odd knot. */

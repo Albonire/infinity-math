@@ -1,14 +1,24 @@
 import type { Pt } from '../engine/geom';
 import { Painter } from '../engine/painter';
+import { Atmos, atmosFor } from '../engine/palette';
 import { ERAS } from '../data/eras';
 import { DIAG } from '../render/camera';
 
 export interface SceneDef {
   id: string;
+  /** Colour of the sheet: toned paper sets the key of the whole drawing. */
   paper?: string;
+  /** Light, air and colour grade of the drawing (defaults: light from the upper left, air of the paper). */
+  atmos?: Partial<Atmos>;
   /** The portal, in scene units: the next drawing shows through it. */
   hole: Pt[];
   draw(p: Painter): void;
+}
+
+/** A drawing's paper and atmosphere, with the defaults filled in. */
+export function sceneAtmos(s: SceneDef): { paper: string; atmos: Atmos } {
+  const paper = s.paper ?? '#f5f0e3';
+  return { paper, atmos: atmosFor(paper, s.atmos) };
 }
 
 /** Portal centre and zoom ratio of a drawing. */

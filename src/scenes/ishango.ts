@@ -12,8 +12,8 @@ import { snail, tally } from '../kit/motif';
 const ID = 'ishango';
 const P = portalOf(ID);
 
-/** The mouth of a rock shelter above the shore, with a flat floor. */
-const MOUTH: Pt[] = organic(P.x, P.y - 6, 222, 196, 'ishango-cave', 0.07).map(([x, y]) => [x, Math.min(y, P.y + 172)] as Pt);
+/** The mouth of a rock shelter above the shore, worn round all the way. */
+const MOUTH: Pt[] = organic(P.x, P.y - 6, 222, 196, 'ishango-cave', 0.07);
 
 function hut(p: Painter, x: number, y: number, s: number): void {
   p.glaze(ellipse(x + s * 0.08, y + 4, s * 1.04, s * 0.16, 20), C.cocoa, 0.22);
@@ -82,6 +82,49 @@ function hippo(p: Painter, x: number, y: number, s: number, f = 1): void {
     p.pen(arc(x - f * s * 0.1, wl, rx, s * (0.07 + k * 0.03), 0, Math.PI, 18), { ink: 'light', w: 1.8 - k * 0.4, p: 0.7 - k * 0.15, dots: false });
   }
   p.pen([[x - f * s * 1.1, wl], [x + f * s * 0.85, wl]], { ink: 'white', w: 2, p: 0.6, dots: false });
+}
+
+/**
+ * An African fish eagle gliding toward us, seen from below: dark wings held a little
+ * up, fingered at the tips, white head and tail, chestnut body. (x, y) is its body,
+ * s half its wingspan.
+ */
+function fishEagle(p: Painter, x: number, y: number, s: number): void {
+  const dark = shade(C.cocoa, -0.25);
+  const ink = { ink: 'sepia' as const, w: 1.8, p: 0.85 };
+  for (const k of [-1, 1]) {
+    const X = (u: number) => x + k * u * s;
+    const Y = (v: number) => y + v * s;
+    // leading edge up and out, primaries spread like fingers, trailing edge back in
+    const wing: Pt[] = [[X(0.06), Y(-0.1)], [X(0.36), Y(-0.24)], [X(0.66), Y(-0.28)]];
+    // five primaries spread like fingers, from the leading edge round to the trailing one
+    for (let i = 0; i < 5; i++) {
+      const a = -0.55 + i * 0.27;
+      wing.push([X(0.7 + Math.cos(a) * 0.3), Y(-0.12 + Math.sin(a) * 0.3)], [X(0.7 + Math.cos(a + 0.12) * 0.17), Y(-0.12 + Math.sin(a + 0.12) * 0.17)]);
+    }
+    wing.push([X(0.6), Y(0.12)], [X(0.36), Y(0.17)], [X(0.08), Y(0.2)]);
+    const w = smooth(wing, true, 1);
+    p.glaze(w, dark, 0.9);
+    p.fill(w, dark, { w: 6, p: 1, angle: k > 0 ? 160 : 20 });
+    // the paler band of the flight feathers underneath
+    p.wax(spline([[X(0.12), Y(0.12)], [X(0.38), Y(0.08)], [X(0.6), Y(0.04)]], 5), shade(C.slate, 0.05), { w: s * 0.06, p: 0.55, hand: 0.3 });
+    p.outline(w, ink);
+  }
+  const tail = smooth([[x - s * 0.08, y + s * 0.18], [x - s * 0.13, y + s * 0.4], [x + s * 0.13, y + s * 0.4], [x + s * 0.08, y + s * 0.18]], true, 2);
+  p.fill(tail, C.ivory, { w: 4, p: 1, passes: 1 });
+  p.outline(tail, ink);
+  const body = ellipse(x, y + s * 0.06, s * 0.1, s * 0.19, 20);
+  p.glaze(body, C.rust, 0.9);
+  p.fill(body, C.rust, { w: 4, p: 1, angle: 90 });
+  // yellow feet tucked under the tail
+  for (const k of [-1, 1]) p.wax([[x + k * s * 0.04, y + s * 0.2], [x + k * s * 0.05, y + s * 0.26]], C.marigold, { w: s * 0.03, p: 1, hand: 0.1 });
+  const head = ellipse(x, y - s * 0.13, s * 0.085, s * 0.12, 18);
+  p.fill(head, C.ivory, { w: 4, p: 1, passes: 1 });
+  p.fill([[x - s * 0.03, y - s * 0.23], [x + s * 0.03, y - s * 0.23], [x, y - s * 0.29]], C.marigold, { w: 2, p: 1, passes: 1 });
+  p.dot(x - s * 0.035, y - s * 0.17, s * 0.012, 'dark');
+  p.dot(x + s * 0.035, y - s * 0.17, s * 0.012, 'dark');
+  p.outline(body, ink);
+  p.outline(head, ink);
 }
 
 function canoe(p: Painter, x: number, y: number, s: number): void {
@@ -313,6 +356,8 @@ function draw(p: Painter): void {
     1
   );
   const rock = [...hill, [540, 360] as Pt, [-440, 360] as Pt];
+  // a body of colour under the strata, so the sky never shows through the stone
+  p.glaze(rock, shade(C.clay, 0.08), 1);
   rockFace(p, rock, R, -410, 360, -440, 540);
   // boulders at the foot
   for (const [bx, by, br] of [[-400, 330, 70], [-300, 345, 50], [470, 330, 80], [380, 350, 46]] as const) {
@@ -384,7 +429,6 @@ function draw(p: Painter): void {
   const outer = offset(MOUTH, 24);
   for (let i = 0; i < MOUTH.length; i += 5 + Math.floor(R() * 4)) {
     const [x, y] = outer[i];
-    if (y > P.y + 150) continue;
     const r = 18 + R() * 18;
     const n = 5 + Math.floor(R() * 2);
     const a0 = R() * Math.PI;
@@ -524,9 +568,22 @@ function draw(p: Painter): void {
   void thicken;
   void circle;
 
+  // ---------------------------------------------------------------- a fish eagle close by
+  // It draws itself in as the camera starts to move, glides toward us and is passed
+  // on the upper left well before the camera reaches the shelter.
+  p.layer('eagle', { rho: 1.45, enter: [0.02, 0.16], anim: { pivot: [-360, -250], move: [26, -12, 7, 0], rot: [0.05, 7, 0.3] } });
+  fishEagle(p, -360, -250, 120);
+
   // the snail and the five notches that turn up in every drawing
   snail(p, 200, 300, 15, { f: -1 });
   tally(p, 230, 90, 26, { ink: 'dark' });
 }
 
-export const ishango: SceneDef = { id: ID, hole: MOUTH, draw };
+export const ishango: SceneDef = {
+  id: ID,
+  hole: MOUTH,
+  draw,
+  // a toned sheet for the dusk, the light low from the west, a rose air over the lake
+  paper: '#ecd8b2',
+  atmos: { haze: '#e9c0a6', light: [-0.85, -0.45], grade: { tint: '#c47c62', amount: 0.1, sat: 0.84 } },
+};

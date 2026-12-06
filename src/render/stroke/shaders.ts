@@ -86,9 +86,11 @@ void main() {
   }
   // line boil: a few held poses in turn, the way a hand-drawn loop is shot on twos
   q += vec2(n2(p * 0.045 + uBoilK * 7.13), n2(p * 0.045 + vec2(19.7, 3.1) + uBoilK * 5.77)) * uBoil * uUnitsPerPx;
-  float c = cos(uAnim.z);
-  float s = sin(uAnim.z);
   vec2 d = q - uAnim.xy;
+  // a bend grows from nothing at the pivot to the whole turn uAnim.w units out
+  float ang = uAnim.z * (uAnim.w > 0.0 ? smoothstep(0.0, uAnim.w, length(d)) : 1.0);
+  float c = cos(ang);
+  float s = sin(ang);
   vec2 r = vec2(c * d.x - s * d.y, s * d.x + c * d.y) + uAnim.xy + uMove;
   vec2 sp = uAff.x * r + uAff.yz;
   gl_Position = vec4(sp.x / uScreen.x * 2.0 - 1.0, 1.0 - sp.y / uScreen.y * 2.0, 0.0, 1.0);
@@ -112,6 +114,14 @@ uniform float uFade;
 uniform float uTime;
 uniform float uFlick;
 uniform vec3 uLightDir;
+/** The air between the camera and this layer: colour, amount. */
+uniform vec4 uHaze;
+/** How far out of focus the layer is (0 sharp .. 1 soft). */
+uniform float uSoft;
+/** A veil dissolving from the portal outward: centre, radius (layer units), on. */
+uniform vec4 uVeil;
+/** What a dissolving veil turns toward before it goes: the air of the drawing behind it. */
+uniform vec3 uVeilTo;
 out vec4 frag;
 ${NOISE}
 
@@ -154,7 +164,9 @@ float waxCover(float th, float low, float A, out float film) {
     pit = 0.78 * clamp((A - 0.44) / 0.36, 0.0, 1.0) * clamp(low / 0.14, 0.0, 1.0);
   }
   film = tau * (1.0 - exp(-3.8 * A));
-  return pit + (1.0 - pit) * tau * (0.72 + 0.28 * tau);
+  float cov = pit + (1.0 - pit) * tau * (0.72 + 0.28 * tau);
+  // out of focus, the tooth of the paper melts into an even veil of colour
+  return mix(cov, 0.66 * min(1.0, A * 1.3), uSoft * 0.55);
 }
 
 vec3 waxColor(vec3 col, float t0, float film) {
@@ -200,7 +212,7 @@ vec4 penRibbon(float s, float q, float w, float L, float seed, float pr) {
   if (s < 0.0) d = length(vec2(s / w, q));
   else if (s > L) d = length(vec2((s - L) / w, q));
   float edge = clamp(0.95 * swell * wf, 0.55, 1.02);
-  float aa = max(fwidth(d), 1e-4);
+  float aa = max(fwidth(d), 1e-4) * (1.0 + uSoft * 5.0);
   float line = 1.0 - smoothstep(edge - aa, edge + aa * 0.65, d);
   if (line <= 0.0) discard;
 
@@ -255,7 +267,7 @@ vec4 ribbon() {
   float rag = 0.62 * n1(sc / max(2.2, w * 0.9), seed + (q > 0.0 ? 1.7 : 6.1))
             + 0.38 * n1(sc / max(1.0, w * 0.38), seed + (q > 0.0 ? 13.3 : 21.7));
   float edge = 1.0 - 0.16 * (0.5 + 0.5 * rag) * ragScale;
-  float aa = max(fwidth(d), 1e-4);
+  float aa = max(fwidth(d), 1e-4) * (1.0 + uSoft * 5.0);
   float cov = 1.0 - smoothstep(edge - aa, edge + aa * 0.55, d);
   if (cov <= 0.0) discard;
 
@@ -306,7 +318,7 @@ vec4 ribbon() {
 }
 
 /** One pass of directional crayon hatching: overlapping wax ribbons with lanes & tooth. */
-vec4 hatchPass(vec4 acc, int pass, bool isCross, float seed, float base, float lw, float gap, float dl, float k, float pr, float vary, bool radial) {
+vec4 hatchPass(vec4 acc, int pass, bool isCross, float seed, float base, float lw, float gap, float dl, float k, float pr, float vary, bool radial, float skip) {
   float h0 = hash1(seed, float(pass) + 0.5);
   float along;
   float across;
@@ -317,8 +329,11 @@ vec4 hatchPass(vec4 acc, int pass, bool isCross, float seed, float base, float l
   } else {
     float ang = base + (isCross ? radians(62.0 + 20.0 * h0) : radians((h0 - 0.5) * 16.0));
     vec2 dir = vec2(cos(ang), sin(ang));
-    along = dot(v_p, dir);
-    across = dot(v_p, vec2(-dir.y, dir.x));
+    // a hand does not hatch with a ruler: the lines waver and fan a little across the shape
+    vec2 wq = v_p / (gap * 16.0) + seed * 0.13 + float(pass) * 3.7;
+    vec2 pw = v_p + gap * 1.4 * vec2(n2(wq), n2(wq + 7.31));
+    along = dot(pw, dir);
+    across = dot(pw, vec2(-dir.y, dir.x));
   }
   float g = gap * (isCross ? 1.42 : 1.0);
   float hw = 0.5 * lw * (isCross ? 0.72 : pass == 0 ? 1.02 : 0.82);
@@ -326,13 +341,15 @@ vec4 hatchPass(vec4 acc, int pass, bool isCross, float seed, float base, float l
   float pp = pr * (isCross ? 0.66 : pass == 0 ? 0.94 : 0.76);
   float cell = across / g + h0 * 7.0;
   float j0 = floor(cell);
-  float aa = max(fwidth(across), 1e-4);
+  float aa = max(fwidth(across), 1e-4) * (1.0 + uSoft * 5.0);
   float best = 0.0;
   float bj = j0;
   float bd = 1.0;
   float bSign = 0.0;
   for (int n = -1; n <= 1; n++) {
     float j = j0 + float(n);
+    // some lines are left out, more of them where the light falls: the paper breathes
+    if (hash1(j * 2.3 + seed, float(pass) + 9.0) < skip) continue;
     float hj = hash1(j + seed * 13.0, float(pass) * 7.0 + 1.0);
     float hb = hash1(j - seed * 3.0, float(pass) * 5.0 + 2.0);
     float c = j + 0.5 + (hj - 0.5) * 0.36;
@@ -392,6 +409,13 @@ vec4 fillTool() {
   float pr = float(v_m0.x) / 100.0;
   float vary = float(v_m1.y) / 1000.0;
   float under = float(v_m1.z) / 255.0;
+  // modelled by the drawing's light: k runs from the side facing it (0) to the far side (1)
+  float lit = float(v_m1.w) / 255.0;
+  float sh = lit > 0.0 ? k : 0.5;
+  if (lit > 0.0) {
+    pr *= mix(1.0, 0.62 + 0.78 * sh, lit);
+    under *= mix(1.0, 0.72 + 0.5 * sh, lit);
+  }
   if (radial) lw = gap / 0.62;
   vec4 acc = vec4(0.0);
   vec3 mixc = mix(v_colA.rgb, v_colB, k);
@@ -410,7 +434,14 @@ vec4 fillTool() {
   }
   for (int i = 0; i < 4; i++) {
     if (i >= passes + (cross ? 1 : 0)) break;
-    acc = hatchPass(acc, i, cross && i == passes, seed, base, lw, gap, dl, k, pr, vary, radial);
+    float skip = (i == 0 ? 0.03 : 0.08) + 0.24 * lit * (1.0 - sh);
+    acc = hatchPass(acc, i, cross && i == passes, seed, base, lw, gap, dl, k, pr, vary, radial, skip);
+  }
+  if (lit > 0.0 && !cross && !radial && passes < 3) {
+    // the side away from the light gets a cross pass, and the shadow is cooler
+    float w = lit * smoothstep(0.55, 0.95, sh);
+    if (w > 0.01) acc = hatchPass(acc, passes, true, seed, base, lw, gap, dl, k, pr * w * 1.15, vary, radial, 0.06);
+    acc.rgb *= mix(vec3(1.0), vec3(0.86, 0.87, 0.95), lit * smoothstep(0.45, 1.0, sh));
   }
   float a = v_colA.a;
   return acc * a;
@@ -453,7 +484,22 @@ void main() {
   float a = uFade;
   if (uReveal < 0.999) {
     float birth = v_bwlk.x + n2(v_p * 0.05) * 0.018 + n2(v_p * 0.21) * 0.008;
-    a *= 1.0 - smoothstep(uReveal - 0.02, uReveal + 0.004, birth);
+    if (uVeil.w > 0.5) {
+      // a veil comes apart stroke by stroke, last laid first gone, but sooner in the
+      // middle of the portal than at its edge, through a front frayed at a small
+      // scale; just before a stroke goes it pales toward the air behind it
+      float r = clamp(length(v_p - uVeil.xy) / max(1.0, uVeil.z), 0.0, 1.0);
+      float nz = 0.5 + 0.5 * n2(v_p * 0.09 - 7.7);
+      float v = 0.58 * birth + 0.3 * (1.0 - r * r) + 0.12 * nz;
+      // stretched a little so that nothing is gone at the very start and all is gone at the end
+      float rv = uReveal * 1.08 - 0.04;
+      float keep = 1.0 - smoothstep(rv - 0.03, rv + 0.005, v);
+      float front = smoothstep(rv - 0.1, rv, v);
+      c.rgb = mix(c.rgb, uVeilTo * c.a, front * 0.35);
+      a *= keep;
+    } else {
+      a *= 1.0 - smoothstep(uReveal - 0.02, uReveal + 0.004, birth);
+    }
   }
   // Tactile wax relief & pressed paper fiber shading (kept gentler on crisp pen ink & radial lights)
   if (tool != 4u) {
@@ -477,6 +523,14 @@ void main() {
   }
   float g = float(v_m0.z) / 255.0;
   if (g > 0.0) c.rgb *= 1.0 + g * uFlick * (0.75 + 0.25 * n2(v_p * 0.03 + uTime * 1.6));
+  if (uHaze.a > 0.0) {
+    // aerial perspective: further is paler, flatter and nearer the colour of the air
+    vec3 un = c.rgb / max(0.002, c.a);
+    float l = dot(un, vec3(0.299, 0.587, 0.114));
+    un = mix(un, vec3(l), uHaze.a * 0.45);
+    un = mix(un, uHaze.rgb, uHaze.a);
+    c.rgb = un * c.a;
+  }
   frag = c * a;
 }
 `;

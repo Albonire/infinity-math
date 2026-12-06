@@ -16,6 +16,7 @@ import {
   childAffine,
   clamp01,
   depthScale,
+  driftFor,
   driftSpeed,
   layerAffine,
   lodStart,
@@ -38,8 +39,8 @@ import { GLMesh, StrokeRenderer } from './stroke/renderer';
 import type { RenderJob } from './worker';
 
 const COUNT = ERAS.length;
-/** Drawings per second at the fastest point of the drift. */
-const DRIFT = 0.115;
+/** The drift, set so that a step of the usual ratio takes about 22 seconds. */
+const DRIFT = driftFor(22, 6.5);
 /** f at which the tag switches to the next drawing (it fills the screen by then). */
 const SWITCH_AT = 0.8;
 /** Portals open once the camera is this far into a step. */
@@ -54,6 +55,10 @@ interface SceneState {
   meta: SceneMeta | null;
   shape: Shape | null;
   paper: [number, number, number];
+  /** The air of the drawing, 0..1. */
+  haze: [number, number, number];
+  /** How far from the portal's centre its veil reaches, in drawing units. */
+  veilR: number;
   /** lod -> layer -> texture. A lod present with no layers means "done, nothing to draw". */
   lods: Map<number, Map<number, GLTex>>;
   aux: Map<number, GLTex>;
@@ -100,6 +105,10 @@ export class ZoomView {
   private jobId = 0;
   private z: number;
   private target: number;
+  /** How far into its step the drawing in view is, this frame. */
+  private viewF = 0;
+  /** A step asked for by hand is under way. */
+  private stepping = false;
   private paused: boolean;
   private reducedMotion: boolean;
   private intro = 0.2;
@@ -154,7 +163,7 @@ export class ZoomView {
     this.paused = opts.paused;
     this.reducedMotion = opts.reducedMotion;
     if (this.reducedMotion) this.intro = 1;
-    this.scenes = ERAS.map(() => ({ meta: null, shape: null, paper: rgb(DEFAULT_PAPER), lods: new Map(), aux: new Map(), windows: [], meshes: new Map() }));
+    this.scenes = ERAS.map(() => ({ meta: null, shape: null, paper: rgb(DEFAULT_PAPER), haze: rgb(DEFAULT_PAPER), veilR: 1, lods: new Map(), aux: new Map(), windows: [], meshes: new Map() }));
     this.wantStroke = opts.engine !== 'raster';
     this.film = opts.film !== false;
 
@@ -225,6 +234,8 @@ export class ZoomView {
 
   setPaused(paused: boolean): void {
     this.paused = paused;
+    // stop where the picture is now, not where the drift was heading
+    if (paused) this.target = this.z;
   }
 
   setReducedMotion(reduced: boolean): void {
@@ -255,7 +266,10 @@ export class ZoomView {
 
   /** Smoothly travel to the next or previous whole drawing. */
   step(dir: 1 | -1): void {
-    this.target = dir > 0 ? Math.floor(this.target + 1e-3) + 1 : Math.ceil(this.target - 1e-3) - 1;
+    // from where the picture is, not from where it was heading, so a step answers at once
+    const from = this.z;
+    this.target = dir > 0 ? Math.floor(from + 1e-3) + 1 : Math.ceil(from - 1e-3) - 1;
+    this.stepping = true;
   }
 
   dispose(): void {
@@ -313,10 +327,13 @@ export class ZoomView {
     const b = wrapIndex(base, COUNT);
     const at = (d: number) => wrapIndex(b + d, COUNT);
     const hi = (i: number) => this.lodsOf(i).filter((l) => l > 0).map((l) => [i, l] as [number, number]);
+    // while the camera is still on its way to the target, what it shows now stays
+    const zb = wrapIndex(Math.floor(this.z), COUNT);
+    const now: Array<[number, number]> = zb === b ? [] : [[zb, 0], [wrapIndex(zb + 1, COUNT), 0]];
     if (this.isSoftGL) {
       const list: Array<[number, number]> = [[b, 0], [at(1), 0]];
       if (f > 0.15) list.push(...hi(b));
-      return list;
+      return [...now, ...list];
     }
     const list: Array<[number, number]> = [[b, 0], [at(1), 0], ...hi(b), [at(2), 0]];
     if (f > 0.5) list.push(...hi(at(1)));
@@ -325,7 +342,7 @@ export class ZoomView {
     if (prevTop !== undefined && f < 0.2) list.push([at(-1), prevTop]);
     if (f <= 0.5) list.push(...hi(at(1)));
     list.push([at(3), 0]);
-    return list;
+    return [...now, ...list];
   }
 
   private schedule(): void {
@@ -436,7 +453,10 @@ export class ZoomView {
       if (!s.meta) {
         s.meta = a.meta;
         s.paper = rgb(a.meta.paper);
+        s.haze = rgb(a.meta.atmos.haze);
         if (a.meta.hole.length >= 3) s.shape = this.be.shape(a.meta.hole);
+        const { px, py } = LINKS[a.index];
+        s.veilR = 1.25 * a.meta.hole.reduce((r, [x, y]) => Math.max(r, Math.hypot(x - px, y - py)), 60);
         const order = a.meta.layers.filter((l) => !l.veil);
         const n = Math.max(1, order.length);
         s.windows = a.meta.layers.map((l) => {
@@ -534,16 +554,18 @@ export class ZoomView {
     const { base, f } = splitProgress(this.target);
     const b = wrapIndex(base, COUNT);
     const ready = this.has(b, 0) && this.has(wrapIndex(base + 1, COUNT), 0);
-    if (!this.paused && ready && this.intro >= 1) this.target += dt * driftSpeed(f, DRIFT);
+    if (!this.paused && ready && this.intro >= 1) this.target += dt * driftSpeed(f, DRIFT, LINKS[b].k);
     if (this.has(wrapIndex(Math.floor(this.z), COUNT), 0) && this.intro < 1) this.intro = Math.min(1, this.intro + dt * (this.isSoftGL ? 0.9 : 0.24));
 
     const prevZ = this.z;
     if (this.reducedMotion) {
       this.z = this.target;
     } else {
-      const k = 1 - Math.exp(-dt * 3.6);
+      // a step asked for by hand travels quicker than the drift catches up
+      const k = 1 - Math.exp(-dt * (this.stepping ? 5.2 : 3.6));
       this.z += (this.target - this.z) * k;
       if (Math.abs(this.target - this.z) < 1e-5) this.z = this.target;
+      if (Math.abs(this.target - this.z) < 0.01) this.stepping = false;
     }
     // the nearest layers lean with the pointer, and drift a little on their own,
     // as if the picture were held in a hand that is never quite still
@@ -649,6 +671,7 @@ export class ZoomView {
     if (!S.meta || !S.lods.has(0)) return;
     const X = baseAffine(W, H, f, LINKS[b]);
     const m = Math.pow(LINKS[b].k, f);
+    this.viewF = f;
     this.drawScene(b, X, m, this.intro, f, 0, 0);
 
     // the near frame of the previous drawing is still passing the camera
@@ -707,6 +730,8 @@ export class ZoomView {
     let reveal = 1;
     if (spec.veil) reveal = (1 - ramp(f, spec.undraw[0], spec.undraw[1])) * (a < 1 ? ramp(a, 0.5, 0.86) : 1);
     else if (a < 1) reveal = ramp(a, S.windows[li][0], S.windows[li][1]);
+    // some layers wait for the camera: they draw themselves in as it comes near
+    if (spec.enter) reveal = Math.min(reveal, ramp(f, spec.enter[0], spec.enter[1]));
     if (reveal <= 0) return;
     let fade = 1;
     if (sc > 6) fade *= 1 - smoothstep(6, 12, sc);
@@ -722,8 +747,24 @@ export class ZoomView {
       const t = this.time;
       const flick = this.reducedMotion ? 0 : 0.085 * (Math.sin(t * 8.3) + 0.6 * Math.sin(t * 4.7 + 1) + 0.4 * Math.sin(t * 13.9 + 2));
       const be = this.be as GLCompositor;
+      const veil = spec.veil && reveal < 0.999 ? this.veilOf(i) : undefined;
       this.sr.draw(
-        { mesh, aff, pivot: spec.anim?.pivot ?? [0, 0], angle: pose.angle, move: pose.move, reveal, fade: fade * pose.show, wind: this.reducedMotion ? 0 : 1, flick, extend: depth > 0 && !spec.anim ? { pad: PAD, apron: APRON } : undefined },
+        {
+          mesh,
+          aff,
+          pivot: spec.anim?.pivot ?? [0, 0],
+          angle: pose.angle,
+          bend: spec.anim?.bend,
+          move: pose.move,
+          reveal,
+          fade: fade * pose.show,
+          wind: this.reducedMotion ? 0 : 1,
+          flick,
+          extend: depth > 0 && !spec.anim ? { pad: PAD, apron: APRON } : undefined,
+          haze: this.hazeOf(i, spec.rho, f, depth),
+          soft: this.softOf(spec.rho, sc / m, depth),
+          veil,
+        },
         be.W,
         be.H
       );
@@ -778,6 +819,54 @@ export class ZoomView {
       flick,
       extend,
     });
+  }
+
+  // ------------------------------------------------------------------ air and focus
+
+  /**
+   * The air between the camera and a layer. Far layers sink into the drawing's own
+   * air; a drawing first seen through a portal wears the air of the one around it,
+   * and loses it as it grows; and a drawing about to be left takes on a little of
+   * the air of the next, so the two meet halfway.
+   */
+  private hazeOf(i: number, rho: number, f: number, depth: number): [number, number, number, number] | undefined {
+    const parts: Array<[[number, number, number], number]> = [];
+    const far = clamp01((1 - rho) / 0.6);
+    if (far > 0) parts.push([this.scenes[i].haze, 0.34 * Math.pow(far, 1.2)]);
+    if (depth > 0) parts.push([this.scenes[wrapIndex(i - 1, COUNT)].haze, 0.45 * (1 - smoothstep(OPEN_AT, 0.8, this.viewF))]);
+    else if (f > 0.55) parts.push([this.scenes[wrapIndex(i + 1, COUNT)].haze, 0.18 * smoothstep(0.55, 1, f)]);
+    let keep = 1;
+    let w = 0;
+    const c: [number, number, number] = [0, 0, 0];
+    for (const [col, amt] of parts) {
+      if (amt <= 0.002) continue;
+      keep *= 1 - amt;
+      w += amt;
+      for (let j = 0; j < 3; j++) c[j] += col[j] * amt;
+    }
+    if (w <= 0) return undefined;
+    return [c[0] / w, c[1] / w, c[2] / w, 1 - keep];
+  }
+
+  /**
+   * How far out of focus a layer is. The far distance is a little soft; what is
+   * near stays sharp while it faces the camera and softens as it rushes past the
+   * lens; and a drawing seen deep in a portal is soft until the camera nears it.
+   */
+  private softOf(rho: number, grow: number, depth: number): number {
+    if (this.reducedMotion) return 0;
+    let soft = clamp01((1 - rho - 0.15) * 1.6) * 0.5;
+    if (rho > 1) soft = Math.max(soft, 0.7 * smoothstep(1.8, 4, grow));
+    if (depth > 0) soft = Math.max(soft, 0.4 * (1 - smoothstep(OPEN_AT, 0.7, this.viewF)));
+    return soft;
+  }
+
+  /** A portal's veil dissolves from its middle toward the air of the drawing behind it. */
+  private veilOf(i: number): { x: number; y: number; r: number; to: [number, number, number] } {
+    const S = this.scenes[i];
+    const N = this.scenes[wrapIndex(i + 1, COUNT)];
+    const to: [number, number, number] = [0, 1, 2].map((j) => N.paper[j] * 0.7 + N.haze[j] * 0.3) as [number, number, number];
+    return { x: LINKS[i].px, y: LINKS[i].py, r: S.veilR, to };
   }
 
   // ------------------------------------------------------------------ puppets
