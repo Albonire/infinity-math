@@ -38,7 +38,7 @@ export const ERAS: readonly Era[] = [
     when: 'c. 1800 a. C.',
     title: 'Babilonia: la escuela de escribas',
     story:
-      'En las escuelas de escribas se calculaba en base 60, y de ahí vienen nuestros 60 minutos y 360 grados. La tablilla YBC 7289 muestra un cuadrado con sus diagonales y una aproximación de la raíz de 2 con un error menor que una millonésima. La tablilla Plimpton 322 enumera ternas pitagóricas como 119, 120 y 169, más de mil años antes de Pitágoras.',
+      'En las escuelas de escribas se calculaba en base 60, y de ahí vienen nuestros 60 minutos y 360 grados. La tablilla YBC 7289 muestra un cuadrado con sus diagonales y una aproximación de la raíz de 2 con un error menor que una millonésima. La tablilla Plimpton 322 da, fila por fila, el lado corto y la diagonal de triángulos rectángulos, como 119 y 169 (el otro lado es 120), más de mil años antes de Pitágoras.',
     people: 'Escribas y aprendices de la época paleobabilónica',
     alt: 'Patio de una escuela de escribas junto al Éufrates, con un zigurat al fondo. Un maestro señala una gran tablilla de arcilla con las filas de Plimpton 322 escritas en cuñas; una aprendiz sostiene la tablilla redonda YBC 7289 y un niño copia signos; hay palmeras y tablillas secándose al sol.',
     portal: { x: 0, y: -140 },
@@ -62,7 +62,7 @@ export const ERAS: readonly Era[] = [
     story:
       'En Alejandría, Euclides reunió la geometría de su tiempo en los Elementos: trece libros que parten de definiciones y postulados y lo demuestran todo paso a paso. Allí está la prueba de que hay infinitos números primos. Fue libro de texto durante más de dos mil años.',
     people: 'Euclides y sus estudiantes',
-    alt: 'Patio de columnas en Alejandría, con el faro al fondo. Sobre una tabla de arena está trazada la primera proposición de los Elementos: un triángulo equilátero construido con dos círculos, con el enunciado en griego. Euclides sostiene un compás y dos estudiantes leen un rollo; en primer plano hay un ábaco de piedras.',
+    alt: 'Patio de columnas en Alejandría; al fondo, el faro todavía en obra, con andamios y una grúa. Sobre una tabla de arena está trazada la primera proposición de los Elementos: un triángulo equilátero construido con dos círculos, con el enunciado en griego. Euclides sostiene un compás y dos estudiantes leen un rollo; en primer plano hay un ábaco de piedras.',
     portal: { x: 0, y: -60 },
     ratio: 6.5,
   },
@@ -84,7 +84,7 @@ export const ERAS: readonly Era[] = [
     story:
       'En la Casa de la Sabiduría de Bagdad, Al-Juarismi escribió un libro para resolver ecuaciones «completando y equilibrando». De la palabra al-jabr viene «álgebra», y de su nombre latinizado viene «algoritmo». Sus libros llevaron a Europa las cifras indias que hoy usamos.',
     people: 'Al-Juarismi y estudiosos de la Casa de la Sabiduría',
-    alt: 'Biblioteca de la Casa de la Sabiduría con arcos de herradura de dovelas bicolores. El arco central está cerrado por una celosía con una estrella de ocho puntas y por los laterales se ve el Tigris de noche. Al-Juarismi escribe x² + 10x = 39 junto a una balanza, un astrónomo sostiene un astrolabio, un alumno escucha sentado y en primer plano hay una fuente.',
+    alt: 'Biblioteca de la Casa de la Sabiduría con arcos apuntados de ladrillo y estuco tallado. El arco central está cerrado por una celosía con una estrella de ocho puntas y por los laterales se ve el Tigris de noche. Al-Juarismi escribe x² + 10x = 39 junto a una balanza, un astrónomo sostiene un astrolabio, un alumno escucha sentado y en primer plano hay una fuente.',
     portal: { x: 0, y: -90 },
     ratio: 6.5,
   },
@@ -106,7 +106,7 @@ export const ERAS: readonly Era[] = [
     story:
       'Con Cambridge cerrada por la peste, el joven Isaac Newton trabajó en la granja de su familia. Allí desarrolló su método de las fluxiones, el cálculo, y empezó a separar la luz blanca en colores con prismas. Leibniz llegó al cálculo por su cuenta hacia 1675 y lo publicó primero, en 1684. Lo de la manzana es una anécdota que Newton contó de mayor.',
     people: 'Isaac Newton',
-    alt: 'Habitación de Newton en Woolsthorpe. La ventana tiene las contraventanas cerradas salvo un agujero redondo; el rayo de sol cruza el cuarto, atraviesa un prisma y pinta los colores en la pared. Newton escribe sentado junto a una vela; por otra ventana se ve el manzano, arde la chimenea, duerme un gato y en primer plano está su telescopio reflector.',
+    alt: 'Habitación de Newton en Woolsthorpe. La ventana tiene las contraventanas cerradas salvo un agujero redondo; el rayo de sol cruza el cuarto, atraviesa un prisma y pinta los colores en la pared. Newton escribe sentado junto a una vela; por otra ventana se ve el manzano, arde la chimenea, duerme un gato y en primer plano hay lentes, un segundo prisma y una pila de libros.',
     portal: { x: -120, y: -130 },
     ratio: 7,
   },
@@ -115,9 +115,9 @@ export const ERAS: readonly Era[] = [
     when: '1736',
     title: 'Königsberg: los siete puentes',
     story:
-      'Los vecinos de Königsberg se preguntaban si se podía pasear cruzando cada uno de sus siete puentes una sola vez. Leonhard Euler, desde San Petersburgo, demostró que no: basta contar cuántos puentes llegan a cada zona de tierra. Así nació la teoría de grafos.',
+      'Los vecinos de Königsberg se preguntaban si se podía pasear cruzando cada uno de sus siete puentes una sola vez. Leonhard Euler, desde San Petersburgo, demostró que no: basta contar cuántos puentes llegan a cada zona de tierra. Euler razonó sobre un mapa, sin dibujar ningún grafo, pero así nació la teoría de grafos: el dibujo de puntos y líneas llegó un siglo y medio después.',
     people: 'Vecinos de Königsberg y, en su artículo, Leonhard Euler',
-    alt: 'Königsberg desde una terraza: el río Pregel rodea la isla del Kneiphof, con la catedral y la universidad, y siete puentes marcados de la a a la g por los que pasea la gente. En la terraza unos vecinos discuten el problema y sobre un escritorio está el artículo de Euler, con el grafo de cuatro puntos, A, B, C y D, y siete líneas.',
+    alt: 'Königsberg desde una terraza: el río Pregel rodea la isla del Kneiphof, con la catedral y la universidad, y siete puentes marcados de la a a la g por los que pasea la gente. En la terraza unos vecinos discuten el problema y sobre un escritorio está el artículo de Euler, con su mapa: las zonas de tierra A, B, C y D, los puentes de la a a la g y su cuenta de puentes por zona.',
     portal: { x: -40, y: -40 },
     ratio: 6.5,
   },

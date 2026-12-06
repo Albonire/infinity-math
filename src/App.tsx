@@ -10,7 +10,18 @@ const WHEEL_MAX = 0.35;
 /** Drag distance (in CSS pixels) that moves one drawing. */
 const DRAG_PER_DRAWING = 250;
 
-function readParams(): { era: number; paused: boolean } {
+interface Params {
+  era: number;
+  paused: boolean;
+  /** Fixed depth and clock for reproducible pictures: ?freeze=1&z=3.4&t=2. */
+  freeze: { z: number; t: number } | null;
+  /** Show the frame-time and memory overlay: ?stats=1. */
+  stats: boolean;
+  /** Which drawing engine: ?engine=stroke tries the GPU stroke engine. */
+  engine: 'raster' | 'stroke';
+}
+
+function readParams(): Params {
   const q = new URLSearchParams(window.location.search);
   const raw = q.get('era');
   let era = 0;
@@ -21,7 +32,13 @@ function readParams(): { era: number; paused: boolean } {
     else if (Number.isInteger(n) && n >= 0 && n < ERAS.length) era = n;
   }
   const p = q.get('paused');
-  return { era, paused: p === '1' || p === 'true' };
+  const on = (k: string) => q.get(k) === '1' || q.get(k) === 'true';
+  const num = (k: string, d: number) => {
+    const v = Number(q.get(k));
+    return q.get(k) !== null && Number.isFinite(v) ? v : d;
+  };
+  const freeze = on('freeze') ? { z: num('z', era), t: num('t', 0) } : null;
+  return { era, paused: p === '1' || p === 'true' || !!freeze, freeze, stats: on('stats'), engine: q.get('engine') === 'stroke' ? 'stroke' : 'raster' };
 }
 
 function prefersReducedMotion(): boolean {
@@ -46,7 +63,7 @@ export default function App() {
     const view = new ZoomView(
       canvas,
       { onEra: setEra, onLoading: setLoading },
-      { era: initial.era, paused: initial.paused || prefersReducedMotion(), reducedMotion: prefersReducedMotion() }
+      { era: initial.era, paused: initial.paused || prefersReducedMotion(), reducedMotion: prefersReducedMotion(), freeze: initial.freeze, engine: initial.engine }
     );
     viewRef.current = view;
     // exposed in development only, so browser checks can read the renderer and memory
@@ -186,6 +203,8 @@ export default function App() {
         <p>un viaje sin fin por la historia de los números</p>
       </header>
 
+      {initial.stats && <Stats view={viewRef} />}
+
       {loading && (
         <div className="loading" role="status">
           Dibujando
@@ -260,5 +279,24 @@ export default function App() {
         </div>
       )}
     </main>
+  );
+}
+
+/** A small corner readout of frame time, for checking performance on real devices. */
+function Stats({ view }: { view: React.RefObject<ZoomView | null> }) {
+  const [text, setText] = useState('');
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      const st = view.current?.stats;
+      if (!st) return;
+      const mem = (performance as { memory?: { usedJSHeapSize: number } }).memory;
+      setText(`${st.fps.toFixed(0)} fps · ${st.ms.toFixed(1)} ms · p95 ${st.p95.toFixed(1)} ms${mem ? ` · ${(mem.usedJSHeapSize / 1048576).toFixed(0)} MB` : ''}`);
+    }, 500);
+    return () => window.clearInterval(id);
+  }, [view]);
+  return (
+    <div className="stats" aria-hidden="true">
+      {text}
+    </div>
   );
 }

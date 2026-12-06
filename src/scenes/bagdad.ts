@@ -1,8 +1,8 @@
-import { Pt, circle, ellipse, rect, smooth, spline } from '../engine/geom';
+import { Pt, arc, circle, ellipse, rect, smooth, spline } from '../engine/geom';
 import { C, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
 import { TAU, rng } from '../engine/rng';
-import { archShape, lantern, rug, shelf, stool, table } from '../kit/build';
+import { archShape, bricks, lantern, rug, shelf, stool, table } from '../kit/build';
 import { disc, stars, water } from '../kit/nature';
 import { person } from '../kit/people';
 import { astrolabe, balance, book } from '../kit/props';
@@ -15,51 +15,34 @@ const P = portalOf(ID);
 const FLOOR = 150;
 const ARCH_W = 340;
 
-/** The great horseshoe arch: its circle is centred on the portal. */
-const ARCH: Pt[] = archShape(P.x, FLOOR, ARCH_W, FLOOR - P.y + ARCH_W / 2, 'horseshoe');
-const SIDE: Array<{ x: number; shape: Pt[] }> = [-560, 560].map((x) => ({ x, shape: archShape(x, FLOOR, 250, 470, 'horseshoe') }));
-
-function tiles(p: Painter, shape: Pt[], a: string, b: string, step = 60): void {
-  p.fill(shape, a, { w: 14, p: 1, angle: 10 });
-  let x0 = Infinity;
-  let y0 = Infinity;
-  let x1 = -Infinity;
-  let y1 = -Infinity;
-  for (const [x, y] of shape) {
-    x0 = Math.min(x0, x);
-    y0 = Math.min(y0, y);
-    x1 = Math.max(x1, x);
-    y1 = Math.max(y1, y);
-  }
-  p.clip(shape, () => {
-    for (let y = y0; y < y1 + step; y += step) {
-      for (let x = x0; x < x1 + step; x += step) {
-        const star: Pt[] = [];
-        for (let k = 0; k < 16; k++) {
-          const ang = (k / 16) * TAU;
-          const rr = k % 2 === 0 ? step * 0.42 : step * 0.24;
-          star.push([x + Math.cos(ang) * rr, y + Math.sin(ang) * rr]);
-        }
-        p.fill(star, b, { w: 4, p: 1, passes: 1, under: 0.8 });
-        p.outline(star, { w: 1.2, p: 0.55 });
-      }
-    }
-  });
-}
+/**
+ * The great pointed arch, springing level with the portal. Abbasid Baghdad built in
+ * fired brick dressed with carved stucco; striped horseshoe arches belong to Córdoba.
+ */
+const ARCH: Pt[] = archShape(P.x, FLOOR, ARCH_W, FLOOR - P.y + ARCH_W / 2, 'pointed');
+const SIDE: Array<{ x: number; shape: Pt[] }> = [-560, 560].map((x) => ({ x, shape: archShape(x, FLOOR, 250, 470, 'pointed') }));
 
 function nightView(p: Painter): void {
   p.bands(rect(-820, -620, 1640, 700), [{ t: 0, color: C.midnight }, { t: 0.6, color: C.night }, { t: 1, color: C.indigo }], { w: 18, angle: 5, axis: 90 });
   stars(p, { x0: -820, y0: -620, x1: 820, y1: -200 }, 60, 'bag-stars');
   disc(p, 440, -400, 50, C.butter, C.wheat, { craters: true });
   water(p, rect(-820, -120, 1640, 290), [{ t: 0, color: C.indigo }, { t: 1, color: C.night }], { region: { x0: -800, x1: 800, y0: -110, y1: 60 }, ripples: 30, glints: C.butter, seed: 'tigris' });
-  // city on the far bank: domes and a minaret
-  for (let i = 0; i < 10; i++) {
-    const x = -760 + i * 170;
-    p.fill(rect(x, -200, 110, 80), C.dusk, { w: 8, p: 0.9, passes: 1 });
-    p.fill(ellipse(x + 55, -200, 40, 34, 20).filter(([, y]) => y <= -200), C.dusk, { w: 6, p: 0.9, passes: 1 });
-    p.dot(x + 30, -165, 5, C.butter);
+  // the Round City on the far bank: its wall and towers, and the green dome of the palace
+  const wallTop = -170;
+  p.fill(rect(-820, wallTop, 1640, 50), C.dusk, { w: 8, p: 0.9, passes: 1 });
+  for (let x = -800; x < 820; x += 22) p.fill(rect(x, wallTop - 10, 12, 12), C.dusk, { w: 4, p: 0.9, passes: 1 });
+  for (let x = -760; x < 820; x += 190) {
+    p.fill(rect(x - 22, wallTop - 34, 44, 84), shade(C.dusk, -0.08), { w: 6, p: 0.9, passes: 1 });
+    p.fill(ellipse(x, wallTop - 34, 22, 10, 14).filter(([, y]) => y <= wallTop - 34), shade(C.dusk, -0.08), { w: 4, p: 0.9, passes: 1 });
   }
-  p.fill(rect(120, -360, 34, 240), C.dusk, { w: 6, p: 0.9, passes: 1 });
+  for (let i = 0; i < 7; i++) p.dot(-700 + i * 230 + (i % 2) * 40, wallTop + 18, 4, C.butter);
+  const drum = rect(-640, -250, 160, 80);
+  p.fill(drum, C.dusk, { w: 8, p: 0.9, passes: 1 });
+  const dome = ellipse(-560, -250, 92, 84, 28).filter(([, y]) => y <= -250);
+  p.fill(dome, C.teal, { w: 8, p: 0.9, passes: 1, angle: 70 });
+  p.glaze(ellipse(-590, -290, 30, 40, 16), C.mint, 0.25);
+  p.wax([[-560, -334], [-560, -370]], C.dusk, { w: 5, p: 1 });
+  for (let k = 0; k < 4; k++) p.dot(-620 + k * 40, -212, 4, C.butter);
 }
 
 /** A turned-wood lattice: beads on a grid with crossed spindles. */
@@ -92,25 +75,63 @@ function mashrabiya(p: Painter, shape: Pt[], R: () => number): void {
   });
 }
 
-/** Alternating red and white voussoirs around an arch (ablaq). */
-function voussoirs(p: Painter, shape: Pt[], width: number): void {
-  // the curved part only, pushed out radially from its centre, so the jambs never spike
-  const arcPts = shape.slice(2, -2);
-  const [a, b, c] = [arcPts[0], arcPts[Math.floor(arcPts.length / 2)], arcPts[arcPts.length - 1]];
-  const d = 2 * (a[0] * (b[1] - c[1]) + b[0] * (c[1] - a[1]) + c[0] * (a[1] - b[1]));
-  const sq = (q: Pt) => q[0] * q[0] + q[1] * q[1];
-  const cx = (sq(a) * (b[1] - c[1]) + sq(b) * (c[1] - a[1]) + sq(c) * (a[1] - b[1])) / d;
-  const cy = (sq(a) * (c[0] - b[0]) + sq(b) * (a[0] - c[0]) + sq(c) * (b[0] - a[0])) / d;
-  const out = arcPts.map(([x, y]) => {
-    const r = Math.hypot(x - cx, y - cy);
-    return [cx + ((x - cx) * (r + width)) / r, cy + ((y - cy) * (r + width)) / r] as Pt;
+/**
+ * A ring of radial bricks around a pointed arch, framed by a band of carved stucco:
+ * bevelled vine scrolls of the kind found at Samarra.
+ */
+function brickArch(p: Painter, shape: Pt[], width: number, seed: string): void {
+  const R = rng('brick-arch', seed);
+  const arcPts = shape.slice(1, -1);
+  const n = arcPts.length;
+  const xs = arcPts.map((q) => q[0]);
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+  const cy = arcPts[0][1];
+  // outward normals from the tangent, turned away from the opening
+  const normal = (i: number): Pt => {
+    const a = arcPts[Math.max(0, i - 1)];
+    const b = arcPts[Math.min(n - 1, i + 1)];
+    let nx = b[1] - a[1];
+    let ny = -(b[0] - a[0]);
+    const l = Math.hypot(nx, ny) || 1;
+    nx /= l;
+    ny /= l;
+    const q = arcPts[i];
+    if (nx * (q[0] - cx) + ny * (q[1] - cy + 1) < 0) {
+      nx = -nx;
+      ny = -ny;
+    }
+    return [nx, ny];
+  };
+  const ring = (d: number): Pt[] => arcPts.map((q, i) => {
+    const [nx, ny] = normal(i);
+    return [q[0] + nx * d, q[1] + ny * d] as Pt;
   });
-  for (let i = 0; i < arcPts.length - 1; i++) {
-    const quad: Pt[] = [arcPts[i], arcPts[i + 1], out[i + 1], out[i]];
-    p.fill(quad, i % 2 ? C.terracotta : C.ivory, { w: 5, p: 1, passes: 1, angle: 60 });
+  const mid = ring(width * 0.62);
+  const out = ring(width);
+  // the bricks: one per segment, each a little different in its firing
+  for (let i = 0; i < n - 1; i++) {
+    const quad: Pt[] = [arcPts[i], arcPts[i + 1], mid[i + 1], mid[i]];
+    const c = shade(i % 3 === 0 ? C.sand : C.wheat, (R() - 0.5) * 0.16);
+    p.fill(quad, c, { w: 5, p: 1, passes: 1, angle: 60, edge: 0 });
+    p.pen([arcPts[i], mid[i]], { ink: 'sepia', w: 1.3, p: 0.6, dots: false });
   }
-  // the springers: a plain block where the arc meets each jamb
-  for (const k of [0, arcPts.length - 1]) p.pen([arcPts[k], out[k]], { ink: 'sepia', w: 2, p: 0.85, dots: false });
+  // the stucco band, with a running scroll and drilled dots
+  for (let i = 0; i < n - 1; i++) {
+    const quad: Pt[] = [mid[i], mid[i + 1], out[i + 1], out[i]];
+    p.fill(quad, C.cream, { w: 5, p: 1, passes: 1, angle: -30, edge: 0 });
+  }
+  const scroll: Pt[] = [];
+  for (let i = 0; i < n; i++) {
+    const [nx, ny] = normal(i);
+    const t = width * (0.81 + 0.12 * Math.sin(i * 1.7));
+    scroll.push([arcPts[i][0] + nx * t, arcPts[i][1] + ny * t]);
+  }
+  p.pen(scroll, { ink: 'sepia', w: 1.4, p: 0.55, dots: false });
+  for (let i = 1; i < n - 1; i += 2) {
+    const [nx, ny] = normal(i);
+    p.dot(arcPts[i][0] + nx * width * 0.81, arcPts[i][1] + ny * width * 0.81, 2.2, 'sepia', 0.6);
+  }
+  p.pen(mid, { ink: 'sepia', w: 1.6, p: 0.75, dots: false });
   p.pen(out, { ink: 'sepia', w: 2, p: 0.85, dots: false });
   p.pen(shape, { ink: 'sepia', w: 2, p: 0.85, dots: false });
 }
@@ -128,8 +149,21 @@ function draw(p: Painter): void {
   const wall: Pt[] = [[-820, FLOOR]];
   for (const s0 of SIDE) wall.push(...s0.shape);
   wall.push([820, FLOOR], [820, -820], [-820, -820]);
-  tiles(p, wall, C.cobalt, C.teal, 80);
-  for (const s0 of SIDE) voussoirs(p, s0.shape, 30);
+  bricks(p, wall, C.wheat, { bw: 56, bh: 22, tint: [C.sand, C.ochre, C.cream], p: 0.4, seed: 'bag-wall' });
+  // a dado of carved stucco panels along the floor, between the arches
+  for (const [x0, x1] of [[-820, -700], [-420, 420], [700, 820]]) {
+    const dado = rect(x0, FLOOR - 120, x1 - x0, 120);
+    p.fill(dado, C.cream, { w: 10, p: 1, passes: 1, angle: 6 });
+    p.clip(dado, () => {
+      for (let x = x0 + 40; x < x1; x += 80) {
+        p.pen(arc(x, FLOOR - 60, 32, 40, 0, TAU, 18), { ink: 'sepia', w: 1.3, p: 0.5, dots: false });
+        p.pen([[x - 26, FLOOR - 60], [x, FLOOR - 98], [x + 26, FLOOR - 60], [x, FLOOR - 22], [x - 26, FLOOR - 60]], { ink: 'sepia', w: 1.1, p: 0.45, dots: false });
+        p.glaze(ellipse(x + 8, FLOOR - 52, 18, 24, 12), C.umber, 0.12);
+      }
+    });
+    p.outline(dado, { ink: 'sepia', w: 1.6, p: 0.7 });
+  }
+  for (const s0 of SIDE) brickArch(p, s0.shape, 30, `side${s0.x}`);
   // calligraphic band
   const band = rect(-820, -560, 1640, 60);
   p.fill(band, C.ivory, { w: 8, p: 1, passes: 1 });
@@ -157,9 +191,9 @@ function draw(p: Painter): void {
   p.layer('veil', { veil: true });
   mashrabiya(p, ARCH, R);
 
-  // the great arch, striped red and white
+  // the great arch: radial brick and a band of carved stucco
   p.layer('rim');
-  voussoirs(p, ARCH, 40);
+  brickArch(p, ARCH, 44, 'great');
   for (const sx of [-1, 1]) {
     const imp = rect(P.x + sx * (ARCH_W / 2 + 20) - 34, P.y + 40, 68, 30);
     p.fill(imp, C.ivory, { w: 5, p: 1, passes: 1 });

@@ -1,13 +1,15 @@
 /// <reference lib="webworker" />
 import caveatUrl from '@fontsource/caveat/files/caveat-latin-600-normal.woff2?url';
 import patrickUrl from '@fontsource/patrick-hand/files/patrick-hand-latin-400-normal.woff2?url';
-import { renderLevel, sceneMeta, Sizes } from './draw';
+import { renderLevel, sceneMeta, Sizes, strokeScene } from './draw';
 
 export interface RenderJob {
   id: number;
   index: number;
   lod: number;
   sizes: Sizes;
+  /** Build triangles for the stroke engine instead of rasterising. */
+  stroke?: boolean;
 }
 
 declare const self: DedicatedWorkerGlobalScope;
@@ -26,9 +28,19 @@ const fontsReady = (async () => {
 const make = (w: number, h: number) => new OffscreenCanvas(w, h);
 
 self.onmessage = async (e: MessageEvent<RenderJob>) => {
-  await fontsReady;
   const job = e.data;
   const t0 = performance.now();
+  if (job.stroke) {
+    try {
+      const { meta, meshes } = strokeScene(job.index);
+      const transfer: Transferable[] = meshes.flatMap((m) => [m.mesh.verts, m.mesh.index.buffer]);
+      self.postMessage({ id: job.id, meta, layers: [], aux: [], meshes, ms: performance.now() - t0 }, transfer);
+    } catch (err) {
+      self.postMessage({ id: job.id, error: String((err as Error)?.stack ?? err) });
+    }
+    return;
+  }
+  await fontsReady;
   try {
     const meta = sceneMeta(job.index, job.sizes, make);
     const out = renderLevel(meta, job.lod, make);

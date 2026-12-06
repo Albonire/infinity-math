@@ -201,7 +201,7 @@ export interface LayerDraw {
   extend?: Box;
 }
 
-function compile(gl: WebGL2RenderingContext, vs: string, fs: string): WebGLProgram {
+export function compile(gl: WebGL2RenderingContext, vs: string, fs: string): WebGLProgram {
   const make = (type: number, src: string) => {
     const s = gl.createShader(type)!;
     gl.shaderSource(s, src);
@@ -217,7 +217,7 @@ function compile(gl: WebGL2RenderingContext, vs: string, fs: string): WebGLProgr
   return p;
 }
 
-function uniforms(gl: WebGL2RenderingContext, p: WebGLProgram, names: string[]): Record<string, WebGLUniformLocation | null> {
+export function uniforms(gl: WebGL2RenderingContext, p: WebGLProgram, names: string[]): Record<string, WebGLUniformLocation | null> {
   const out: Record<string, WebGLUniformLocation | null> = {};
   for (const n of names) out[n] = gl.getUniformLocation(p, n);
   return out;
@@ -279,16 +279,16 @@ export class GLCompositor {
   private lu: Record<string, WebGLUniformLocation | null>;
   private fu: Record<string, WebGLUniformLocation | null>;
   private quad: WebGLVertexArrayObject;
-  private W = 1;
-  private H = 1;
+  W = 1;
+  H = 1;
   time = 0;
   boilK = 0;
   boil = 1;
   lightDir: [number, number, number] = [-0.36, -0.42, 0.83];
   bytes = 0;
 
-  constructor(canvas: HTMLCanvasElement) {
-    const gl = canvas.getContext('webgl2', { antialias: false, stencil: true, alpha: false, depth: false, premultipliedAlpha: true, powerPreference: 'high-performance' });
+  constructor(canvas: HTMLCanvasElement, o: { antialias?: boolean } = {}) {
+    const gl = canvas.getContext('webgl2', { antialias: !!o.antialias, stencil: true, alpha: false, depth: false, premultipliedAlpha: true, powerPreference: 'high-performance' });
     if (!gl) throw new Error('no webgl2');
     this.gl = gl;
     this.layerProg = compile(gl, LAYER_VS, LAYER_FS);

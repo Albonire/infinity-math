@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ERAS, LINKS } from '../data/eras';
-import { Painter } from '../engine/painter';
+import { RasterPainter } from '../engine/painter';
 import { SCENES } from '../scenes';
 import { clearRadius } from '../scenes/types';
 import { clearance, inside, offset } from '../scenes/shapes';
@@ -48,7 +48,7 @@ class FakePath {
 
 function dryLayers(i: number) {
   (globalThis as { Path2D?: unknown }).Path2D ??= FakePath;
-  const p = new Painter(() => fakeCanvas(), { dry: true });
+  const p = new RasterPainter(() => fakeCanvas(), { dry: true });
   SCENES[i].draw(p);
   return p.layers.filter((l) => l.box && l.count > 0);
 }

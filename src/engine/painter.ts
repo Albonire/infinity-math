@@ -150,11 +150,51 @@ interface LayerState {
 }
 
 /** Each mark sweeps over this share of its layer's drawing-in time. */
-const SWEEP = 0.06;
+export const SWEEP = 0.06;
 
 const maskCache = new Map<number, AnyCanvas[]>();
 
-export class Painter {
+/**
+ * What scenes and the kit may call: the raster painter and the stroke painter both
+ * implement it, so every drawing works with either engine.
+ */
+export interface Painter {
+  readonly layerName: string;
+  readonly layerRho: number;
+  readonly layerAnim: Anim | null;
+  layer(name: string, o?: LayerOpts): this;
+  portal(): void;
+  wind(amount: number): void;
+  glow(amount: number): void;
+  with(o: { wind?: number; glow?: number }, fn: () => void): void;
+  wax(pts: Pt[], color: string, o?: { w?: number; p?: number; hand?: number; alpha?: number; seed?: string | number }): void;
+  fill(shape: Pt[], color: string, o?: WaxOpts): void;
+  bands(shape: Pt[], stops: Stop[], o?: WaxOpts & { axis?: number }): void;
+  rings(
+    cx: number,
+    cy: number,
+    stops: Array<{ r: number; color: string }>,
+    o?: { w?: number; p?: number; a0?: number; a1?: number; len?: number; clip?: Pt[]; seed?: string | number }
+  ): void;
+  glaze(shape: Pt[], color: string, alpha: number): void;
+  light(cx: number, cy: number, r: number, color: string, alpha: number): void;
+  spot(x: number, y: number, r: number, color: string, p?: number): void;
+  pen(pts: Pt[], o?: PenOpts): void;
+  outline(shape: Pt[], o?: PenOpts): void;
+  hatch(shape: Pt[], o?: { angle?: number; gap?: number; ink?: Ink | string; w?: number; p?: number; len?: number }): void;
+  dot(x: number, y: number, r: number, ink?: Ink | string, alpha?: number): void;
+  text(
+    str: string,
+    x: number,
+    y: number,
+    o?: { size?: number; ink?: Ink | string; rot?: number; align?: CanvasTextAlign; font?: string; alpha?: number; weight?: number }
+  ): void;
+  /** Filled grid cells, each in its own colour (used for pictures made of cells). */
+  cells(cells: Array<{ x: number; y: number; w: number; h: number; color: string }>, box: Box, sweepAngle?: number): void;
+  clip(shape: Pt[], fn: () => void): void;
+}
+
+export class RasterPainter implements Painter {
   /** Context of the layer being drawn. Only valid while a mark is rasterised. */
   ctx!: Ctx2D;
   /** Device pixels per scene unit at this level of detail. */
@@ -348,7 +388,7 @@ export class Painter {
   private buildMasks(px: number): AnyCanvas[] {
     const S = GRAIN_SIZE;
     const out: AnyCanvas[] = [];
-    // Periodic value noise so the 256 px tile repeats without seams — cold-press cotton tooth.
+    // Periodic value noise so the 256 px tile repeats without seams: a cold-press cotton tooth.
     const octaves = [
       { cell: 2.8, amp: 0.42 },
       { cell: 1.05, amp: 0.36 },
@@ -1026,6 +1066,19 @@ export class Painter {
     });
   }
 
+  cells(cells: Array<{ x: number; y: number; w: number; h: number; color: string }>, box: Box, sweepAngle = 0): void {
+    this.custom(
+      box,
+      (ctx) => {
+        for (const c of cells) {
+          ctx.fillStyle = c.color;
+          ctx.fillRect(c.x, c.y, c.w, c.h);
+        }
+      },
+      sweepAngle
+    );
+  }
+
   custom(box: Box, fn: (ctx: Ctx2D) => void, sweepAngle = 0): void {
     this.next();
     const idx = this.begin(box, 0);
@@ -1095,12 +1148,12 @@ function tracePath(ctx: Ctx2D, pts: Pt[]): void {
   ctx.lineTo(last[0], last[1]);
 }
 
-function project(b: { x0: number; y0: number; x1: number; y1: number }, ux: number, uy: number) {
+export function project(b: { x0: number; y0: number; x1: number; y1: number }, ux: number, uy: number) {
   const vals = [b.x0 * ux + b.y0 * uy, b.x1 * ux + b.y0 * uy, b.x0 * ux + b.y1 * uy, b.x1 * ux + b.y1 * uy];
   return { t0: Math.min(...vals), t1: Math.max(...vals) };
 }
 
-function pickStop(stops: Stop[], t: number, R: () => number): string {
+export function pickStop(stops: Stop[], t: number, R: () => number): string {
   if (stops.length === 1) return stops[0].color;
   if (t <= stops[0].t) return stops[0].color;
   for (let i = 0; i < stops.length - 1; i++) {
@@ -1115,7 +1168,7 @@ function pickStop(stops: Stop[], t: number, R: () => number): string {
 }
 
 /** Low-frequency hand tremor along a path. */
-function wobblePath(pts: Pt[], amp: number, R: () => number): Pt[] {
+export function wobblePath(pts: Pt[], amp: number, R: () => number): Pt[] {
   if (amp <= 0 || pts.length < 3) return pts;
   const f1 = 0.08 + R() * 0.08;
   const f2 = 0.21 + R() * 0.1;
@@ -1135,15 +1188,15 @@ function wobblePath(pts: Pt[], amp: number, R: () => number): Pt[] {
 }
 
 /** Crayon lines are drawn a little fuller than the widths scenes ask for. */
-const LINE_SCALE = 1.3;
+export const LINE_SCALE = 1.3;
 
-function inkOf(ink: Ink | string | undefined, fallback: string): string {
+export function inkOf(ink: Ink | string | undefined, fallback: string): string {
   if (!ink) return fallback;
   return ink in INK ? INK[ink as Ink] : ink;
 }
 
 /** The same polyline moved sideways by d. */
-function offsetLine(pts: Pt[], d: number): Pt[] {
+export function offsetLine(pts: Pt[], d: number): Pt[] {
   return pts.map((p, i) => {
     const a = pts[Math.max(0, i - 1)];
     const b = pts[Math.min(pts.length - 1, i + 1)];
