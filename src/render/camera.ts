@@ -239,5 +239,12 @@ export function animPose(an: Anim | null, t: number): Pose {
     const lid = (c: number) => smoothstep(c - 0.03, c, u) * (1 - smoothstep(c + 0.12, c + 0.16, u));
     out.show = Math.max(lid(0.03), hash01(cycle) < 0.3 ? lid(0.36) : 0);
   }
+  if (an.pulse) {
+    const [period, ph, lo] = an.pulse;
+    const th = TAU * (t / (period * SLOW) + ph);
+    // a slow swell with an uneven second beat, so neighbours never sync up
+    const s = 0.5 - 0.5 * Math.cos(th + 0.6 * Math.sin(0.43 * th + ph * 9));
+    out.show *= lo + (1 - lo) * s * s * (3 - 2 * s);
+  }
   return out;
 }

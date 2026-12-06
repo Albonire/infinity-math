@@ -6,6 +6,7 @@ import { curtain, floor, rug, table } from '../kit/build';
 import { sky } from '../kit/nature';
 import { cat, person } from '../kit/people';
 import { candle, gear } from '../kit/props';
+import { motes } from '../kit/life';
 import { SceneDef, portalOf } from './types';
 import { offset } from './shapes';
 
@@ -246,6 +247,7 @@ function draw(p: Painter): void {
   cat(p, 120, 550, 80, C.ivory, -1);
 
   // ---------------------------------------------------------------- foreground: a chain of cards across the floor
+  motes(p, 'dust', { x0: -760, x1: -420, y0: -420, y1: 120 }, 26, { rho: 1.15, color: C.ivory });
   p.layer('fore', { rho: 1.45 });
   for (let i = 0; i < 14; i++) card(p, -620 + i * 92, 700 + Math.sin(i * 0.9) * 40, 110, Math.cos(i * 0.9) * 0.35, `chain${i}`);
   const hat: Pt[] = [[480, 760], [500, 640], [600, 640], [620, 760]];

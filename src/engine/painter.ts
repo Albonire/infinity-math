@@ -85,6 +85,8 @@ export interface Anim {
   wander?: [number, number, number, number];
   /** Shown only for a moment every so often (eyelids): period (s), phase (0..1). */
   blink?: [number, number];
+  /** Fading slowly in and out (fireflies, dust in a sunbeam): period (s), phase (0..1), lowest opacity. */
+  pulse?: [number, number, number];
 }
 
 export interface LayerOpts {

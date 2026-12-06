@@ -6,6 +6,7 @@ import { floor, house } from '../kit/build';
 import { cloud, sky, tree } from '../kit/nature';
 import { person } from '../kit/people';
 import { book } from '../kit/props';
+import { motes } from '../kit/life';
 import { SceneDef, portalOf } from './types';
 import { offset } from './shapes';
 
@@ -295,6 +296,7 @@ function draw(p: Painter): void {
   p.fill(circle(bx - 10, 420, 18, 14), C.ash, { w: 3, p: 1, passes: 1 });
 
   // ---------------------------------------------------------------- foreground: the desk with an Enigma and his paper
+  motes(p, 'dust', { x0: -700, x1: 700, y0: -560, y1: -250 }, 30, { rho: 1.12, color: C.ivory });
   p.layer('fore', { rho: 1.4 });
   const desk = rect(-860, 600, 1720, 260);
   p.fill(desk, C.umber, { w: 14, p: 1, angle: 2 });

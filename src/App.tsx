@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react';
 import { ERAS } from './data/eras';
 import { ZoomView } from './render/ZoomView';
+import { InkFilters, Lettered } from './ui/hand';
 
 /** Wheel distance (in CSS pixels) that moves one drawing. */
 const WHEEL_PER_DRAWING = 830;
@@ -158,6 +159,7 @@ export default function App() {
 
   return (
     <main className="app">
+      <InkFilters />
       <canvas
         ref={canvasRef}
         className="stage"
@@ -180,13 +182,18 @@ export default function App() {
       </div>
 
       <header className="brand">
-        <h1>Tiempo matemático</h1>
+        <Lettered as="h1" text="Tiempo matemático" />
         <p>un viaje sin fin por la historia de los números</p>
       </header>
 
       {loading && (
         <div className="loading" role="status">
-          Dibujando…
+          Dibujando
+          <span className="dots" aria-hidden="true">
+            <i>.</i>
+            <i>.</i>
+            <i>.</i>
+          </span>
         </div>
       )}
 
@@ -200,7 +207,7 @@ export default function App() {
             aria-expanded={storyOpen}
           >
             <span className="when">{current.when}</span>
-            <span className="title">{current.title}</span>
+            <Lettered className="title" text={current.title} key={current.id} />
             <span className="more">Historia</span>
           </button>
           <div className="controls">
@@ -221,6 +228,7 @@ export default function App() {
               key={e.id}
               type="button"
               className={i === era ? 'dot on' : 'dot'}
+              style={{ '--n': i } as CSSProperties}
               aria-label={`${e.when}: ${e.title}`}
               aria-current={i === era ? 'step' : undefined}
               title={`${e.when} · ${e.title}`}
@@ -240,7 +248,7 @@ export default function App() {
             onClick={(e) => e.stopPropagation()}
           >
             <p className="when">{ERAS[story].when}</p>
-            <h2 id="story-title">{ERAS[story].title}</h2>
+            <Lettered as="h2" id="story-title" text={ERAS[story].title} />
             <p>{ERAS[story].story}</p>
             <p className="people">
               <strong>En el dibujo:</strong> {ERAS[story].people}

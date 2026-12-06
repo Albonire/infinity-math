@@ -6,6 +6,7 @@ import { archShape, curtain, floor, shelf, table } from '../kit/build';
 import { cloud, grassTufts, land, sky, tree } from '../kit/nature';
 import { cat, person } from '../kit/people';
 import { book, candle, prism } from '../kit/props';
+import { motes } from '../kit/life';
 import { SceneDef, portalOf } from './types';
 import { offset } from './shapes';
 
@@ -76,6 +77,7 @@ function draw(p: Painter): void {
   const ny = dx / l;
   const beamShape: Pt[] = [[PIN[0] + nx * 20, PIN[1] + ny * 20], [prismAt[0] + nx * 14, prismAt[1] - 10 + ny * 14], [prismAt[0] - nx * 14, prismAt[1] - 10 - ny * 14], [PIN[0] - nx * 20, PIN[1] - ny * 20]];
   p.glaze(beamShape, C.lemon, 0.4);
+  motes(p, 'beam-dust', beamShape, 30, { color: '#fff7d6', size: 2.8 });
   p.glaze(beamShape.map(([a, b], i) => (i === 0 || i === 3 ? [lerp(a, PIN[0], 0.5), lerp(b, PIN[1], 0.5)] : [a, b]) as Pt), C.ivory, 0.35);
   const spectrum = [C.red, C.tangerine, C.lemon, C.grass, C.cerulean, C.indigo, C.violet];
   const target: Pt = [820, -20];

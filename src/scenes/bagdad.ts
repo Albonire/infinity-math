@@ -6,6 +6,7 @@ import { archShape, lantern, rug, shelf, stool, table } from '../kit/build';
 import { disc, stars, water } from '../kit/nature';
 import { person } from '../kit/people';
 import { astrolabe, balance, book } from '../kit/props';
+import { fireflies } from '../kit/life';
 import { SceneDef, portalOf } from './types';
 import { offset } from './shapes';
 
@@ -226,6 +227,8 @@ function draw(p: Painter): void {
   p.wax([[300, 255], [262, 210]], C.bark, { w: 5, p: 1, hand: 0 });
 
   // ---------------------------------------------------------------- foreground: the fountain
+  fireflies(p, 'fireflies', { x0: -760, x1: -420, y0: 120, y1: 420 }, 7, { rho: 1.2, groups: 2 });
+  fireflies(p, 'fireflies-r', { x0: 420, x1: 760, y0: -60, y1: 200 }, 6, { rho: 1.2, groups: 2 });
   p.layer('fore', { rho: 1.45 });
   const basin = ellipse(0, 650, 280, 80, 40);
   p.fill(basin, C.ivory, { w: 10, p: 1 });

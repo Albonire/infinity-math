@@ -6,6 +6,7 @@ import { archShape, house, table } from '../kit/build';
 import { birds, cloud, grassTufts, sky, streak, water } from '../kit/nature';
 import { person, rabbit, cat } from '../kit/people';
 import { barrelEnd, scroll, ship } from '../kit/props';
+import { butterfly } from '../kit/life';
 import { SceneDef, portalOf } from './types';
 import { offset } from './shapes';
 
@@ -231,6 +232,7 @@ function draw(p: Painter): void {
   });
 
   // ---------------------------------------------------------------- foreground: the counting table
+  butterfly(p, 'butterfly', -580, 340, 20, { rho: 1.3, color: C.lemon, range: [130, 80] });
   p.layer('fore', { rho: 1.45 });
   table(p, 0, 820, 640, 180, C.umber, C.red);
   const board = rect(-260, 650, 300, 50);

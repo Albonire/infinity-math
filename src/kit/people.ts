@@ -537,13 +537,28 @@ function drawFrontHair(p: Painter, o: PersonOpts, c: Pt, r: number, f: number, w
   };
   const deg = Math.PI / 180;
   if (style === 'bald') {
-    // a fringe of short tufts around the back of the head
-    for (let i = 0; i < 7; i++) {
-      const a = lerp(140, 222, i / 6) * deg;
-      const q0 = P(a, 0.95);
-      const q1 = P(a + 6 * deg, 1.12 + (i % 2) * 0.05);
-      p.wax([q0, q1], shade(color, (i % 3) * 0.1 - 0.1), { w: r * 0.16, p: 0.95, hand: 0.5 });
+    // a horseshoe fringe hugging the back of the head, ragged at its edge
+    const band: Pt[] = [];
+    const n = 14;
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      const a = lerp(128, 228, t) * deg;
+      const swell = Math.sin(Math.PI * t);
+      band.push(P(a, 0.98 + swell * 0.16 + (i % 2) * 0.05 * swell));
     }
+    for (let i = n; i >= 0; i--) {
+      const t = i / n;
+      band.push(P(lerp(128, 228, t) * deg, 0.9 - Math.sin(Math.PI * t) * 0.1));
+    }
+    const fringe = smooth(band, true, 2);
+    p.fill(fringe, color, { w: 4, p: 1, angle: 70 });
+    p.clip(fringe, () => {
+      for (let i = 0; i < 6; i++) {
+        const a = lerp(135, 220, i / 5) * deg;
+        p.wax([P(a, 0.86), P(a + 4 * deg, 1.16)], shade(color, i % 2 ? 0.16 : -0.14), { w: r * 0.07, p: 0.8, hand: 0.6 });
+      }
+    });
+    p.pen(smooth(band.slice(0, n + 1), false, 2), { ...ink, w: w * 0.8, dots: false });
     p.glaze(ellipse(c[0] + f * r * 0.15, c[1] - r * 0.6, r * 0.35, r * 0.16, 12, -0.3 * f), C.ivory, 0.35);
     return;
   }

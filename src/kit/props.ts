@@ -380,7 +380,26 @@ export function ship(p: Painter, x: number, y: number, s: number, o: { sail?: st
     if (o.lateen) {
       sail = smooth([[mx - f * s * 0.45, y - s * 0.3], [mx + f * s * 0.05, y - s * 0.15 - mh], [mx + f * s * 0.2, y - s * 0.35]], true, 1);
     } else {
-      sail = smooth([[mx - s * 0.3, y - s * 0.15 - mh * 0.9], [mx + s * 0.3, y - s * 0.15 - mh * 0.9], [mx + s * 0.35, y - s * 0.35], [mx - s * 0.35, y - s * 0.35]], true, 1);
+      // a square sail on its yard, bellied by the wind
+      const top = y - s * 0.15 - mh * 0.9;
+      const bot = y - s * 0.35;
+      const hw = s * 0.32;
+      const belly = f * s * 0.07;
+      sail = [];
+      for (let i = 0; i <= 6; i++) sail.push([mx - hw + (2 * hw * i) / 6, top + Math.sin((Math.PI * i) / 6) * s * 0.02]);
+      for (let i = 1; i <= 6; i++) {
+        const t = i / 6;
+        sail.push([mx + hw + s * 0.03 * t + belly * Math.sin(Math.PI * t), top + (bot - top) * t]);
+      }
+      for (let i = 1; i < 6; i++) {
+        const t = i / 6;
+        sail.push([mx + hw + s * 0.03 - 2 * (hw + s * 0.03) * t, bot + Math.sin(Math.PI * t) * s * 0.06]);
+      }
+      for (let i = 0; i <= 6; i++) {
+        const t = i / 6;
+        sail.push([mx - hw - s * 0.03 * (1 - t) + belly * Math.sin(Math.PI * (1 - t)), bot + (top - bot) * t]);
+      }
+      p.wax([[mx - hw - s * 0.05, top], [mx + hw + s * 0.05, top]], C.bark, { w: Math.max(2.5, s * 0.03), p: 1, hand: 0.3 });
     }
     p.fill(sail, o.sail ?? C.ivory, { w: 6, p: 1, angle: 80 });
     p.outline(sail, { w: 1.8, p: 0.85 });

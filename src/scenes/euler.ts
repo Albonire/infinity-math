@@ -5,6 +5,7 @@ import { TAU, rng } from '../engine/rng';
 import { house } from '../kit/build';
 import { birds, cloud, land, sky, tree, water } from '../kit/nature';
 import { person } from '../kit/people';
+import { butterfly } from '../kit/life';
 import { SceneDef, portalOf } from './types';
 import { offset, organic } from './shapes';
 
@@ -351,6 +352,7 @@ function draw(p: Painter): void {
   });
 
   // ---------------------------------------------------------------- foreground: Euler's paper on the table
+  butterfly(p, 'butterfly', 600, 260, 18, { rho: 1.25, color: C.coral, range: [120, 70] });
   p.layer('fore', { rho: 1.45 });
   const desk = rect(-820, 660, 1640, 160);
   p.fill(desk, C.cocoa, { w: 18, p: 1, angle: 4 });

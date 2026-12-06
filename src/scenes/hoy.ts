@@ -6,6 +6,7 @@ import { stool, table } from '../kit/build';
 import { cloud, sky, stars } from '../kit/nature';
 import { cat, person } from '../kit/people';
 import { blackboard, fairyLights, laptop, potPlant } from '../kit/props';
+import { fireflies } from '../kit/life';
 import { SceneDef, clearRadius, portalOf } from './types';
 import { offset } from './shapes';
 
@@ -207,6 +208,8 @@ function draw(p: Painter): void {
   cat(p, -40, 600, 70, C.charcoal, 1);
 
   // ---------------------------------------------------------------- foreground: plants, a blanket, a notebook of tallies
+  fireflies(p, 'fireflies', { x0: -780, x1: -470, y0: 260, y1: 560 }, 7, { rho: 1.3, groups: 2 });
+  fireflies(p, 'fireflies-r', { x0: 480, x1: 780, y0: 240, y1: 540 }, 7, { rho: 1.3, groups: 2 });
   p.layer('fore', { rho: 1.4 });
   const blanket: Pt[] = [[-420, 650], [300, 630], [380, 830], [-500, 830]];
   p.fill(blanket, C.rose, { w: 12, p: 1, angle: 10 });

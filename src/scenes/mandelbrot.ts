@@ -6,6 +6,7 @@ import { floor, table } from '../kit/build';
 import { birds, cloud, fern, land, ridge, sky, tree } from '../kit/nature';
 import { person } from '../kit/people';
 import { potPlant } from '../kit/props';
+import { butterfly } from '../kit/life';
 import { SceneDef, portalOf } from './types';
 import { offset, organic } from './shapes';
 
@@ -253,6 +254,7 @@ function draw(p: Painter): void {
   p.outline(circle(kx + 40, ky - 56, 34, 20), { ink: 'dark', w: 5, p: 0.9 });
 
   // ---------------------------------------------------------------- foreground: printer paper spilling, a romanesco
+  butterfly(p, 'butterfly', -600, 280, 18, { rho: 1.25, color: C.marigold, range: [120, 70] });
   p.layer('fore', { rho: 1.4 });
   const desk = rect(-860, 640, 1720, 220);
   p.fill(desk, C.ochre, { w: 14, p: 1, angle: 2 });

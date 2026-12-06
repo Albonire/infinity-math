@@ -6,6 +6,7 @@ import { bricks } from '../kit/build';
 import { birds, cloud, grassTufts, land, palm, pebbles, reeds, sky, water } from '../kit/nature';
 import { person } from '../kit/people';
 import { clayTablet, ybc7289 } from '../kit/props';
+import { butterfly } from '../kit/life';
 import { SceneDef, portalOf } from './types';
 import { offset, roundRect } from './shapes';
 
@@ -271,6 +272,8 @@ function draw(p: Painter): void {
   p.outline(lump, { w: 1.6, p: 0.7, ink: 'sepia' });
 
   // ---------------------------------------------------------------- foreground
+  butterfly(p, 'butterfly', -600, 330, 22, { rho: 1.3, color: C.marigold, range: [150, 70] });
+  butterfly(p, 'butterfly2', 640, 250, 18, { rho: 1.25, color: C.cerulean, spot: C.night, range: [120, 80] });
   p.layer('fore', { rho: 1.45 });
   grassTufts(p, { x0: -820, x1: 820, y0: 560, y1: 820 }, 50, [C.olive, C.moss], 'bab-grass', 26);
   // tablets drying on a reed mat

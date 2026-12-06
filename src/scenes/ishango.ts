@@ -4,6 +4,7 @@ import { Painter } from '../engine/painter';
 import { rng } from '../engine/rng';
 import { birds, disc, flowers, grassTufts, land, pebbles, reeds, ridge, sky, stars, streak, tree, water, glitter } from '../kit/nature';
 import { person } from '../kit/people';
+import { fireflies } from '../kit/life';
 import { SceneDef, portalOf } from './types';
 import { offset, organic } from './shapes';
 
@@ -483,6 +484,8 @@ function draw(p: Painter): void {
   p.glow(0);
 
   // ---------------------------------------------------------------- foreground, seen on tall screens
+  fireflies(p, 'fireflies', { x0: -780, x1: -330, y0: 260, y1: 520 }, 9, { rho: 1.15 });
+  fireflies(p, 'fireflies-r', { x0: 380, x1: 780, y0: 300, y1: 540 }, 7, { rho: 1.15, groups: 2 });
   p.layer('fore', { rho: 1.45 });
   grassTufts(p, { x0: -820, x1: 820, y0: 520, y1: 820 }, 120, [C.moss, C.olive, C.grass, C.leaf], 'ishango-grass', 30);
   flowers(p, { x0: -820, x1: 820, y0: 540, y1: 820 }, 40, [C.butter, C.coral, C.ivory], 'ishango-fl');
