@@ -170,6 +170,73 @@ out vec4 frag;
 void main() { frag = uColor; }
 `;
 
+const FILM_VS = `#version 300 es
+precision highp float;
+out vec2 v_uv;
+void main() {
+  // one triangle that covers the screen
+  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+  v_uv = p;
+  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}
+`;
+
+/**
+ * The film the drawing is shot on: a little halation (light from the paper
+ * spilling warm onto dark lines beside it), a soft vignette, and grain that
+ * changes 24 times a second.
+ */
+const FILM_FS = `#version 300 es
+precision highp float;
+in vec2 v_uv;
+uniform sampler2D uScene;
+uniform vec2 uSize;
+uniform float uFrame;
+uniform float uGrain;
+uniform float uPx;
+out vec4 frag;
+float h(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+void main() {
+  vec3 c = texture(uScene, v_uv).rgb;
+  const vec3 LUM = vec3(0.299, 0.587, 0.114);
+  // halation: the average of a ring around the pixel, kept only where it is brighter
+  vec2 r = uPx * 3.5 / uSize;
+  vec3 ring = vec3(0.0);
+  for (int i = 0; i < 8; i++) {
+    float a = float(i) * 0.785398 + 0.39;
+    vec2 d = vec2(cos(a), sin(a));
+    ring += texture(uScene, v_uv + d * r).rgb + texture(uScene, v_uv + d * r * 2.3).rgb;
+  }
+  ring /= 16.0;
+  float spill = max(0.0, dot(ring, LUM) - dot(c, LUM));
+  c += vec3(1.0, 0.62, 0.38) * spill * 0.2;
+  // vignette, warm in the corners like an old print
+  vec2 q = (v_uv - 0.5) * vec2(uSize.x / uSize.y, 1.0);
+  float v = smoothstep(0.42, 1.1, length(q) / max(1.0, uSize.x / uSize.y) * 1.25);
+  c *= mix(vec3(1.0), vec3(0.86, 0.8, 0.74), v);
+  // grain about a CSS pixel across, strongest in the middle tones
+  float l = dot(c, LUM);
+  vec2 g = floor(gl_FragCoord.xy / uPx);
+  float n = h(g + uFrame * vec2(17.31, 29.17)) + h(g * 1.37 + uFrame * vec2(5.3, 11.9)) - 1.0;
+  c += n * uGrain * (0.45 + 1.1 * l * (1.0 - l));
+  frag = vec4(c, 1.0);
+}
+`;
+
+/** How the frame is finished on its way to the screen. */
+export interface Film {
+  /** Frame number of the grain (24 a second). */
+  frame: number;
+  /** Grain strength, 0 for none. */
+  grain: number;
+  /** Device pixels per CSS pixel. */
+  px: number;
+}
+
 export interface GLTex {
   tex: WebGLTexture;
   crop: Box;
@@ -276,6 +343,18 @@ export class GLCompositor {
   readonly gl: WebGL2RenderingContext;
   private layerProg: WebGLProgram;
   private flatProg: WebGLProgram;
+  private filmProg: WebGLProgram;
+  private filmU: Record<string, WebGLUniformLocation | null>;
+  /** The frame is drawn off screen (multisampled when asked), then finished on its way out. */
+  private samples = 0;
+  private drawFb: WebGLFramebuffer | null = null;
+  private colorRb: WebGLRenderbuffer | null = null;
+  private stencilRb: WebGLRenderbuffer | null = null;
+  private resolveFb: WebGLFramebuffer | null = null;
+  private resolveTex: WebGLTexture | null = null;
+  private fbW = 0;
+  private fbH = 0;
+  private emptyVao: WebGLVertexArrayObject;
   private lu: Record<string, WebGLUniformLocation | null>;
   private fu: Record<string, WebGLUniformLocation | null>;
   private quad: WebGLVertexArrayObject;
@@ -288,13 +367,17 @@ export class GLCompositor {
   bytes = 0;
 
   constructor(canvas: HTMLCanvasElement, o: { antialias?: boolean } = {}) {
-    const gl = canvas.getContext('webgl2', { antialias: !!o.antialias, stencil: true, alpha: false, depth: false, premultipliedAlpha: true, powerPreference: 'high-performance' });
+    const gl = canvas.getContext('webgl2', { antialias: false, stencil: true, alpha: false, depth: false, premultipliedAlpha: true, powerPreference: 'high-performance' });
     if (!gl) throw new Error('no webgl2');
     this.gl = gl;
     this.layerProg = compile(gl, LAYER_VS, LAYER_FS);
     this.flatProg = compile(gl, FLAT_VS, FLAT_FS);
     this.lu = uniforms(gl, this.layerProg, ['uCrop', 'uAff', 'uScreen', 'uAnim', 'uMove', 'uTex', 'uAux', 'uAuxCrop', 'uHasAux', 'uReveal', 'uFade', 'uTime', 'uBoilK', 'uBoil', 'uUnitsPerPx', 'uWind', 'uFlick', 'uQuad', 'uClamp', 'uLightDir']);
     this.fu = uniforms(gl, this.flatProg, ['uAff', 'uScreen', 'uColor']);
+    this.filmProg = compile(gl, FILM_VS, FILM_FS);
+    this.filmU = uniforms(gl, this.filmProg, ['uScene', 'uSize', 'uFrame', 'uGrain', 'uPx']);
+    this.emptyVao = gl.createVertexArray()!;
+    this.samples = o.antialias ? Math.min(4, gl.getParameter(gl.MAX_SAMPLES) as number) : 0;
     const vao = gl.createVertexArray()!;
     gl.bindVertexArray(vao);
     const buf = gl.createBuffer()!;
@@ -363,10 +446,78 @@ export class GLCompositor {
     this.gl.deleteBuffer(s.buf);
   }
 
-  begin(w: number, h: number, paper: [number, number, number]): void {
+  /** (Re)makes the off-screen frame at the canvas size. */
+  private targets(w: number, h: number): void {
+    if (w === this.fbW && h === this.fbH && this.drawFb) return;
+    const gl = this.gl;
+    this.dropTargets();
+    this.fbW = w;
+    this.fbH = h;
+    const tex = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    this.resolveTex = tex;
+    const st = gl.createRenderbuffer()!;
+    gl.bindRenderbuffer(gl.RENDERBUFFER, st);
+    if (this.samples) gl.renderbufferStorageMultisample(gl.RENDERBUFFER, this.samples, gl.DEPTH24_STENCIL8, w, h);
+    else gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH24_STENCIL8, w, h);
+    this.stencilRb = st;
+    if (this.samples) {
+      const rb = gl.createRenderbuffer()!;
+      gl.bindRenderbuffer(gl.RENDERBUFFER, rb);
+      gl.renderbufferStorageMultisample(gl.RENDERBUFFER, this.samples, gl.RGBA8, w, h);
+      this.colorRb = rb;
+      this.drawFb = gl.createFramebuffer()!;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.drawFb);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, rb);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.RENDERBUFFER, st);
+      this.resolveFb = gl.createFramebuffer()!;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.resolveFb);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    } else {
+      this.drawFb = gl.createFramebuffer()!;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.drawFb);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.RENDERBUFFER, st);
+    }
+    const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    if (!ok) {
+      // draw straight to the screen, without the film
+      this.dropTargets();
+      this.fbW = w;
+      this.fbH = h;
+    }
+    const per = this.samples || 1;
+    this.targetBytes = w * h * 4 * (1 + per * 2);
+  }
+
+  private targetBytes = 0;
+
+  private dropTargets(): void {
+    const gl = this.gl;
+    if (this.drawFb) gl.deleteFramebuffer(this.drawFb);
+    if (this.resolveFb) gl.deleteFramebuffer(this.resolveFb);
+    if (this.colorRb) gl.deleteRenderbuffer(this.colorRb);
+    if (this.stencilRb) gl.deleteRenderbuffer(this.stencilRb);
+    if (this.resolveTex) gl.deleteTexture(this.resolveTex);
+    this.drawFb = this.resolveFb = null;
+    this.colorRb = this.stencilRb = null;
+    this.resolveTex = null;
+    this.fbW = this.fbH = 0;
+  }
+
+  begin(w: number, h: number, paper: [number, number, number], film = true): void {
     const gl = this.gl;
     this.W = w;
     this.H = h;
+    if (film) this.targets(w, h);
+    this.filmOn = film && !!this.drawFb;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.filmOn ? this.drawFb : null);
     gl.viewport(0, 0, w, h);
     gl.clearColor(paper[0], paper[1], paper[2], 1);
     gl.clearStencil(0);
@@ -377,6 +528,41 @@ export class GLCompositor {
     gl.enable(gl.STENCIL_TEST);
     gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
     gl.stencilFunc(gl.LEQUAL, 0, 0xff);
+  }
+
+  private filmOn = false;
+
+  /** Finishes the frame: resolves it and runs it through the film onto the screen. */
+  end(film: Film): void {
+    if (!this.filmOn) return;
+    const gl = this.gl;
+    const w = this.W;
+    const h = this.H;
+    if (this.samples && this.resolveFb) {
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.drawFb);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.resolveFb);
+      gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, w, h);
+    gl.disable(gl.STENCIL_TEST);
+    gl.disable(gl.BLEND);
+    gl.useProgram(this.filmProg);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.resolveTex);
+    gl.uniform1i(this.filmU.uScene, 0);
+    gl.uniform2f(this.filmU.uSize, w, h);
+    gl.uniform1f(this.filmU.uFrame, film.frame % 4096);
+    gl.uniform1f(this.filmU.uGrain, film.grain);
+    gl.uniform1f(this.filmU.uPx, Math.max(1, film.px));
+    gl.bindVertexArray(this.emptyVao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindVertexArray(null);
+  }
+
+  /** Bytes held by the off-screen frame. */
+  get frameBytes(): number {
+    return this.filmOn ? this.targetBytes : 0;
   }
 
   /** Draws where the stencil is at least n (that level and every portal inside it). */

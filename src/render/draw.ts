@@ -4,7 +4,7 @@
  * and the main-thread fallback.
  */
 import type { Pt } from '../engine/geom';
-import { AnyCanvas, Ctx2D, LayerSpec, MakeCanvas, RasterPainter, Target } from '../engine/painter';
+import { AnyCanvas, Ctx2D, Hot, LayerSpec, MakeCanvas, RasterPainter, Target } from '../engine/painter';
 import { LINKS } from '../data/eras';
 import { SCENES } from '../scenes';
 import { LEVELS, LodPlan, planLayer } from './camera';
@@ -20,6 +20,8 @@ export interface SceneMeta {
   layers: LayerSpec[];
   /** Per layer, its levels of detail. */
   plans: LodPlan[][];
+  /** Shapes that set puppets off when tapped. */
+  hots: Hot[];
 }
 
 export interface Sizes {
@@ -35,6 +37,9 @@ function grow(spec: LayerSpec): number {
   let g = 0;
   if (a.move) g = Math.max(Math.abs(a.move[0]), Math.abs(a.move[1]));
   if (a.wander) g = Math.max(g, Math.abs(a.wander[0]), Math.abs(a.wander[1]));
+  // a tap makes drifting things jump (up to 40 units); eyes lean toward the pointer
+  if (a.move || a.wander) g += 40;
+  if (a.look) g = Math.max(g, a.look.r);
   return g + 4;
 }
 
@@ -57,7 +62,7 @@ export function sceneMeta(index: number, sizes: Sizes, makeCanvas: MakeCanvas): 
     }
     return planLayer(box, l.rho, link, LEVELS, sizes, grow(l));
   });
-  const meta: SceneMeta = { index, paper: scene.paper ?? '#f5f0e3', hole: scene.hole, layers, plans };
+  const meta: SceneMeta = { index, paper: scene.paper ?? '#f5f0e3', hole: scene.hole, layers, plans, hots: dry.hots };
   metaCache.set(key, meta);
   return meta;
 }
@@ -150,6 +155,6 @@ export function strokeScene(index: number): { meta: SceneMeta; meshes: Array<{ l
   const p = new StrokePainter();
   scene.draw(p);
   const out = p.finish();
-  const meta: SceneMeta = { index, paper: scene.paper ?? '#f5f0e3', hole: scene.hole, layers: out.layers.map((l) => l.spec), plans: out.layers.map(() => []) };
+  const meta: SceneMeta = { index, paper: scene.paper ?? '#f5f0e3', hole: scene.hole, layers: out.layers.map((l) => l.spec), plans: out.layers.map(() => []), hots: out.hots };
   return { meta, meshes: out.layers.map((l, i) => ({ layer: i, mesh: l.mesh })) };
 }

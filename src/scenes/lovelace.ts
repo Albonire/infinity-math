@@ -1,5 +1,5 @@
-import { Pt, circle, ellipse, rect } from '../engine/geom';
-import { C, shade } from '../engine/palette';
+import { Pt, arc, circle, ellipse, rect, spline } from '../engine/geom';
+import { C, mix, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
 import { TAU, rng } from '../engine/rng';
 import { curtain, floor, rug, table } from '../kit/build';
@@ -49,14 +49,68 @@ function wallpaper(p: Painter, shape: Pt[]): void {
   });
 }
 
+/**
+ * London in 1843 through the rain: St Paul's dome far off in the smoke, terraces
+ * of stock brick with their chimney pots, sash windows lit, a gas lamp.
+ */
 function londonRain(p: Painter): void {
+  const R = rng('london');
   sky(p, [{ t: 0, color: C.slate }, { t: 0.6, color: C.ash }, { t: 1, color: C.mist }], 200);
-  for (let i = 0; i < 6; i++) {
-    const x = -880 + i * 110;
-    p.fill(rect(x, -120 - (i % 3) * 40, 110, 400), C.stone, { w: 10, p: 0.9, passes: 1 });
-    for (let k = 0; k < 6; k++) p.dot(x + 30 + (k % 2) * 50, -90 - (i % 3) * 40 + Math.floor(k / 2) * 60, 6, C.butter);
-    p.wax([[x + 70, -140 - (i % 3) * 40], [x + 70, -190 - (i % 3) * 40]], C.charcoal, { w: 12, p: 1 });
+  // the dome, pale in the smog
+  const dx = -520;
+  const dy = -250;
+  const ghost = mix(C.slate, C.charcoal, 0.25);
+  const k = 1.7;
+  p.fill(rect(dx - 70 * k, dy - 60 * k, 140 * k, 90 * k), ghost, { w: 8, p: 0.7, passes: 1 });
+  for (let i = 0; i < 9; i++) p.pen([[dx - 62 * k + i * 15.5 * k, dy - 54 * k], [dx - 62 * k + i * 15.5 * k, dy]], { ink: shade(ghost, -0.2), w: 1.2, p: 0.35, dots: false, wobble: 0 });
+  p.fill(arc(dx, dy - 60 * k, 74 * k, 80 * k, Math.PI, Math.PI * 2, 24), ghost, { w: 8, p: 0.75, passes: 1, angle: 70 });
+  for (const t of [-0.5, 0, 0.5]) p.pen(arc(dx, dy - 60 * k, 74 * k * Math.abs(t) + 2, 80 * k, Math.PI * (t < 0 ? 1 : 1.5), Math.PI * (t > 0 ? 2 : 1.5), 8), { ink: shade(ghost, -0.2), w: 1.2, p: 0.3, dots: false });
+  p.fill(rect(dx - 10 * k, dy - 172 * k, 20 * k, 34 * k), ghost, { w: 4, p: 0.8, passes: 1 });
+  p.pen([[dx, dy - 172 * k], [dx, dy - 198 * k]], { ink: shade(ghost, -0.25), w: 2, p: 0.6, dots: false, wobble: 0 });
+  p.pen([[dx - 8 * k, dy - 188 * k], [dx + 8 * k, dy - 188 * k]], { ink: shade(ghost, -0.25), w: 2, p: 0.6, dots: false, wobble: 0 });
+  p.glaze(rect(-900, -620, 700, 500), C.ash, 0.26);
+  // two rows of terraces, the far one paler
+  for (const [row, base, brick, roofC] of [[0, -60, mix(C.ash, C.wheat, 0.3), C.slate], [1, 120, mix(C.wheat, C.ash, 0.5), C.charcoal]] as Array<[number, number, string, string]>) {
+    let x = -900;
+    while (x < -240) {
+      const w = 90 + R() * 40;
+      const h = row === 0 ? 120 + R() * 40 : 190 + R() * 40;
+      const top = base - h;
+      const front = rect(x, top, w, h + 300);
+      p.fill(front, brick, { w: 9, p: 0.95, angle: 80 });
+      p.glaze(rect(x + w * 0.7, top, w * 0.3, h + 300), C.night, 0.12);
+      p.fill(rect(x - 4, top - 10, w + 8, 12), roofC, { w: 4, p: 1, passes: 1 });
+      // chimney stack with its pots, and smoke drifting off toward the left
+      const cx = x + w * (0.2 + R() * 0.6);
+      const stack = rect(cx - 16, top - 46, 32, 38);
+      p.fill(stack, shade(brick, -0.15), { w: 4, p: 1, passes: 1 });
+      for (const k of [-8, 0, 8]) p.fill(rect(cx + k - 3, top - 56, 6, 11), C.terracotta, { w: 2, p: 1, passes: 1 });
+      if (R() < 0.7) p.wax(spline([[cx, top - 58], [cx - 20, top - 100], [cx - 70, top - 130], [cx - 140, top - 150]], 6), C.ash, { w: 22, p: 0.32, hand: 0.6 });
+      // sash windows in rows: six panes each, some lit
+      for (let fl = 0; fl < (row === 0 ? 2 : 4); fl++) {
+        for (let k = 0; k < 2; k++) {
+          const wx = x + w * (0.22 + k * 0.42);
+          const wy = top + 34 + fl * 62;
+          const lit = R() < 0.35;
+          const win = rect(wx, wy, w * 0.2, 40);
+          p.fill(win, lit ? C.butter : shade(C.slate, -0.25), { w: 3, p: 1, passes: 1 });
+          p.pen([[wx + w * 0.1, wy], [wx + w * 0.1, wy + 40]], { ink: C.ivory, w: 1.5, p: 0.8, dots: false, wobble: 0 });
+          p.pen([[wx, wy + 20], [wx + w * 0.2, wy + 20]], { ink: C.ivory, w: 1.5, p: 0.8, dots: false, wobble: 0 });
+          p.wax([[wx - 3, wy - 3], [wx + w * 0.2 + 3, wy - 3]], C.ivory, { w: 4, p: 1, hand: 0 });
+        }
+      }
+      p.pen([[x, top], [x, base + 300]], { ink: 'dark', w: 1.2, p: 0.45, dots: false });
+      x += w;
+    }
+    // the far row sinks into the smoke
+    if (row === 0) p.glaze(rect(-900, -320, 700, 400), C.ash, 0.3);
   }
+  // a gas lamp on the pavement, its flame haloed by the wet air
+  p.wax([[-640, 260], [-640, 110]], C.charcoal, { w: 7, p: 1, hand: 0 });
+  const lamp: Pt[] = [[-656, 90], [-624, 90], [-630, 116], [-650, 116]];
+  p.fill(lamp, C.butter, { w: 3, p: 1, passes: 1 });
+  p.outline(lamp, { w: 1.5, p: 0.85 });
+  p.with({ glow: 1 }, () => p.light(-640, 102, 70, C.marigold, 0.4));
 }
 
 function rain(p: Painter): void {

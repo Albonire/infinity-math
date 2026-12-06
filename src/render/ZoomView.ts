@@ -25,7 +25,11 @@ import {
   splitProgress,
   wrapIndex,
   animPose,
+  POKE_TIME,
+  Pose,
+  PoseEnv,
 } from './camera';
+import type { LayerSpec } from '../engine/painter';
 import { Canvas2DCompositor } from './canvas2d';
 import type { RenderedAux, SceneMeta, Sizes } from './draw';
 import { GLCompositor, GLTex, Shape } from './gl';
@@ -117,16 +121,27 @@ export class ZoomView {
   private softDrawn = '';
   /** Counts uploads, so an idle view redraws when a drawing arrives. */
   private uploads = 0;
+  /** When each puppet (scene|group) was last tapped, in seconds of this.time. */
+  private pokes = new Map<string, number>();
+  /** A tap makes the eyes look at it for a moment (device pixels). */
+  private tapLook: { at: [number, number]; until: number } | null = null;
+  /** Where the eyes look now, eased toward the pointer (device pixels), or null. */
+  private eyeAt: [number, number] | null = null;
+  private pointerIn = false;
+  /** Bumped on every tap, so an idle view redraws. */
+  private pokeGen = 0;
 
   /** Frame statistics, read by the ?stats=1 overlay and by browser checks. */
   readonly stats = { fps: 0, ms: 0, p95: 0, frames: 0, builds: [] as Array<{ era: number; ms: number }> };
   private frameTimes: number[] = [];
   private frozen: { z: number; t: number } | null;
-  /** The stroke engine (?engine=stroke): drawings as triangles drawn by the GPU. */
+  /** The stroke engine (the default; ?engine=raster turns it off): drawings as triangles drawn by the GPU. */
   private sr: StrokeRenderer | null = null;
   private wantStroke: boolean;
+  /** Grain, vignette and halation on the way to the screen (?film=0 turns them off). */
+  private film: boolean;
 
-  constructor(canvas: HTMLCanvasElement, cb: Callbacks, opts: { era: number; paused: boolean; reducedMotion: boolean; freeze?: { z: number; t: number } | null; engine?: 'raster' | 'stroke' }) {
+  constructor(canvas: HTMLCanvasElement, cb: Callbacks, opts: { era: number; paused: boolean; reducedMotion: boolean; freeze?: { z: number; t: number } | null; engine?: 'raster' | 'stroke'; film?: boolean }) {
     this.canvas = canvas;
     this.cb = cb;
     this.frozen = opts.freeze ?? null;
@@ -140,7 +155,8 @@ export class ZoomView {
     this.reducedMotion = opts.reducedMotion;
     if (this.reducedMotion) this.intro = 1;
     this.scenes = ERAS.map(() => ({ meta: null, shape: null, paper: rgb(DEFAULT_PAPER), lods: new Map(), aux: new Map(), windows: [], meshes: new Map() }));
-    this.wantStroke = opts.engine === 'stroke';
+    this.wantStroke = opts.engine !== 'raster';
+    this.film = opts.film !== false;
 
     let be: Backend;
     try {
@@ -223,8 +239,9 @@ export class ZoomView {
   }
 
   /** Where the pointer is over the canvas, from -1 to 1 on each axis (0 when it leaves). */
-  setPointer(x: number, y: number): void {
+  setPointer(x: number, y: number, inside = true): void {
     this.pointer = [Math.max(-1, Math.min(1, x)), Math.max(-1, Math.min(1, y))];
+    this.pointerIn = inside;
   }
 
   /** Jump straight to a drawing (used by the timeline). It draws itself in again. */
@@ -535,14 +552,29 @@ export class ZoomView {
     const kl = 1 - Math.exp(-dt * 1.8);
     this.look[0] += (this.pointer[0] * 0.8 + sway[0] - this.look[0]) * kl;
     this.look[1] += (this.pointer[1] * 0.8 + sway[1] - this.look[1]) * kl;
+    // eyes: on the pointer while it is over the picture, on a tap for a moment after it
+    if (this.tapLook && this.time > this.tapLook.until) this.tapLook = null;
+    const want: [number, number] | null = this.tapLook
+      ? this.tapLook.at
+      : this.pointerIn
+        ? [((this.pointer[0] + 1) / 2) * this.canvas.width, ((this.pointer[1] + 1) / 2) * this.canvas.height]
+        : null;
+    if (!want || this.reducedMotion) this.eyeAt = null;
+    else if (!this.eyeAt) this.eyeAt = [want[0], want[1]];
+    else {
+      const ke = 1 - Math.exp(-dt * 10);
+      this.eyeAt[0] += (want[0] - this.eyeAt[0]) * ke;
+      this.eyeAt[1] += (want[1] - this.eyeAt[1]) * ke;
+    }
+    for (const [k, at] of this.pokes) if (this.time - at > POKE_TIME + 0.5) this.pokes.delete(k);
 
     const prevBase = Math.floor(prevZ);
     if (Math.floor(this.z) !== prevBase || Math.floor(this.target) !== prevBase) this.schedule();
 
-    const idle = this.paused && this.intro >= 1 && Math.abs(this.target - this.z) < 1e-4 && this.arrivals.length === 0;
+    const idle = this.paused && this.intro >= 1 && Math.abs(this.target - this.z) < 1e-4 && this.arrivals.length === 0 && (this.pokes.size === 0 || !!this.frozen);
     if (!this.lost) {
       if ((this.isSoftGL || !this.isGL || this.reducedMotion) && idle) {
-        const sig = `${this.z.toFixed(4)}:${this.canvas.width}x${this.canvas.height}:${this.uploads}`;
+        const sig = `${this.z.toFixed(4)}:${this.canvas.width}x${this.canvas.height}:${this.uploads}:${this.pokeGen}:${this.pokes.size}`;
         if (sig !== this.softDrawn) {
           this.draw();
           this.softDrawn = sig;
@@ -584,6 +616,11 @@ export class ZoomView {
   }
 
   private draw(): void {
+    this.drawFrame();
+    this.be.end({ frame: Math.floor(this.time * 24), grain: 0.034, px: this.dpr });
+  }
+
+  private drawFrame(): void {
     const be = this.be;
     const W = this.canvas.width;
     const H = this.canvas.height;
@@ -608,7 +645,7 @@ export class ZoomView {
         0.84,
       ];
     }
-    be.begin(W, H, S.paper);
+    be.begin(W, H, S.paper, this.film);
     if (!S.meta || !S.lods.has(0)) return;
     const X = baseAffine(W, H, f, LINKS[b]);
     const m = Math.pow(LINKS[b].k, f);
@@ -679,13 +716,8 @@ export class ZoomView {
     if (this.sr) {
       const mesh = S.meshes.get(li);
       if (!mesh) return;
-      const aff = { ...layerAffine(X, m, spec.rho, LINKS[i]) };
-      if (depth === 0 && spec.rho !== 1 && !this.reducedMotion) {
-        const lean = (spec.rho - 1) * LOOK * Math.min(this.canvas.width, this.canvas.height);
-        aff.tx -= this.look[0] * lean;
-        aff.ty -= this.look[1] * lean * 0.6;
-      }
-      const pose = animPose(spec.anim, this.time);
+      const aff = this.affOf(i, spec.rho, X, m, depth);
+      const pose = this.poseOf(i, spec, aff, depth);
       if (pose.show <= 0.01) return;
       const t = this.time;
       const flick = this.reducedMotion ? 0 : 0.085 * (Math.sin(t * 8.3) + 0.6 * Math.sin(t * 4.7 + 1) + 0.4 * Math.sin(t * 13.9 + 2));
@@ -709,15 +741,10 @@ export class ZoomView {
     }
     if (!tex) return;
 
-    const aff = { ...layerAffine(X, m, spec.rho, LINKS[i]) };
-    if (depth === 0 && spec.rho !== 1 && !this.reducedMotion) {
-      const lean = (spec.rho - 1) * LOOK * Math.min(this.canvas.width, this.canvas.height);
-      aff.tx -= this.look[0] * lean;
-      aff.ty -= this.look[1] * lean * 0.6;
-    }
+    const aff = this.affOf(i, spec.rho, X, m, depth);
     const an = spec.anim;
     const t = this.time;
-    const pose = animPose(an, t);
+    const pose = this.poseOf(i, spec, aff, depth);
     const angle = pose.angle;
     const move = pose.move;
     if (pose.show <= 0.01) return;
@@ -752,4 +779,126 @@ export class ZoomView {
       extend,
     });
   }
+
+  // ------------------------------------------------------------------ puppets
+
+  /** Where a layer at depth rho lands on screen, leaning with the pointer when near. */
+  private affOf(i: number, rho: number, X: Affine, m: number, depth: number): Affine {
+    const aff = { ...layerAffine(X, m, rho, LINKS[i]) };
+    if (depth === 0 && rho !== 1 && !this.reducedMotion) {
+      const lean = (rho - 1) * LOOK * Math.min(this.canvas.width, this.canvas.height);
+      aff.tx -= this.look[0] * lean;
+      aff.ty -= this.look[1] * lean * 0.6;
+    }
+    return aff;
+  }
+
+  /** A layer's pose this frame, with its eyes on the pointer and any tap still playing. */
+  private poseOf(i: number, spec: LayerSpec, aff: Affine, depth: number): Pose {
+    const an = spec.anim;
+    if (!an) return animPose(null, this.time);
+    const env: PoseEnv = {};
+    if (an.look && depth === 0 && this.eye) env.look = [(this.eye[0] - aff.tx) / aff.s, (this.eye[1] - aff.ty) / aff.s];
+    const at = this.pokes.get(`${i}|${an.group ?? spec.name}`);
+    if (at !== undefined) env.poked = this.time - at;
+    return animPose(an, this.time, env);
+  }
+
+  /** Where the eyes should look on screen, in device pixels, or null to let them wander. */
+  private get eye(): [number, number] | null {
+    return this.eyeAt;
+  }
+
+  /**
+   * A tap at a point of the canvas (-1..1 on each axis). Whatever puppet is there
+   * reacts; the eyes in the picture turn to look at the spot for a moment.
+   * Returns true if something was hit.
+   */
+  poke(nx: number, ny: number): boolean {
+    const sx = ((nx + 1) / 2) * this.canvas.width;
+    const sy = ((ny + 1) / 2) * this.canvas.height;
+    this.tapLook = { at: [sx, sy], until: this.time + 2.6 };
+    const hit = this.hitAt(sx, sy);
+    this.pokeGen++;
+    if (!hit) return false;
+    const key = `${hit.i}|${hit.group}`;
+    const last = this.pokes.get(key);
+    // a second tap while it is still reacting does not restart it from the top
+    if (last === undefined || this.time - last > POKE_TIME * 0.6) this.pokes.set(key, this.time);
+    return true;
+  }
+
+  /** For pictures of a reaction: tap, then wind that tap back by age seconds. */
+  pokeAged(nx: number, ny: number, age: number): boolean {
+    const hit = this.poke(nx, ny);
+    for (const [k, at] of this.pokes) if (at === this.time) this.pokes.set(k, at - age);
+    this.pokeGen++;
+    return hit;
+  }
+
+  /** True if a tap at this point (-1..1) would set something off: for the cursor. */
+  hover(nx: number, ny: number): boolean {
+    return !!this.hitAt(((nx + 1) / 2) * this.canvas.width, ((ny + 1) / 2) * this.canvas.height);
+  }
+
+  /** The front-most puppet under a point of the canvas, in the drawing in view or the one in its portal. */
+  private hitAt(sx: number, sy: number): { i: number; group: string } | null {
+    const W = this.canvas.width;
+    const H = this.canvas.height;
+    const { base, f } = splitProgress(this.z);
+    const b = wrapIndex(base, COUNT);
+    const X = baseAffine(W, H, f, LINKS[b]);
+    const m = Math.pow(LINKS[b].k, f);
+    const S = this.scenes[b];
+    if (!S.meta) return null;
+    // inside an open portal, the tap goes to the drawing growing there
+    if (f > OPEN_AT && S.meta.hole.length >= 3 && pointIn(S.meta.hole, (sx - X.tx) / X.s, (sy - X.ty) / X.s)) {
+      const next = wrapIndex(b + 1, COUNT);
+      const N = this.scenes[next];
+      if (!N.meta) return null;
+      const cX = childAffine(X, LINKS[b]);
+      return this.hitScene(next, cX, m / LINKS[b].k, sx, sy, 1);
+    }
+    return this.hitScene(b, X, m, sx, sy, 0);
+  }
+
+  private hitScene(i: number, X: Affine, m: number, sx: number, sy: number, depth: number): { i: number; group: string } | null {
+    const meta = this.scenes[i].meta;
+    if (!meta) return null;
+    const cands: Array<{ group: string; rho: number; order: number; test: (u: number, v: number) => boolean }> = [];
+    const grouped = new Map<string, number>();
+    meta.layers.forEach((l, li) => {
+      const g = l.anim?.group;
+      if (g) grouped.set(g, Math.max(grouped.get(g) ?? -1, li + (l.front ? 1000 : 0)));
+    });
+    for (const h of meta.hots) {
+      cands.push({ group: h.group, rho: h.rho, order: grouped.get(h.group) ?? 0, test: (u, v) => pointIn(h.shape, u, v) });
+    }
+    meta.layers.forEach((l, li) => {
+      const an = l.anim;
+      const bx = l.box;
+      if (!an || an.group || l.veil || !bx) return;
+      // only things small enough to point at: not the clouds or a whole sky
+      if ((bx.x1 - bx.x0) * (bx.y1 - bx.y0) > 380 * 380) return;
+      const pad = 10;
+      cands.push({ group: l.name, rho: l.rho, order: li + (l.front ? 1000 : 0), test: (u, v) => u > bx.x0 - pad && u < bx.x1 + pad && v > bx.y0 - pad && v < bx.y1 + pad });
+    });
+    cands.sort((a, c) => c.rho - a.rho || c.order - a.order);
+    for (const c of cands) {
+      const aff = this.affOf(i, c.rho, X, m, depth);
+      if (c.test((sx - aff.tx) / aff.s, (sy - aff.ty) / aff.s)) return { i, group: c.group };
+    }
+    return null;
+  }
+}
+
+/** Even-odd point in polygon. */
+function pointIn(poly: Array<[number, number]>, x: number, y: number): boolean {
+  let c = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i];
+    const [xj, yj] = poly[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
+  }
+  return c;
 }

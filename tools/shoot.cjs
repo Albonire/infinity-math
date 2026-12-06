@@ -2,7 +2,7 @@
  * Pictures of every drawing from the running dev server, for checking changes by eye.
  *
  *   node tools/shoot.cjs [--url http://127.0.0.1:5173] [--out shots] [--only 3,5]
- *                        [--depths 0,0.3,0.6,0.9] [--sizes desk,phone] [--t 2] [--query engine=stroke]
+ *                        [--depths 0,0.3,0.6,0.9] [--sizes desk,phone] [--t 2] [--query engine=raster]
  *                        [--compare other-shots-dir]
  *
  * Each picture is taken with ?freeze=1, so the depth and the clock are fixed and two

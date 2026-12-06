@@ -464,8 +464,11 @@ export function person(p: Painter, o: PersonOpts): PersonInfo {
   const tag = `${bodyLayer}:${Math.round(hx)},${Math.round(hy)}`;
   const neckPt: Pt = [hipX + f * 0.08 * u, shoulderY - 0.15 * u];
   const nod = (0.025 + R() * 0.02) * (child ? 1.4 : 1);
-  const headAnim = bodyAnim ?? { pivot: neckPt, rot: [nod, 4.2 + R() * 2.6, R()] as [number, number, number] };
-  if (o.still !== true && !bodyAnim) p.layer(`${tag}:head`, { rho: p.layerRho, anim: headAnim });
+  // a puppet: head, eyes, eyelids and arm are layers of one group, so a tap on the
+  // figure sets them off together
+  const puppet = o.still !== true && !bodyAnim;
+  const headAnim = bodyAnim ?? { pivot: neckPt, rot: [nod, 4.2 + R() * 2.6, R()] as [number, number, number], group: tag };
+  if (puppet) p.layer(`${tag}:head`, { rho: p.layerRho, anim: headAnim });
   const ear = ellipse(hx - f * headR * 0.82, hy + headR * 0.08, headR * 0.2, headR * 0.27, 12);
   const head = smooth(
     [
@@ -504,13 +507,19 @@ export function person(p: Painter, o: PersonOpts): PersonInfo {
   const e1: Pt = [hx + f * headR * 0.14, eyeY];
   const e2: Pt = [hx + f * headR * 0.58, eyeY - headR * 0.02];
   const er = Math.max(1.5, headR * 0.105);
+  // Warm cream sclera, then the irises in their own layer so they can follow the pointer
+  for (const e of [e1, e2]) p.glaze(ellipse(e[0], e[1], er * 1.32, er * 1.06, 12), '#fffaf0', 0.88);
+  const faceLayer = p.layerName;
+  if (puppet) p.layer(`${tag}:eyes`, { rho: p.layerRho, anim: { ...headAnim, look: { at: [(e1[0] + e2[0]) / 2, eyeY], r: er * 0.3 } } });
   for (const e of [e1, e2]) {
-    // Warm cream sclera + expressive dark iris + crisp primary & secondary catchlights
-    p.glaze(ellipse(e[0], e[1], er * 1.32, er * 1.06, 12), '#fffaf0', 0.88);
+    // expressive dark iris + crisp primary & secondary catchlights
     p.dot(e[0] + f * er * 0.2, e[1] + er * 0.04, er * 0.96, C.cocoa, 0.96);
     p.dot(e[0] + f * er * 0.24, e[1] + er * 0.04, er * 0.56, 'dark', 0.95);
     p.dot(e[0] + f * er * 0.44, e[1] - er * 0.28, er * 0.34, 'white', 0.96);
     p.dot(e[0] - f * er * 0.12, e[1] + er * 0.26, er * 0.16, 'white', 0.65);
+  }
+  p.layer(faceLayer);
+  for (const e of [e1, e2]) {
     // Expressive upper eyelid arc with subtle outer lash flick
     p.pen(
       [
@@ -623,13 +632,20 @@ export function person(p: Painter, o: PersonOpts): PersonInfo {
   if (o.arm) {
     const back = p.layerName;
     const root = nearSide < 0 ? shoulders.l : shoulders.r;
-    p.layer(o.arm.layer, { rho: p.layerRho, anim: { pivot: root, rot: o.arm.rot } });
+    p.layer(o.arm.layer, { rho: p.layerRho, anim: { pivot: root, rot: o.arm.rot, group: puppet ? tag : undefined } });
     nearHand = drawArm(nearSide, nearTarget, true);
     p.layer(back);
   } else {
     nearHand = drawArm(nearSide, nearTarget, true);
   }
   const hands = nearSide < 0 ? { l: nearHand, r: farHand } : { l: farHand, r: nearHand };
+  if (puppet) {
+    const top = hy - headR * 1.2;
+    const xs = [hipX - sw * 1.5, hipX + sw * 1.5, hands.l[0], hands.r[0], hx - headR, hx + headR];
+    const x0 = Math.min(...xs);
+    const x1 = Math.max(...xs);
+    p.hot(tag, [[x0, top], [x1, top], [x1, y], [x0, y]]);
+  }
   return { head: headC, headR, hands, shoulders, lap };
 }
 

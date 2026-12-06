@@ -8,7 +8,7 @@ import { person } from '../kit/people';
 import { potPlant } from '../kit/props';
 import { butterfly } from '../kit/life';
 import { SceneDef, portalOf } from './types';
-import { offset, organic } from './shapes';
+import { offset, organic, roundRect } from './shapes';
 
 const ID = 'mandelbrot';
 const P = portalOf(ID);
@@ -189,18 +189,59 @@ function draw(p: Painter): void {
   // ---------------------------------------------------------------- Mandelbrot, the terminal and a child with a fern
   p.layer('near', { rho: 1.2 });
   table(p, 520, 560, 400, 180, C.ash);
+  // a green-screen terminal: a deep cream case, the glass bulging inside a rounded bezel
   const crt = rect(430, 210, 210, 180);
+  const back: Pt[] = [[452, 212], [618, 212], [604, 182], [466, 182]];
+  p.fill(back, shade(C.cream, -0.14), { w: 5, p: 1, passes: 1 });
+  p.outline(back, { w: 1.6, p: 0.75 });
   p.fill(crt, C.cream, { w: 6, p: 1, passes: 1 });
+  p.glaze(rect(590, 210, 50, 180), C.night, 0.14);
+  p.glaze(rect(430, 210, 30, 180), shade(C.cream, 0.4), 0.4);
   p.outline(crt, { w: 2, p: 0.85 });
-  const screen = rect(450, 228, 170, 128);
+  const bezel = roundRect(535, 293, 182, 142, 14);
+  p.fill(bezel, shade(C.cream, -0.22), { w: 4, p: 1, passes: 1 });
+  // the glass bulges a little at its sides
+  const screen = roundRect(535, 294, 168, 128, 18).map(([x, y]) => [x + (x - 535) * 0.02 * Math.cos(((y - 294) / 64) * 1.2), y] as Pt);
   p.fill(screen, '#13301f', { w: 6, p: 1, passes: 1, under: 0.95 });
   p.with({ glow: 0.6 }, () => {
     ['Z = 0', 'DO 10 N = 1, 100', '  Z = Z*Z + C', '  IF (ABS(Z).GT.2) ...', '10 CONTINUE'].forEach((l, i) => p.text(l, 458, 246 + i * 22, { size: 16, ink: '#7dff9a', align: 'left' }));
+    p.wax([[460, 358 - 14], [474, 358 - 14]], '#7dff9a', { w: 6, p: 0.9, hand: 0 });
   });
-  p.text('IBM', 535, 372, { size: 16, ink: 'dark' });
+  p.clip(screen, () => {
+    // scan lines, and the reflection of the room on the curved glass
+    for (let yy = 234; yy < 358; yy += 5) p.pen([[450, yy], [620, yy]], { ink: '#0a1f14', w: 1, p: 0.25, dots: false, wobble: 0 });
+    p.glaze(smooth([[462, 238], [540, 236], [470, 290]], true, 2), C.white, 0.14);
+  });
+  p.outline(screen, { w: 1.6, p: 0.85 });
+  p.text('IBM', 470, 380, { size: 14, ink: 'dark' });
+  for (let k = 0; k < 5; k++) p.pen([[560 + k * 12, 372], [566 + k * 12, 384]], { ink: shade(C.cream, -0.4), w: 1.4, p: 0.7, dots: false, wobble: 0 });
+  p.spot(622, 378, 3.5, C.lime);
+  // the keyboard: a sloped slab with rows of keys, and its coiled cable
   const kb: Pt[] = [[430, 410], [640, 410], [660, 450], [410, 450]];
   p.fill(kb, C.cream, { w: 4, p: 1, passes: 1 });
+  p.fill([[410, 450], [660, 450], [660, 458], [410, 458]], shade(C.cream, -0.25), { w: 3, p: 1, passes: 1 });
+  for (let r = 0; r < 4; r++) {
+    const t = (r + 0.5) / 4;
+    const yy = 410 + t * 40;
+    const x0 = 430 - 20 * t + 8;
+    const x1 = 640 + 20 * t - 8;
+    const n = 12;
+    // the shadow line under each row of keys
+    p.pen([[x0, yy + 3.5], [x1, yy + 3.5]], { ink: shade(C.cream, -0.45), w: 1, p: 0.6, dots: false, wobble: 0 });
+    for (let k = 0; k < n; k++) {
+      const kx = x0 + ((x1 - x0) * k) / n;
+      const kw = (x1 - x0) / n - 2.5;
+      const key = rect(kx, yy - 3.5, kw, 7);
+      p.fill(key, r === 3 && k > 3 && k < 9 ? C.cream : shade(C.cream, -0.14), { w: 2, p: 1, passes: 1 });
+    }
+  }
   p.outline(kb, { w: 1.6, p: 0.8 });
+  const coil: Pt[] = [];
+  for (let k = 0; k <= 40; k++) {
+    const t = k / 40;
+    coil.push([lerp(640, 690, t) + Math.cos(t * TAU * 6) * 4, lerp(412, 396, t) + Math.sin(t * TAU * 6) * 4]);
+  }
+  p.pen(coil, { ink: C.charcoal, w: 1.6, p: 0.85, dots: false });
   const mb = person(p, {
     x: 270,
     y: 560,
