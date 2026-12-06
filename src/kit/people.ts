@@ -40,6 +40,12 @@ export interface PersonOpts {
   shoes?: string;
   necklace?: string;
   seed?: string;
+  /**
+   * Draw the near arm in its own layer, rocking about the shoulder: amplitude
+   * (radians), period (seconds), phase. Whatever the hand holds can be drawn into
+   * the same layer afterwards.
+   */
+  arm?: { layer: string; rot: [number, number, number] };
 }
 
 export interface PersonInfo {
@@ -372,7 +378,16 @@ export function person(p: Painter, o: PersonOpts): PersonInfo {
   drawHat(p, o, headC, headR, f, ink.w);
 
   // near arm in front
-  const nearHand = drawArm(nearSide, nearTarget);
+  let nearHand: Pt;
+  if (o.arm) {
+    const back = p.layerName;
+    const root = nearSide < 0 ? shoulders.l : shoulders.r;
+    p.layer(o.arm.layer, { rho: p.layerRho, anim: { pivot: root, rot: o.arm.rot } });
+    nearHand = drawArm(nearSide, nearTarget);
+    p.layer(back);
+  } else {
+    nearHand = drawArm(nearSide, nearTarget);
+  }
   const hands = nearSide < 0 ? { l: nearHand, r: farHand } : { l: farHand, r: nearHand };
   return { head: headC, headR, hands, shoulders, lap };
 }

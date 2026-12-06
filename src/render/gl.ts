@@ -1,0 +1,404 @@
+/**
+ * WebGL2 compositor. Layers arrive as bitmaps already drawn in crayon; here they
+ * are placed, cut by the portal (a stencil), and brought to life: the line boil of
+ * hand-drawn animation, plants swaying, flames flickering, and drawings that draw
+ * themselves in (or rub themselves out) following the order their marks were made.
+ */
+import type { Pt } from '../engine/geom';
+import type { Box } from '../engine/painter';
+import type { Affine } from './camera';
+
+const NOISE = `
+float h21(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+float n2(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  float a = h21(i);
+  float b = h21(i + vec2(1.0, 0.0));
+  float c = h21(i + vec2(0.0, 1.0));
+  float d = h21(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y) * 2.0 - 1.0;
+}
+`;
+
+const LAYER_VS = `#version 300 es
+precision highp float;
+layout(location=0) in vec2 a_uv;
+uniform vec4 uQuad;
+uniform vec3 uAff;
+uniform vec2 uScreen;
+uniform vec4 uAnim;
+uniform vec2 uMove;
+out vec2 v_p;
+void main() {
+  vec2 p = mix(uQuad.xy, uQuad.zw, a_uv);
+  v_p = p;
+  float c = cos(uAnim.z);
+  float s = sin(uAnim.z);
+  vec2 d = p - uAnim.xy;
+  vec2 q = vec2(c * d.x - s * d.y, s * d.x + c * d.y) + uAnim.xy + uMove;
+  vec2 sp = uAff.x * q + uAff.yz;
+  gl_Position = vec4(sp.x / uScreen.x * 2.0 - 1.0, 1.0 - sp.y / uScreen.y * 2.0, 0.0, 1.0);
+}
+`;
+
+const LAYER_FS = `#version 300 es
+precision highp float;
+in vec2 v_p;
+uniform sampler2D uTex;
+uniform vec4 uCrop;
+uniform sampler2D uAux;
+uniform vec4 uAuxCrop;
+uniform float uHasAux;
+uniform float uReveal;
+uniform float uFade;
+uniform float uTime;
+uniform float uBoilK;
+uniform float uBoil;
+uniform float uUnitsPerPx;
+uniform float uWind;
+uniform float uFlick;
+uniform float uClamp;
+out vec4 frag;
+${NOISE}
+vec2 auxUV(vec2 p) { return (p - uAuxCrop.xy) / (uAuxCrop.zw - uAuxCrop.xy); }
+void main() {
+  if (uReveal <= 0.0) discard;
+  vec2 p = v_p;
+  vec4 ax = uHasAux > 0.5 ? texture(uAux, auxUV(p)) : vec4(0.0);
+  // line boil: the drawing is redrawn a few times a second, never quite the same
+  vec2 fc = gl_FragCoord.xy / 26.0;
+  vec2 bo = vec2(n2(fc + uBoilK * 7.13), n2(fc + vec2(19.7, 3.1) + uBoilK * 5.77)) * uBoil * uUnitsPerPx;
+  // wind on whatever the scene marked as swaying
+  float w = ax.g * uWind;
+  vec2 wd = w * 5.0 * vec2(
+    sin(uTime * 0.9 + p.x * 0.006 + p.y * 0.003) + 0.45 * sin(uTime * 2.1 + p.x * 0.013 - p.y * 0.004),
+    0.3 * sin(uTime * 1.3 + p.x * 0.01));
+  vec2 q = p - bo - wd;
+  vec2 uv = (q - uCrop.xy) / (uCrop.zw - uCrop.xy);
+  if (uClamp < 0.5 && (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0)) discard;
+  vec4 c = texture(uTex, uv);
+  float a = uFade;
+  if (uReveal < 0.999) {
+    if (uHasAux > 0.5) {
+      float birth = texture(uAux, auxUV(q)).r + n2(q * 0.05) * 0.018 + n2(q * 0.21) * 0.008;
+      a *= 1.0 - smoothstep(uReveal - 0.02, uReveal + 0.004, birth);
+    } else {
+      a *= uReveal;
+    }
+  }
+  float g = ax.b;
+  if (g > 0.0) c.rgb *= 1.0 + g * uFlick * (0.75 + 0.25 * n2(p * 0.03 + uTime * 3.0));
+  frag = c * a;
+}
+`;
+
+const FLAT_VS = `#version 300 es
+precision highp float;
+layout(location=0) in vec2 a_p;
+uniform vec3 uAff;
+uniform vec2 uScreen;
+void main() {
+  vec2 sp = uAff.x * a_p + uAff.yz;
+  gl_Position = vec4(sp.x / uScreen.x * 2.0 - 1.0, 1.0 - sp.y / uScreen.y * 2.0, 0.0, 1.0);
+}
+`;
+
+const FLAT_FS = `#version 300 es
+precision highp float;
+uniform vec4 uColor;
+out vec4 frag;
+void main() { frag = uColor; }
+`;
+
+export interface GLTex {
+  tex: WebGLTexture;
+  crop: Box;
+  bytes: number;
+}
+
+export interface Shape {
+  vao: WebGLVertexArrayObject;
+  buf: WebGLBuffer;
+  count: number;
+}
+
+export interface LayerDraw {
+  tex: GLTex;
+  aux: GLTex | null;
+  aff: Affine;
+  /** Rotation about a pivot and a translation, in layer units. */
+  pivot: Pt;
+  angle: number;
+  move: Pt;
+  reveal: number;
+  fade: number;
+  wind: number;
+  flick: number;
+  /**
+   * Area to cover, in layer units, when it is larger than the texture: the edge
+   * pixels are stretched out to it (a drawing seen through a portal wider than it).
+   */
+  extend?: Box;
+}
+
+function compile(gl: WebGL2RenderingContext, vs: string, fs: string): WebGLProgram {
+  const make = (type: number, src: string) => {
+    const s = gl.createShader(type)!;
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) ?? 'shader');
+    return s;
+  };
+  const p = gl.createProgram()!;
+  gl.attachShader(p, make(gl.VERTEX_SHADER, vs));
+  gl.attachShader(p, make(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) ?? 'link');
+  return p;
+}
+
+function uniforms(gl: WebGL2RenderingContext, p: WebGLProgram, names: string[]): Record<string, WebGLUniformLocation | null> {
+  const out: Record<string, WebGLUniformLocation | null> = {};
+  for (const n of names) out[n] = gl.getUniformLocation(p, n);
+  return out;
+}
+
+/** Ear-clipping triangulation of a simple polygon (portals can be concave). */
+export function triangulate(poly: Pt[]): number[] {
+  const pts = poly.slice();
+  // drop a repeated closing point
+  if (pts.length > 1 && pts[0][0] === pts[pts.length - 1][0] && pts[0][1] === pts[pts.length - 1][1]) pts.pop();
+  let area = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % pts.length];
+    area += a[0] * b[1] - b[0] * a[1];
+  }
+  const idx = pts.map((_, i) => i);
+  if (area < 0) idx.reverse();
+  const out: number[] = [];
+  const cross = (o: Pt, a: Pt, b: Pt) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const inside = (p: Pt, a: Pt, b: Pt, c: Pt) => cross(a, b, p) >= 0 && cross(b, c, p) >= 0 && cross(c, a, p) >= 0;
+  let guard = 0;
+  while (idx.length > 3 && guard++ < 10000) {
+    let cut = false;
+    for (let i = 0; i < idx.length; i++) {
+      const ia = idx[(i + idx.length - 1) % idx.length];
+      const ib = idx[i];
+      const ic = idx[(i + 1) % idx.length];
+      const a = pts[ia];
+      const b = pts[ib];
+      const c = pts[ic];
+      if (cross(a, b, c) <= 1e-9) continue;
+      let ok = true;
+      for (const j of idx) {
+        if (j === ia || j === ib || j === ic) continue;
+        if (inside(pts[j], a, b, c)) {
+          ok = false;
+          break;
+        }
+      }
+      if (!ok) continue;
+      out.push(a[0], a[1], b[0], b[1], c[0], c[1]);
+      idx.splice(i, 1);
+      cut = true;
+      break;
+    }
+    if (!cut) break;
+  }
+  if (idx.length === 3) {
+    for (const j of idx) out.push(pts[j][0], pts[j][1]);
+  }
+  return out;
+}
+
+export class GLCompositor {
+  readonly gl: WebGL2RenderingContext;
+  private layerProg: WebGLProgram;
+  private flatProg: WebGLProgram;
+  private lu: Record<string, WebGLUniformLocation | null>;
+  private fu: Record<string, WebGLUniformLocation | null>;
+  private quad: WebGLVertexArrayObject;
+  private W = 1;
+  private H = 1;
+  time = 0;
+  boilK = 0;
+  boil = 1;
+  bytes = 0;
+
+  constructor(canvas: HTMLCanvasElement) {
+    const gl = canvas.getContext('webgl2', { antialias: true, stencil: true, alpha: false, depth: false, premultipliedAlpha: true, powerPreference: 'high-performance' });
+    if (!gl) throw new Error('no webgl2');
+    this.gl = gl;
+    this.layerProg = compile(gl, LAYER_VS, LAYER_FS);
+    this.flatProg = compile(gl, FLAT_VS, FLAT_FS);
+    this.lu = uniforms(gl, this.layerProg, ['uCrop', 'uAff', 'uScreen', 'uAnim', 'uMove', 'uTex', 'uAux', 'uAuxCrop', 'uHasAux', 'uReveal', 'uFade', 'uTime', 'uBoilK', 'uBoil', 'uUnitsPerPx', 'uWind', 'uFlick', 'uQuad', 'uClamp']);
+    this.fu = uniforms(gl, this.flatProg, ['uAff', 'uScreen', 'uColor']);
+    const vao = gl.createVertexArray()!;
+    gl.bindVertexArray(vao);
+    const buf = gl.createBuffer()!;
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.bindVertexArray(null);
+    this.quad = vao;
+  }
+
+  texture(src: TexImageSource, crop: Box): GLTex {
+    const gl = this.gl;
+    const tex = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const w = (src as { width: number }).width;
+    const h = (src as { height: number }).height;
+    const bytes = Math.round(w * h * 4 * 1.34);
+    this.bytes += bytes;
+    return { tex, crop, bytes };
+  }
+
+  auxTexture(data: Uint8ClampedArray, w: number, h: number, crop: Box): GLTex {
+    const gl = this.gl;
+    const tex = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const bytes = w * h * 4;
+    this.bytes += bytes;
+    return { tex, crop, bytes };
+  }
+
+  free(t: GLTex): void {
+    this.gl.deleteTexture(t.tex);
+    this.bytes -= t.bytes;
+  }
+
+  shape(poly: Pt[]): Shape {
+    const gl = this.gl;
+    const tris = triangulate(poly);
+    const vao = gl.createVertexArray()!;
+    gl.bindVertexArray(vao);
+    const buf = gl.createBuffer()!;
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(tris), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.bindVertexArray(null);
+    return { vao, buf, count: tris.length / 2 };
+  }
+
+  freeShape(s: Shape): void {
+    this.gl.deleteVertexArray(s.vao);
+    this.gl.deleteBuffer(s.buf);
+  }
+
+  begin(w: number, h: number, paper: [number, number, number]): void {
+    const gl = this.gl;
+    this.W = w;
+    this.H = h;
+    gl.viewport(0, 0, w, h);
+    gl.clearColor(paper[0], paper[1], paper[2], 1);
+    gl.clearStencil(0);
+    gl.stencilMask(0xff);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.enable(gl.STENCIL_TEST);
+    gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
+    gl.stencilFunc(gl.LEQUAL, 0, 0xff);
+  }
+
+  /** Draws where the stencil is at least n (that level and every portal inside it). */
+  level(n: number): void {
+    this.gl.stencilFunc(this.gl.LEQUAL, n, 0xff);
+  }
+
+  /** Draws only where the stencil is exactly n (outside the portal of that level). */
+  only(n: number): void {
+    this.gl.stencilFunc(this.gl.EQUAL, n, 0xff);
+  }
+
+  /** Opens a portal: raises the stencil inside the shape at level n. */
+  cut(s: Shape, aff: Affine, n: number): void {
+    const gl = this.gl;
+    gl.colorMask(false, false, false, false);
+    gl.stencilFunc(gl.EQUAL, n, 0xff);
+    gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR);
+    this.flat(s, aff, [0, 0, 0, 0]);
+    gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
+    gl.colorMask(true, true, true, true);
+    gl.stencilFunc(gl.LEQUAL, n + 1, 0xff);
+  }
+
+  /** Fills a shape with a flat colour (the paper of the drawing behind a portal). */
+  fill(s: Shape, aff: Affine, rgb: [number, number, number]): void {
+    this.flat(s, aff, [rgb[0], rgb[1], rgb[2], 1]);
+  }
+
+  private flat(s: Shape, aff: Affine, color: [number, number, number, number]): void {
+    const gl = this.gl;
+    gl.useProgram(this.flatProg);
+    gl.uniform3f(this.fu.uAff, aff.s, aff.tx, aff.ty);
+    gl.uniform2f(this.fu.uScreen, this.W, this.H);
+    gl.uniform4f(this.fu.uColor, color[0], color[1], color[2], color[3]);
+    gl.bindVertexArray(s.vao);
+    gl.drawArrays(gl.TRIANGLES, 0, s.count);
+    gl.bindVertexArray(null);
+  }
+
+  layer(d: LayerDraw): void {
+    const gl = this.gl;
+    const u = this.lu;
+    gl.useProgram(this.layerProg);
+    const c = d.tex.crop;
+    const e = d.extend ?? c;
+    gl.uniform4f(u.uCrop, c.x0, c.y0, c.x1, c.y1);
+    gl.uniform4f(u.uQuad, e.x0, e.y0, e.x1, e.y1);
+    gl.uniform1f(u.uClamp, d.extend ? 1 : 0);
+    gl.uniform3f(u.uAff, d.aff.s, d.aff.tx, d.aff.ty);
+    gl.uniform2f(u.uScreen, this.W, this.H);
+    gl.uniform4f(u.uAnim, d.pivot[0], d.pivot[1], d.angle, 0);
+    gl.uniform2f(u.uMove, d.move[0], d.move[1]);
+    gl.uniform1f(u.uReveal, d.reveal);
+    gl.uniform1f(u.uFade, d.fade);
+    gl.uniform1f(u.uTime, this.time);
+    gl.uniform1f(u.uBoilK, this.boilK);
+    gl.uniform1f(u.uBoil, this.boil);
+    gl.uniform1f(u.uUnitsPerPx, 1 / d.aff.s);
+    gl.uniform1f(u.uWind, d.wind);
+    gl.uniform1f(u.uFlick, d.flick);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, d.tex.tex);
+    gl.uniform1i(u.uTex, 0);
+    gl.activeTexture(gl.TEXTURE1);
+    if (d.aux) {
+      gl.bindTexture(gl.TEXTURE_2D, d.aux.tex);
+      gl.uniform4f(u.uAuxCrop, d.aux.crop.x0, d.aux.crop.y0, d.aux.crop.x1, d.aux.crop.y1);
+      gl.uniform1f(u.uHasAux, 1);
+    } else {
+      gl.bindTexture(gl.TEXTURE_2D, null);
+      gl.uniform4f(u.uAuxCrop, 0, 0, 1, 1);
+      gl.uniform1f(u.uHasAux, 0);
+    }
+    gl.uniform1i(u.uAux, 1);
+    gl.bindVertexArray(this.quad);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.bindVertexArray(null);
+  }
+}

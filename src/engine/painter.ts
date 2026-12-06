@@ -3,12 +3,15 @@
  * (the square from -800 to 800 on both axes, y pointing down); the painter turns
  * that into wax crayon hatching with paper tooth and wobbly blue ballpoint lines.
  *
- * The same scene is drawn several times at different crops and resolutions (levels
- * of detail). The paper grain is defined in scene units, so every level shows the
- * same kind of tooth and switching level while zooming does not pop.
+ * A scene is split into layers at different depths. The same scene is drawn
+ * several times: once dry, to measure its layers, then once per level of detail.
+ * Every mark is numbered in the order the scene makes it, so the random seeds,
+ * and the drawing-in order kept in a small map beside each layer, are the same in
+ * every pass. The paper grain is defined in scene units, so every level of detail
+ * shows the same tooth and switching level while zooming does not pop.
  */
 import { Pt, bbox, resample, smooth } from './geom';
-import { C, INK, Ink, hexToRgb, shade } from './palette';
+import { INK, Ink, hexToRgb, shade } from './palette';
 import { Rng, TAU, clamp, hashKeys, rng, seeded } from './rng';
 
 export type Ctx2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
@@ -65,29 +68,274 @@ export interface Stop {
 
 const GRAIN_SIZE = 256;
 
+/** Rigid motion of a whole layer, played by the compositor. */
+export interface Anim {
+  /** Pivot for rotation, in scene units. */
+  pivot: Pt;
+  /** Rocking: amplitude (radians), period (seconds), phase (0..1). */
+  rot?: [number, number, number];
+  /** Continuous turning, radians per second. */
+  spin?: number;
+  /** Swaying: amplitude x, amplitude y (scene units), period (s), phase (0..1). */
+  move?: [number, number, number, number];
+}
+
+export interface LayerOpts {
+  /**
+   * Depth. 1 is the plane of the portal; below 1 is further away and zooms more
+   * slowly, above 1 is closer and flies past the camera.
+   */
+  rho?: number;
+  /** Covers the portal and is rubbed out stroke by stroke as the camera arrives. */
+  veil?: boolean;
+  /** Range of the zoom (0..1) over which a veil is rubbed out. */
+  undraw?: [number, number];
+  /** Range of the parent's zoom over which this layer draws itself in. */
+  draw?: [number, number];
+  anim?: Anim;
+  /** A near layer that stays to the end of the step instead of fading. */
+  hold?: boolean;
+}
+
+export interface Box {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+export interface LayerSpec {
+  name: string;
+  rho: number;
+  /** Drawn after the portal, over the nested drawing. */
+  front: boolean;
+  veil: boolean;
+  undraw: [number, number];
+  draw: [number, number] | null;
+  anim: Anim | null;
+  hold: boolean;
+  /** Bounds of everything drawn in the layer, or null if it is empty. */
+  box: Box | null;
+  /** Number of marks, for the drawing-in order. */
+  count: number;
+}
+
+/** Where one layer is rasterised in a render pass. */
+export interface Target {
+  ctx: Ctx2D;
+  view: View;
+  px: number;
+  /** Low-resolution maps: drawing order (birth) and wind / glow. */
+  birth?: Ctx2D;
+  fx?: Ctx2D;
+  /** Aux pixels per scene unit, so thin lines still cover a texel. */
+  auxPx?: number;
+}
+
+interface LayerState {
+  spec: LayerSpec;
+  target: Target | null;
+  idx: number;
+  /** When the layer got its first mark: layers composite in that order. */
+  order: number;
+}
+
+/** Each mark sweeps over this share of its layer's drawing-in time. */
+const SWEEP = 0.06;
+
+const maskCache = new Map<number, AnyCanvas[]>();
+
 export class Painter {
-  readonly ctx: Ctx2D;
+  /** Context of the layer being drawn. Only valid while a mark is rasterised. */
+  ctx!: Ctx2D;
   /** Device pixels per scene unit at this level of detail. */
-  readonly px: number;
-  readonly view: View;
+  px = 1;
+  view: View = { x0: -820, y0: -820, x1: 820, y1: 820 };
   private readonly makeCanvas: MakeCanvas;
   private masks: AnyCanvas[] = [];
   private patterns = new Map<string, CanvasPattern>();
   private salt = 0;
+  private readonly dry: boolean;
+  private readonly targetOf: ((spec: LayerSpec) => Target | null) | null;
+  private readonly states = new Map<string, LayerState>();
+  private cur!: LayerState;
+  private afterPortal = false;
+  private marked = 0;
+  private windAmt = 0;
+  private glowAmt = 0;
+  private clipBoxes: Box[] = [];
+  /** Layer counts from a dry run, so the drawing-in order is the same in every pass. */
+  private readonly counts: Map<string, number> | null;
 
-  constructor(ctx: Ctx2D, makeCanvas: MakeCanvas, px: number, view: View) {
-    this.ctx = ctx;
-    this.px = px;
-    this.view = view;
+  /**
+   * dry: only measure (layers, bounds, mark counts). Otherwise targetOf says where
+   * each layer goes, or null to skip it in this pass.
+   */
+  constructor(makeCanvas: MakeCanvas, mode: { dry: true } | { targetOf: (spec: LayerSpec) => Target | null; counts: Map<string, number> }) {
     this.makeCanvas = makeCanvas;
-    this.buildMasks();
+    this.dry = 'dry' in mode;
+    this.targetOf = 'dry' in mode ? null : mode.targetOf;
+    this.counts = 'dry' in mode ? null : mode.counts;
+    this.layer('main');
+  }
+
+  /** Name of the layer being drawn. */
+  get layerName(): string {
+    return this.cur.spec.name;
+  }
+
+  /** Depth of the layer being drawn. */
+  get layerRho(): number {
+    return this.cur.spec.rho;
+  }
+
+  /** Layers in compositing order. */
+  get layers(): LayerSpec[] {
+    return [...this.states.values()].sort((a, b) => a.order - b.order).map((s) => s.spec);
+  }
+
+  // ---------------------------------------------------------------- layers
+
+  /** Switches to (or back to) a layer. Layers composite in the order they get their first mark. */
+  layer(name: string, o: LayerOpts = {}): this {
+    let st = this.states.get(name);
+    if (!st) {
+      const spec: LayerSpec = {
+        name,
+        rho: o.rho ?? 1,
+        front: this.afterPortal,
+        veil: !!o.veil,
+        undraw: o.undraw ?? [0.16, 0.6],
+        draw: o.draw ?? null,
+        anim: o.anim ?? null,
+        hold: !!o.hold,
+        box: null,
+        count: 0,
+      };
+      st = { spec, target: null, idx: 0, order: Infinity };
+      if (!this.dry && this.targetOf) st.target = this.targetOf(spec);
+      this.states.set(name, st);
+    }
+    this.cur = st;
+    if (st.target) {
+      this.ctx = st.target.ctx;
+      if (st.target.px !== this.px || !this.masks.length) {
+        this.px = st.target.px;
+        this.masks = this.masksFor(this.px);
+        this.patterns = new Map();
+      }
+      this.view = st.target.view;
+    }
+    return this;
+  }
+
+  /** Layers opened after this call are drawn over the nested drawing. */
+  portal(): void {
+    this.afterPortal = true;
+  }
+
+  /** How much the following marks sway in the wind (0 = still, 1 = a lot). */
+  wind(amount: number): void {
+    this.windAmt = clamp(amount, 0, 1);
+  }
+
+  /** How much the following marks flicker like a flame (0..1). */
+  glow(amount: number): void {
+    this.glowAmt = clamp(amount, 0, 1);
+  }
+
+  /** Runs fn with wind (and optionally glow) set, then restores the previous values. */
+  with(o: { wind?: number; glow?: number }, fn: () => void): void {
+    const w = this.windAmt;
+    const g = this.glowAmt;
+    if (o.wind !== undefined) this.wind(o.wind);
+    if (o.glow !== undefined) this.glow(o.glow);
+    fn();
+    this.windAmt = w;
+    this.glowAmt = g;
+  }
+
+  /**
+   * Every mark calls this first. It numbers the mark (so the drawing-in order is
+   * the same at every level of detail), records bounds during a dry run, and
+   * returns the mark's number if it should be rasterised now, or -1.
+   */
+  private begin(b: Box, margin: number): number {
+    const st = this.cur;
+    const idx = st.idx++;
+    if (st.order === Infinity) st.order = this.marked++;
+    if (this.dry) {
+      let g: Box = { x0: b.x0 - margin, y0: b.y0 - margin, x1: b.x1 + margin, y1: b.y1 + margin };
+      const c = this.clipBoxes[this.clipBoxes.length - 1];
+      if (c) g = { x0: Math.max(g.x0, c.x0), y0: Math.max(g.y0, c.y0), x1: Math.min(g.x1, c.x1), y1: Math.min(g.y1, c.y1) };
+      st.spec.count = st.idx;
+      if (g.x1 <= g.x0 || g.y1 <= g.y0) return -1;
+      const bx = st.spec.box;
+      st.spec.box = bx ? { x0: Math.min(bx.x0, g.x0), y0: Math.min(bx.y0, g.y0), x1: Math.max(bx.x1, g.x1), y1: Math.max(bx.y1, g.y1) } : g;
+      return -1;
+    }
+    if (!st.target || !this.visible(b, margin)) return -1;
+    return idx;
+  }
+
+  /** Birth (drawing order, 0..1) of a mark and the end of its sweep. */
+  private births(idx: number): [number, number] {
+    const n = Math.max(1, this.counts?.get(this.cur.spec.name) ?? this.cur.idx);
+    const sw = SWEEP * n + 1;
+    return [idx / (n + sw), (idx + sw) / (n + sw)];
+  }
+
+  /**
+   * Marks the side maps: `paint` draws the mark's shape with the current fill and
+   * stroke styles, grown by `pad`; the drawing-in sweep runs from a to b.
+   */
+  private mark(idx: number, a: Pt | null, b: Pt | null, paint: (c: Ctx2D, pad: number) => void): void {
+    const t = this.cur.target;
+    if (!t || idx < 0) return;
+    if (t.birth) {
+      const [b0, b1] = this.births(idx);
+      const bc = t.birth;
+      bc.save();
+      if (a && b && (a[0] !== b[0] || a[1] !== b[1])) {
+        const g = bc.createLinearGradient(a[0], a[1], b[0], b[1]);
+        g.addColorStop(0, grey(b0));
+        g.addColorStop(1, grey(b1));
+        bc.fillStyle = g;
+        bc.strokeStyle = g;
+      } else {
+        bc.fillStyle = grey(b0);
+        bc.strokeStyle = grey(b0);
+      }
+      paint(bc, 0.8 / (t.auxPx ?? 1));
+      bc.restore();
+    }
+    if (t.fx && (this.windAmt > 0 || this.glowAmt > 0)) {
+      const fc = t.fx;
+      fc.save();
+      const col = `rgb(${Math.round(this.windAmt * 255)},${Math.round(this.glowAmt * 255)},0)`;
+      fc.fillStyle = col;
+      fc.strokeStyle = col;
+      paint(fc, 6 + this.windAmt * 16);
+      fc.restore();
+    }
+  }
+
+  private masksFor(px: number): AnyCanvas[] {
+    const key = Math.round(px * 1000) / 1000;
+    let m = maskCache.get(key);
+    if (!m) {
+      m = this.buildMasks(key);
+      maskCache.set(key, m);
+      if (maskCache.size > 16) maskCache.delete(maskCache.keys().next().value!);
+    }
+    return m;
   }
 
   // ---------------------------------------------------------------- paper & grain
 
-  private buildMasks(): void {
+  private buildMasks(px: number): AnyCanvas[] {
     const S = GRAIN_SIZE;
-    const px = this.px;
+    const out: AnyCanvas[] = [];
     // Periodic value noise so the 256 px tile repeats without seams.
     const octaves = [
       { cell: 2.4, amp: 0.45 },
@@ -124,22 +372,21 @@ export class Painter {
       }
     }
     // Three pressures: light leaves lots of paper, heavy covers almost all of it.
-    const thresholds = [0.5, 0.4, 0.3];
-    for (const th of thresholds) {
+    for (const th of [0.5, 0.4, 0.3]) {
       const cv = this.makeCanvas(S, S);
       const cx = cv.getContext('2d') as Ctx2D;
       const img = cx.createImageData(S, S);
       for (let k = 0; k < S * S; k++) {
-        const v = field[k];
-        const a = clamp((v - (th - 0.07)) / 0.14, 0, 1);
+        const a = clamp((field[k] - (th - 0.07)) / 0.14, 0, 1);
         img.data[k * 4] = 255;
         img.data[k * 4 + 1] = 255;
         img.data[k * 4 + 2] = 255;
         img.data[k * 4 + 3] = Math.round(a * 255);
       }
       cx.putImageData(img, 0, 0);
-      this.masks.push(cv);
+      out.push(cv);
     }
+    return out;
   }
 
   private pattern(color: string, p: number): CanvasPattern {
@@ -165,19 +412,12 @@ export class Painter {
     return pat;
   }
 
-  /** Paper: cream base with soft fibres and a little colour drift. */
-  paper(color: string = C.paper): void {
-    const { ctx, view } = this;
-    ctx.fillStyle = color;
-    ctx.fillRect(view.x0 - 10, view.y0 - 10, view.x1 - view.x0 + 20, view.y1 - view.y0 + 20);
-  }
-
   private next(seed?: string | number): Rng {
     this.salt++;
     return rng('stroke', this.salt, seed ?? '');
   }
 
-  private visible(b: { x0: number; y0: number; x1: number; y1: number }, margin = 0): boolean {
+  private visible(b: Box, margin = 0): boolean {
     const v = this.view;
     return !(b.x1 + margin < v.x0 || b.x0 - margin > v.x1 || b.y1 + margin < v.y0 || b.y0 - margin > v.y1);
   }
@@ -187,9 +427,10 @@ export class Painter {
   /** A single crayon stroke along a polyline. */
   wax(pts: Pt[], color: string, o: { w?: number; p?: number; hand?: number; alpha?: number; seed?: string | number } = {}): void {
     if (pts.length < 2) return;
-    const w = o.w ?? 10;
-    if (!this.visible(bbox(pts), w)) return;
     const R = this.next(o.seed);
+    const w = o.w ?? 10;
+    const idx = this.begin(bbox(pts), w);
+    if (idx < 0) return;
     const hand = o.hand ?? 1;
     const line = hand > 0 ? wobblePath(resample(pts, Math.max(4, w * 0.8)), hand * w * 0.12, R) : pts;
     const { ctx } = this;
@@ -209,6 +450,14 @@ export class Painter {
       ctx.stroke();
     }
     ctx.restore();
+    this.mark(idx, pts[0], pts[pts.length - 1], (c, pad) => {
+      c.lineCap = 'round';
+      c.lineJoin = 'round';
+      c.lineWidth = w + pad * 2;
+      c.beginPath();
+      tracePath(c, line);
+      c.stroke();
+    });
   }
 
   /** Fill a closed shape with crayon hatching. */
@@ -222,10 +471,12 @@ export class Painter {
    * of the gradient in degrees (default 90: top to bottom).
    */
   bands(shape: Pt[], stops: Stop[], o: WaxOpts & { axis?: number } = {}): void {
+    if (shape.length < 3) return;
+    const R = this.next(o.seed);
     const b = bbox(shape);
     const w = o.w ?? 14;
-    if (!this.visible(b, w)) return;
-    const R = this.next(o.seed);
+    const idx = this.begin(b, w * 0.5);
+    if (idx < 0) return;
     const { ctx } = this;
     const p = o.p ?? 0.9;
     const path = toPath(shape);
@@ -248,13 +499,7 @@ export class Painter {
         const mid = (t0 + t1) / 2;
         const ux = Math.cos(ax);
         const uy = Math.sin(ax);
-        const g = ctx.createLinearGradient(
-          cxm + ux * (t0 - mid),
-          cym + uy * (t0 - mid),
-          cxm + ux * (t1 - mid),
-          cym + uy * (t1 - mid)
-        );
-        // project() measures from origin; shift stops to the bbox centre frame.
+        const g = ctx.createLinearGradient(cxm + ux * (t0 - mid), cym + uy * (t0 - mid), cxm + ux * (t1 - mid), cym + uy * (t1 - mid));
         for (const s of stops) g.addColorStop(clamp(s.t, 0, 1), s.color);
         ctx.globalAlpha = under;
         ctx.fillStyle = g;
@@ -306,7 +551,6 @@ export class Painter {
           const bend = (R() - 0.5) * w * 0.9;
           const mx = (ax0 + ax1) / 2 + nx * bend;
           const my = (ay0 + ay1) / 2 + ny * bend;
-          // colour from the gradient position of the dash midpoint
           let color = stops[0].color;
           if (stops.length > 1) {
             const gt = (mx * gax + my * gay - gproj.t0) / Math.max(1e-6, gproj.t1 - gproj.t0);
@@ -338,6 +582,22 @@ export class Painter {
     }
     ctx.restore();
 
+    // colouring in sweeps across the hatch lines, the way a hand lays them
+    const ang = (baseAngle * Math.PI) / 180;
+    const nx = -Math.sin(ang);
+    const ny = Math.cos(ang);
+    const cx = (b.x0 + b.x1) / 2;
+    const cy = (b.y0 + b.y1) / 2;
+    const half = (Math.abs(nx) * (b.x1 - b.x0) + Math.abs(ny) * (b.y1 - b.y0)) / 2;
+    this.mark(idx, [cx - nx * half, cy - ny * half], [cx + nx * half, cy + ny * half], (c, pad) => {
+      c.fill(path);
+      if (pad > 0) {
+        c.lineWidth = pad * 2;
+        c.lineJoin = 'round';
+        c.stroke(path);
+      }
+    });
+
     if (o.edge && o.edge > 0) {
       this.wax(shape.concat([shape[0]]), stops[stops.length - 1].color, { w: o.edge, p: p * 0.9, hand: 0.6 });
     }
@@ -357,7 +617,8 @@ export class Painter {
     const w = o.w ?? 22;
     const r0 = stops[0].r;
     const r1 = stops[stops.length - 1].r;
-    if (!this.visible({ x0: cx - r1, y0: cy - r1, x1: cx + r1, y1: cy + r1 }, w)) return;
+    const idx = this.begin({ x0: cx - r1, y0: cy - r1, x1: cx + r1, y1: cy + r1 }, w);
+    if (idx < 0) return;
     const a0 = o.a0 ?? 0;
     const a1 = o.a1 ?? TAU;
     const len = o.len ?? 140;
@@ -402,22 +663,44 @@ export class Painter {
       }
     }
     ctx.restore();
+    // the halo is coloured in from the centre outwards
+    this.mark(idx, null, null, (c, pad) => {
+      const birth = c === this.cur.target?.birth;
+      if (birth) {
+        const [b0, b1] = this.births(idx);
+        const rg = c.createRadialGradient(cx, cy, Math.max(0, r0 - w), cx, cy, r1 + w);
+        rg.addColorStop(0, grey(b0));
+        rg.addColorStop(1, grey(b1));
+        c.fillStyle = rg;
+      }
+      c.beginPath();
+      c.arc(cx, cy, r1 + w * 0.5 + pad, a0, a1);
+      c.arc(cx, cy, Math.max(0.1, r0 - w * 0.5 - pad), a1, a0, true);
+      c.closePath();
+      c.fill();
+    });
   }
 
   /** Flat translucent colour without crayon texture (glows, shadows, glazes). */
   glaze(shape: Pt[], color: string, alpha: number): void {
-    if (!this.visible(bbox(shape), 0)) return;
+    this.next();
+    const idx = this.begin(bbox(shape), 0);
+    if (idx < 0) return;
     const { ctx } = this;
+    const path = toPath(shape);
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.fillStyle = color;
-    ctx.fill(toPath(shape));
+    ctx.fill(path);
     ctx.restore();
+    this.mark(idx, null, null, (c) => c.fill(path));
   }
 
   /** Soft radial light (lamp light, sunbeams on a wall). */
   light(cx: number, cy: number, r: number, color: string, alpha: number): void {
-    if (!this.visible({ x0: cx - r, y0: cy - r, x1: cx + r, y1: cy + r }, 0)) return;
+    this.next();
+    const idx = this.begin({ x0: cx - r, y0: cy - r, x1: cx + r, y1: cy + r }, 0);
+    if (idx < 0) return;
     const { ctx } = this;
     const [rr, gg, bb] = hexToRgb(color);
     const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
@@ -427,12 +710,23 @@ export class Painter {
     ctx.fillStyle = g;
     ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
     ctx.restore();
+    // lights only matter to the glow map; they come on with what is under them
+    const t = this.cur.target;
+    if (t?.fx && this.glowAmt > 0) {
+      t.fx.save();
+      t.fx.fillStyle = `rgb(0,${Math.round(this.glowAmt * 255)},0)`;
+      t.fx.beginPath();
+      t.fx.arc(cx, cy, r * 0.7, 0, TAU);
+      t.fx.fill();
+      t.fx.restore();
+    }
   }
 
   /** Crayon dot. */
   spot(x: number, y: number, r: number, color: string, p = 0.95): void {
-    if (!this.visible({ x0: x - r, y0: y - r, x1: x + r, y1: y + r }, 0)) return;
     const R = this.next();
+    const idx = this.begin({ x0: x - r, y0: y - r, x1: x + r, y1: y + r }, 0);
+    if (idx < 0) return;
     const { ctx } = this;
     ctx.save();
     ctx.fillStyle = this.placePattern(this.pattern(color, p), R);
@@ -440,15 +734,21 @@ export class Painter {
     ctx.ellipse(x, y, r, r * (0.85 + R() * 0.3), R() * 3, 0, TAU);
     ctx.fill();
     ctx.restore();
+    this.mark(idx, null, null, (c, pad) => {
+      c.beginPath();
+      c.arc(x, y, r + pad, 0, TAU);
+      c.fill();
+    });
   }
 
   // ---------------------------------------------------------------- ballpoint
 
   pen(pts: Pt[], o: PenOpts = {}): void {
     if (pts.length < 2) return;
-    const w = o.w ?? 2.4;
-    if (!this.visible(bbox(pts), w + 4)) return;
     const R = this.next(o.seed);
+    const w = o.w ?? 2.4;
+    const idx = this.begin(bbox(pts), w + 4);
+    if (idx < 0) return;
     const color = o.ink && o.ink in INK ? INK[o.ink as Ink] : o.ink ?? INK.blue;
     let line = o.smooth ? smooth(pts, o.closed, o.smooth) : pts;
     if (o.closed) line = line.concat([line[0]]);
@@ -483,6 +783,18 @@ export class Painter {
       }
     }
     ctx.restore();
+    // a closed outline is traced around; an open line from its first point
+    const b = bbox(line);
+    const a: Pt = o.closed ? [b.x0, (b.y0 + b.y1) / 2] : line[0];
+    const e: Pt = o.closed ? [b.x1, (b.y0 + b.y1) / 2] : line[line.length - 1];
+    this.mark(idx, a, e, (c, pad) => {
+      c.lineCap = 'round';
+      c.lineJoin = 'round';
+      c.lineWidth = w + pad * 2;
+      c.beginPath();
+      tracePath(c, line);
+      c.stroke();
+    });
   }
 
   /** Outline a closed shape in ballpoint. */
@@ -492,9 +804,10 @@ export class Painter {
 
   /** Ballpoint hatching clipped to a shape. */
   hatch(shape: Pt[], o: { angle?: number; gap?: number; ink?: Ink | string; w?: number; p?: number; len?: number } = {}): void {
-    const b = bbox(shape);
-    if (!this.visible(b, 2)) return;
     const R = this.next();
+    const b = bbox(shape);
+    const idx = this.begin(b, 2);
+    if (idx < 0) return;
     const { ctx } = this;
     const ang = ((o.angle ?? 55) * Math.PI) / 180;
     const dx = Math.cos(ang);
@@ -505,8 +818,9 @@ export class Painter {
     const pd = project(b, dx, dy);
     const gap = o.gap ?? 6;
     const len = o.len ?? 0;
+    const path = toPath(shape);
     ctx.save();
-    ctx.clip(toPath(shape));
+    ctx.clip(path);
     ctx.strokeStyle = o.ink && o.ink in INK ? INK[o.ink as Ink] : o.ink ?? INK.blue;
     ctx.lineWidth = o.w ?? 1.6;
     ctx.globalAlpha = o.p ?? 0.6;
@@ -528,10 +842,16 @@ export class Painter {
     }
     ctx.stroke();
     ctx.restore();
+    const cx = (b.x0 + b.x1) / 2;
+    const cy = (b.y0 + b.y1) / 2;
+    const half = (Math.abs(nx) * (b.x1 - b.x0) + Math.abs(ny) * (b.y1 - b.y0)) / 2;
+    this.mark(idx, [cx - nx * half, cy - ny * half], [cx + nx * half, cy + ny * half], (c) => c.fill(path));
   }
 
   dot(x: number, y: number, r: number, ink: Ink | string = 'blue', alpha = 0.95): void {
-    if (!this.visible({ x0: x - r, y0: y - r, x1: x + r, y1: y + r }, 0)) return;
+    this.next();
+    const idx = this.begin({ x0: x - r, y0: y - r, x1: x + r, y1: y + r }, 0);
+    if (idx < 0) return;
     const { ctx } = this;
     ctx.save();
     ctx.globalAlpha = alpha;
@@ -540,51 +860,98 @@ export class Painter {
     ctx.arc(x, y, r, 0, TAU);
     ctx.fill();
     ctx.restore();
+    this.mark(idx, null, null, (c, pad) => {
+      c.beginPath();
+      c.arc(x, y, r + pad, 0, TAU);
+      c.fill();
+    });
   }
 
-  /** Hand lettering. */
+  /** Hand lettering. It is written in from the first letter to the last. */
   text(
     str: string,
     x: number,
     y: number,
     o: { size?: number; ink?: Ink | string; rot?: number; align?: CanvasTextAlign; font?: string; alpha?: number; weight?: number } = {}
   ): void {
+    this.next();
     const size = o.size ?? 28;
     const approxW = str.length * size * 0.6;
-    if (!this.visible({ x0: x - approxW, y0: y - size, x1: x + approxW, y1: y + size }, 0)) return;
+    const idx = this.begin({ x0: x - approxW, y0: y - size, x1: x + approxW, y1: y + size }, 0);
+    if (idx < 0) return;
     const { ctx } = this;
+    const font = `${o.weight ?? 600} ${size}px ${o.font ?? "Caveat, 'Patrick Hand', 'Comic Sans MS', cursive"}`;
+    const align = o.align ?? 'center';
     ctx.save();
     ctx.translate(x, y);
     if (o.rot) ctx.rotate(o.rot);
-    ctx.font = `${o.weight ?? 600} ${size}px ${o.font ?? "Caveat, 'Patrick Hand', 'Comic Sans MS', cursive"}`;
-    ctx.textAlign = o.align ?? 'center';
+    ctx.font = font;
+    ctx.textAlign = align;
     ctx.textBaseline = 'middle';
     ctx.globalAlpha = o.alpha ?? 0.92;
     ctx.fillStyle = o.ink && o.ink in INK ? INK[o.ink as Ink] : o.ink ?? INK.blue;
     ctx.fillText(str, 0, 0);
+    const tw = ctx.measureText(str).width;
     ctx.restore();
+    const left = align === 'center' ? -tw / 2 : align === 'right' || align === 'end' ? -tw : 0;
+    const rot = o.rot ?? 0;
+    const cs = Math.cos(rot);
+    const sn = Math.sin(rot);
+    const at = (u: number): Pt => [x + cs * u, y + sn * u];
+    this.mark(idx, at(left), at(left + tw), (c, pad) => {
+      c.save();
+      c.translate(x, y);
+      if (rot) c.rotate(rot);
+      c.fillRect(left - pad, -size * 0.55 - pad, tw + pad * 2, size * 1.1 + pad * 2);
+      c.restore();
+    });
+  }
+
+  /**
+   * Free drawing straight on the canvas for marks the painter does not offer
+   * (the printed Mandelbrot set). `box` bounds what fn draws.
+   */
+  custom(box: Box, fn: (ctx: Ctx2D) => void, sweepAngle = 0): void {
+    this.next();
+    const idx = this.begin(box, 0);
+    if (idx < 0) return;
+    this.ctx.save();
+    fn(this.ctx);
+    this.ctx.restore();
+    const cx = (box.x0 + box.x1) / 2;
+    const cy = (box.y0 + box.y1) / 2;
+    const ux = Math.cos(sweepAngle);
+    const uy = Math.sin(sweepAngle);
+    const half = (Math.abs(ux) * (box.x1 - box.x0) + Math.abs(uy) * (box.y1 - box.y0)) / 2;
+    this.mark(idx, [cx - ux * half, cy - uy * half], [cx + ux * half, cy + uy * half], (c) => c.fillRect(box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0));
   }
 
   /** Runs drawing calls clipped to a shape. */
   clip(shape: Pt[], fn: () => void): void {
-    const { ctx } = this;
-    ctx.save();
-    ctx.clip(toPath(shape));
+    const b = bbox(shape);
+    const top = this.clipBoxes[this.clipBoxes.length - 1];
+    this.clipBoxes.push(top ? { x0: Math.max(b.x0, top.x0), y0: Math.max(b.y0, top.y0), x1: Math.min(b.x1, top.x1), y1: Math.min(b.y1, top.y1) } : b);
+    const t = this.cur.target;
+    const ctxs = t ? [t.ctx, t.birth, t.fx].filter((c): c is Ctx2D => !!c) : [];
+    const path = toPath(shape);
+    for (const c of ctxs) {
+      c.save();
+      c.clip(path);
+    }
+    const layerAtStart = this.cur;
     fn();
-    ctx.restore();
+    // restore on the contexts of the layer we clipped, even if fn switched layer
+    const tt = layerAtStart.target;
+    const back = tt ? [tt.ctx, tt.birth, tt.fx].filter((c): c is Ctx2D => !!c) : [];
+    for (const c of back) c.restore();
+    this.clipBoxes.pop();
   }
+}
 
-  // ---------------------------------------------------------------- portal
-
-  /** Cuts the portal: the hole through which the next drawing shows. */
-  hole(shape: Pt[]): void {
-    const { ctx } = this;
-    ctx.save();
-    ctx.globalCompositeOperation = 'destination-out';
-    ctx.fillStyle = '#000';
-    ctx.fill(toPath(shape));
-    ctx.restore();
-  }
+/** A drawing-order value as a grey the side map can hold. */
+function grey(v: number): string {
+  const g = Math.round(clamp(v, 0, 1) * 255);
+  return `rgb(${g},0,0)`;
 }
 
 // -------------------------------------------------------------------- helpers

@@ -103,6 +103,7 @@ export function water(
   const reg = o.region;
   if (!reg) return;
   const n = o.ripples ?? 30;
+  p.wind(0.3);
   for (let i = 0; i < n; i++) {
     const y = lerp(reg.y0, reg.y1, Math.pow(R(), 0.8));
     const depth = (y - reg.y0) / Math.max(1, reg.y1 - reg.y0);
@@ -111,6 +112,7 @@ export function water(
     p.wax([[x - l / 2, y], [x + l / 2, y]], o.glints ?? C.ivory, { w: 4 + depth * 4, p: 0.8, hand: 0.3 });
     if (R() < 0.35) p.pen([[x - l * 0.3, y + 6], [x + l * 0.4, y + 6]], { ink: 'light', w: 1.6, p: 0.6, dots: false });
   }
+  p.wind(0);
 }
 
 /** Mirror-like streak reflection of a light source on water. */
@@ -127,33 +129,37 @@ export function glitter(p: Painter, x: number, y0: number, y1: number, width: nu
 // ------------------------------------------------------------------ vegetation
 
 export function grassTufts(p: Painter, region: { x0: number; x1: number; y0: number; y1: number }, n: number, colors: string[], seed = 'grass', h = 22): void {
-  const R = rng(seed);
-  for (let i = 0; i < n; i++) {
-    const x = lerp(region.x0, region.x1, R());
-    const y = lerp(region.y0, region.y1, R());
-    const depth = (y - region.y0) / Math.max(1, region.y1 - region.y0);
-    const hh = h * (0.5 + depth) * (0.6 + R() * 0.6);
-    const c = colors[Math.floor(R() * colors.length)];
-    const blades = 3 + Math.floor(R() * 3);
-    for (let b = 0; b < blades; b++) {
-      const dx = (b - blades / 2) * 3;
-      const lean = (R() - 0.5) * hh * 0.7;
-      p.wax([[x + dx, y], [x + dx + lean * 0.5, y - hh * 0.6], [x + dx + lean, y - hh]], c, { w: 3 + depth * 2, p: 0.95, hand: 0.4 });
+  p.with({ wind: 0.55 }, () => {
+    const R = rng(seed);
+    for (let i = 0; i < n; i++) {
+      const x = lerp(region.x0, region.x1, R());
+      const y = lerp(region.y0, region.y1, R());
+      const depth = (y - region.y0) / Math.max(1, region.y1 - region.y0);
+      const hh = h * (0.5 + depth) * (0.6 + R() * 0.6);
+      const c = colors[Math.floor(R() * colors.length)];
+      const blades = 3 + Math.floor(R() * 3);
+      for (let b = 0; b < blades; b++) {
+        const dx = (b - blades / 2) * 3;
+        const lean = (R() - 0.5) * hh * 0.7;
+        p.wax([[x + dx, y], [x + dx + lean * 0.5, y - hh * 0.6], [x + dx + lean, y - hh]], c, { w: 3 + depth * 2, p: 0.95, hand: 0.4 });
+      }
     }
-  }
+  });
 }
 
 export function flowers(p: Painter, region: { x0: number; x1: number; y0: number; y1: number }, n: number, colors: string[], seed = 'flowers'): void {
-  const R = rng(seed);
-  for (let i = 0; i < n; i++) {
-    const x = lerp(region.x0, region.x1, R());
-    const y = lerp(region.y0, region.y1, R());
-    const depth = (y - region.y0) / Math.max(1, region.y1 - region.y0);
-    const r = 3 + depth * 6;
-    p.wax([[x, y], [x + (R() - 0.5) * 4, y + r * 2.2]], C.leaf, { w: 2 + depth * 1.5, p: 0.9, hand: 0.3 });
-    p.spot(x, y, r, colors[Math.floor(R() * colors.length)]);
-    if (r > 6) p.spot(x, y, r * 0.35, C.marigold);
-  }
+  p.with({ wind: 0.4 }, () => {
+    const R = rng(seed);
+    for (let i = 0; i < n; i++) {
+      const x = lerp(region.x0, region.x1, R());
+      const y = lerp(region.y0, region.y1, R());
+      const depth = (y - region.y0) / Math.max(1, region.y1 - region.y0);
+      const r = 3 + depth * 6;
+      p.wax([[x, y], [x + (R() - 0.5) * 4, y + r * 2.2]], C.leaf, { w: 2 + depth * 1.5, p: 0.9, hand: 0.3 });
+      p.spot(x, y, r, colors[Math.floor(R() * colors.length)]);
+      if (r > 6) p.spot(x, y, r * 0.35, C.marigold);
+    }
+  });
 }
 
 /** Palm tree with a curved trunk and drooping fronds. */
@@ -170,6 +176,7 @@ export function palm(p: Painter, x: number, y: number, h: number, lean = 0.15, s
     p.pen([[tx - ww, ty - 3], [tx + ww, ty + 3]], { ink: 'sepia', w: 1.8, p: 0.7, dots: false });
   }
   p.outline(shape, { w: 2, p: 0.75 });
+  p.wind(0.8);
   const fronds = 7 + Math.floor(R() * 3);
   for (let i = 0; i < fronds; i++) {
     const a = -Math.PI / 2 + (i / (fronds - 1) - 0.5) * Math.PI * 1.25 + (R() - 0.5) * 0.25;
@@ -188,6 +195,7 @@ export function palm(p: Painter, x: number, y: number, h: number, lean = 0.15, s
     p.pen(spine, { w: 1.8, p: 0.75, dots: false });
   }
   for (let i = 0; i < 4; i++) p.spot(top[0] + (R() - 0.5) * 18, top[1] + 8 + R() * 8, 7, C.bark);
+  p.wind(0);
 }
 
 /** Round or oval leafy crown on a trunk (generic, apple, acacia, cypress, banyan). */
@@ -254,6 +262,7 @@ export function tree(
       crowns.push(scallop(x + (R() - 0.5) * rx, crownY - ry * 0.3 + (R() - 0.6) * ry, rx * 0.45, ry * 0.4, 6, R, 0.25));
     }
   }
+  p.wind(kind === 'cypress' ? 0.25 : 0.4);
   crowns.forEach((c, i) => {
     p.fill(c, colors[i % colors.length], { w: 12, angle: 30 + R() * 50, p: 0.95, cross: true });
   });
@@ -272,55 +281,62 @@ export function tree(
       p.dot(fx - h * 0.006, fy - h * 0.008, 1.5, 'white', 0.8);
     }
   }
+  p.wind(0);
   return main;
 }
 
 /** Reeds / papyrus clump. */
 export function reeds(p: Painter, x: number, y: number, h: number, n: number, o: { papyrus?: boolean; seed?: string; colors?: string[] } = {}): void {
-  const R = rng('reeds', x, y, o.seed ?? '');
-  const colors = o.colors ?? [C.moss, C.leaf, C.olive, C.grass];
-  for (let i = 0; i < n; i++) {
-    const bx = x + (R() - 0.5) * h * 0.6;
-    const hh = h * (0.6 + R() * 0.5);
-    const lean = (R() - 0.5) * hh * 0.25;
-    const top: Pt = [bx + lean, y - hh];
-    const c = colors[Math.floor(R() * colors.length)];
-    p.wax([[bx, y], [bx + lean * 0.4, y - hh * 0.5], top], c, { w: 4, p: 0.95, hand: 0.3 });
-    if (o.papyrus) {
-      for (let k = 0; k < 9; k++) {
-        const a = -Math.PI / 2 + (k / 8 - 0.5) * 2.2;
-        p.wax([top, [top[0] + Math.cos(a) * hh * 0.14, top[1] + Math.sin(a) * hh * 0.12]], C.grass, { w: 2.5, p: 0.95, hand: 0 });
+  p.with({ wind: 0.75 }, () => {
+    const R = rng('reeds', x, y, o.seed ?? '');
+    const colors = o.colors ?? [C.moss, C.leaf, C.olive, C.grass];
+    for (let i = 0; i < n; i++) {
+      const bx = x + (R() - 0.5) * h * 0.6;
+      const hh = h * (0.6 + R() * 0.5);
+      const lean = (R() - 0.5) * hh * 0.25;
+      const top: Pt = [bx + lean, y - hh];
+      const c = colors[Math.floor(R() * colors.length)];
+      p.wax([[bx, y], [bx + lean * 0.4, y - hh * 0.5], top], c, { w: 4, p: 0.95, hand: 0.3 });
+      if (o.papyrus) {
+        for (let k = 0; k < 9; k++) {
+          const a = -Math.PI / 2 + (k / 8 - 0.5) * 2.2;
+          p.wax([top, [top[0] + Math.cos(a) * hh * 0.14, top[1] + Math.sin(a) * hh * 0.12]], C.grass, { w: 2.5, p: 0.95, hand: 0 });
+        }
+      } else if (R() < 0.5) {
+        p.wax([[top[0], top[1] + 4], [top[0], top[1] + hh * 0.12]], C.umber, { w: 7, p: 1, hand: 0 });
       }
-    } else if (R() < 0.5) {
-      p.wax([[top[0], top[1] + 4], [top[0], top[1] + hh * 0.12]], C.umber, { w: 7, p: 1, hand: 0 });
+      if (R() < 0.3) p.pen([[bx, y], top], { w: 1.5, p: 0.6, dots: false });
     }
-    if (R() < 0.3) p.pen([[bx, y], top], { w: 1.5, p: 0.6, dots: false });
-  }
+  });
 }
 
 export function bush(p: Painter, x: number, y: number, w: number, h: number, colors: string[] = [C.moss, C.leaf], seed = 'bush', berries?: string): void {
-  const R = rng('bush', x, y, seed);
-  const sh = scallop(x, y - h * 0.45, w / 2, h / 2, 7, R, 0.22).map(([a, b]) => [a, Math.min(b, y)] as Pt);
-  p.fill(sh, colors[0], { w: 10, angle: 40, p: 0.95, cross: true });
-  const top = scallop(x - w * 0.08, y - h * 0.62, w * 0.3, h * 0.25, 5, R, 0.3);
-  p.fill(top, colors[1] ?? colors[0], { w: 8, p: 0.9, passes: 1 });
-  p.outline(sh, { w: 1.9, p: 0.7 });
-  if (berries) for (let i = 0; i < 8; i++) p.spot(x + (R() - 0.5) * w * 0.7, y - h * (0.2 + R() * 0.6), 4, berries);
+  p.with({ wind: 0.22 }, () => {
+    const R = rng('bush', x, y, seed);
+    const sh = scallop(x, y - h * 0.45, w / 2, h / 2, 7, R, 0.22).map(([a, b]) => [a, Math.min(b, y)] as Pt);
+    p.fill(sh, colors[0], { w: 10, angle: 40, p: 0.95, cross: true });
+    const top = scallop(x - w * 0.08, y - h * 0.62, w * 0.3, h * 0.25, 5, R, 0.3);
+    p.fill(top, colors[1] ?? colors[0], { w: 8, p: 0.9, passes: 1 });
+    p.outline(sh, { w: 1.9, p: 0.7 });
+    if (berries) for (let i = 0; i < 8; i++) p.spot(x + (R() - 0.5) * w * 0.7, y - h * (0.2 + R() * 0.6), 4, berries);
+  });
 }
 
 export function fern(p: Painter, x: number, y: number, h: number, dir: number, color: string = C.leaf, seed = 'fern'): void {
-  const R = rng('fern', x, y, seed);
-  const spine = spline([[x, y], [x + dir * h * 0.25, y - h * 0.6], [x + dir * h * 0.6, y - h * 0.85]], 10);
-  p.wax(spine, C.moss, { w: 3, p: 1, hand: 0.2 });
-  for (let i = 1; i < spine.length - 1; i++) {
-    const t = i / spine.length;
-    const l = h * 0.22 * (1 - t) + 4;
-    const [sx, sy] = spine[i];
-    for (const s of [-1, 1]) {
-      const a = Math.atan2(spine[i + 1][1] - sy, spine[i + 1][0] - sx) + s * 1.1;
-      p.wax([[sx, sy], [sx + Math.cos(a) * l, sy + Math.sin(a) * l]], R() < 0.5 ? color : shade(color, 0.15), { w: 4, p: 0.95, hand: 0 });
+  p.with({ wind: 0.6 }, () => {
+    const R = rng('fern', x, y, seed);
+    const spine = spline([[x, y], [x + dir * h * 0.25, y - h * 0.6], [x + dir * h * 0.6, y - h * 0.85]], 10);
+    p.wax(spine, C.moss, { w: 3, p: 1, hand: 0.2 });
+    for (let i = 1; i < spine.length - 1; i++) {
+      const t = i / spine.length;
+      const l = h * 0.22 * (1 - t) + 4;
+      const [sx, sy] = spine[i];
+      for (const s of [-1, 1]) {
+        const a = Math.atan2(spine[i + 1][1] - sy, spine[i + 1][0] - sx) + s * 1.1;
+        p.wax([[sx, sy], [sx + Math.cos(a) * l, sy + Math.sin(a) * l]], R() < 0.5 ? color : shade(color, 0.15), { w: 4, p: 0.95, hand: 0 });
+      }
     }
-  }
+  });
 }
 
 export function birds(p: Painter, x: number, y: number, n: number, spread: number, seed = 'birds'): void {

@@ -48,6 +48,8 @@ export default function App() {
       { era: initial.era, paused: initial.paused || prefersReducedMotion(), reducedMotion: prefersReducedMotion() }
     );
     viewRef.current = view;
+    // exposed in development only, so browser checks can read the renderer and memory
+    if (import.meta.env.DEV) (window as unknown as { __zoom?: ZoomView }).__zoom = view;
     return () => {
       view.dispose();
       viewRef.current = null;
@@ -91,6 +93,8 @@ export default function App() {
     e.currentTarget.setPointerCapture(e.pointerId);
   };
   const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    if (e.pointerType === 'mouse') viewRef.current?.setPointer(((e.clientX - r.left) / r.width - 0.5) * 2, ((e.clientY - r.top) / r.height - 0.5) * 2);
     const d = drag.current;
     if (!d || d.id !== e.pointerId) return;
     const dy = e.clientY - d.y;
@@ -165,6 +169,7 @@ export default function App() {
         onPointerMove={onPointerMove}
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
+        onPointerLeave={() => viewRef.current?.setPointer(0, 0)}
         onKeyDown={onKeyDown}
       />
       <p id="help" className="sr-only">

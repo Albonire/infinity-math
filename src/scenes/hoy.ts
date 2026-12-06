@@ -1,102 +1,144 @@
-import { Pt, circle, rect, spline } from '../engine/geom';
+import { Pt, circle, ellipse, rect, spline } from '../engine/geom';
 import { C, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
-import { lerp, rng } from '../engine/rng';
+import { TAU, rng } from '../engine/rng';
 import { table } from '../kit/build';
-import { birds, cloud, sky, stars } from '../kit/nature';
+import { cloud, sky, stars } from '../kit/nature';
 import { cat, person } from '../kit/people';
 import { blackboard, fairyLights, laptop, potPlant } from '../kit/props';
-import { SceneDef, portalOf, portalShape } from './types';
+import { SceneDef, clearRadius, portalOf } from './types';
+import { offset } from './shapes';
 
 const ID = 'hoy';
+const P = portalOf(ID);
+const MOON_R = Math.ceil(clearRadius(P.k)) + 12;
+/** The full moon. Behind it, the journey starts over at Ishango. */
+const MOON: Pt[] = circle(P.x, P.y, MOON_R, 96);
+const ROOF = 160;
 
-function skyline(p: Painter, y: number): void {
+function skyline(p: Painter, base: number): void {
   const R = rng('skyline');
-  let x = -820;
-  while (x < 820) {
+  let x = -840;
+  while (x < 840) {
     const w = 60 + R() * 110;
-    const h = 120 + R() * 320;
-    const b = rect(x, y - h, w, h + 200);
+    const h = 120 + R() * 300;
+    const b = rect(x, base - h, w, h + 200);
     p.fill(b, R.pick([C.indigo, C.night, C.dusk, C.plum]), { w: 10, angle: 88, p: 0.95, passes: 1 });
-    for (let wy = y - h + 18; wy < y; wy += 26) {
+    for (let wy = base - h + 18; wy < base; wy += 26) {
       for (let wx = x + 10; wx < x + w - 14; wx += 22) {
         if (R() < 0.42) p.glaze(rect(wx, wy, 11, 13), R() < 0.7 ? C.butter : C.aqua, 0.9);
       }
     }
     p.outline(b, { ink: 'light', w: 1.4, p: 0.6 });
     if (R() < 0.2) {
-      p.wax([[x + w / 2, y - h], [x + w / 2, y - h - 60]], C.slate, { w: 4, p: 1, hand: 0 });
-      p.spot(x + w / 2, y - h - 62, 5, C.red);
+      p.wax([[x + w / 2, base - h], [x + w / 2, base - h - 60]], C.slate, { w: 4, p: 1, hand: 0 });
+      p.with({ glow: 1 }, () => p.spot(x + w / 2, base - h - 62, 5, C.red));
     }
     x += w + 6;
   }
 }
 
-function telescope(p: Painter, x: number, y: number, aim: Pt): void {
-  for (const dx of [-70, 0, 70]) p.wax([[x, y - 160], [x + dx, y]], C.charcoal, { w: 8, p: 1, hand: 0 });
+function telescope(p: Painter, x: number, y: number, aim: Pt): Pt {
+  const top = y - 320;
+  for (const dx of [-80, 0, 80]) p.wax([[x, top + 10], [x + dx, y]], C.charcoal, { w: 8, p: 1, hand: 0 });
   const dx = aim[0] - x;
-  const dy = aim[1] - (y - 170);
+  const dy = aim[1] - top;
   const len = Math.hypot(dx, dy);
   const ux = dx / len;
   const uy = dy / len;
-  const back: Pt = [x - ux * 90, y - 170 - uy * 90];
-  const front: Pt = [x + ux * 170, y - 170 + uy * 170];
+  const back: Pt = [x - ux * 60, top - uy * 60];
+  const front: Pt = [x + ux * 170, top + uy * 170];
   p.wax([back, front], C.ivory, { w: 40, p: 1, hand: 0 });
   p.wax([[front[0] - ux * 10, front[1] - uy * 10], [front[0] + ux * 20, front[1] + uy * 20]], C.cerulean, { w: 50, p: 1, hand: 0 });
   p.pen([back, front], { w: 1.4, p: 0.5, dots: false });
+  p.wax([[back[0] + ux * 30, back[1] + uy * 30], [back[0] + ux * 30 - uy * 26, back[1] + uy * 30 + ux * 26]], C.charcoal, { w: 12, p: 1, hand: 0 });
+  return back;
 }
 
 function draw(p: Painter): void {
-  const P = portalOf(ID);
   const R = rng(ID);
 
+  // ---------------------------------------------------------------- the night sky and the city
+  p.layer('sky', { rho: 0.55 });
   sky(p, [
     { t: 0, color: C.midnight },
     { t: 0.3, color: C.night },
     { t: 0.55, color: C.indigo },
     { t: 0.75, color: C.dusk },
     { t: 0.85, color: C.lilac },
-  ], 100);
-  p.rings(P.x, P.y, [
-    { r: P.r + 4, color: C.ivory },
-    { r: P.r + 50, color: C.mist },
-    { r: P.r + 130, color: C.lilac },
-    { r: P.r + 230, color: C.dusk },
-    { r: P.r + 320, color: C.indigo },
-  ], { w: 22, p: 0.85, len: 150 });
-  stars(p, { x0: -800, y0: -800, x1: 800, y1: -200 }, 80, 'hoy-stars');
-  cloud(p, -540, -330, 240, 50, { under: C.dusk, body: C.lilac });
-  birds(p, 420, -440, 3, 120);
+  ], 300);
+  stars(p, { x0: -820, y0: -820, x1: 820, y1: -150 }, 110, 'hoy-stars');
+  p.layer('clouds', { rho: 0.6, anim: { pivot: [0, -420], move: [120, 0, 46, 0] } });
+  cloud(p, -540, -360, 240, 50, { under: C.dusk, body: C.lilac, seed: 'hoy-c1' });
+  cloud(p, 560, -600, 200, 40, { under: C.dusk, body: C.lilac, seed: 'hoy-c2' });
+  p.layer('plane', { rho: 0.62, anim: { pivot: [0, -660], move: [700, 0, 60, 0] } });
+  p.wax([[-30, -660], [30, -664]], C.ash, { w: 6, p: 1, hand: 0 });
+  p.with({ glow: 1 }, () => {
+    p.spot(-34, -660, 4, C.red);
+    p.spot(34, -664, 4, C.lime);
+  });
+  p.layer('city', { rho: 0.78 });
+  skyline(p, ROOF);
 
-  skyline(p, 80);
+  // the moon's glow over everything
+  p.layer('halo');
+  for (let i = 0; i < 6; i++) p.glaze(circle(P.x, P.y, MOON_R + 30 + i * 70, 60), [C.ivory, C.mist, C.lilac][i % 3], 0.1);
 
-  // rooftop terrace
-  const roof = rect(-820, 130, 1640, 690);
+  // ---------------------------------------------------------------- the roof terrace
+  p.layer('main');
+  const roof = rect(-840, ROOF, 1680, 820 - ROOF);
   p.fill(roof, C.terracotta, { w: 20, angle: 4, p: 0.95, len: 160 });
   p.clip(roof, () => {
-    for (let y = 150; y < 820; y += 48) p.pen([[-820, y], [820, y]], { ink: 'sepia', w: 1.3, p: 0.35, dots: false });
+    for (let y = ROOF + 20; y < 820; y += 48) p.pen([[-840, y], [840, y]], { ink: 'sepia', w: 1.3, p: 0.35, dots: false });
+    for (let x = -800; x < 840; x += 96) p.pen([[x, ROOF], [x * 1.6, 820]], { ink: 'sepia', w: 1.1, p: 0.25, dots: false });
   });
-  const parapet = rect(-820, 90, 1640, 50);
+  const parapet = rect(-840, ROOF - 50, 1680, 54);
   p.fill(parapet, C.stone, { w: 10, p: 1, passes: 1 });
   p.outline(parapet, { w: 2, p: 0.8 });
+  // posts for the lights
+  for (const x of [-780, 780]) {
+    p.wax([[x, ROOF - 40], [x, -560]], C.charcoal, { w: 10, p: 1, hand: 0 });
+    p.spot(x, -560, 8, C.charcoal);
+  }
+  // the whiteboard: the story comes back to Ishango and Euclid
+  blackboard(p, -560, -40, 380, 250, [], { color: C.ivory, frame: C.slate });
+  p.text('11  13  17  19 ...', -560, -120, { size: 40, ink: 'blue' });
+  p.text('¿infinitos?', -560, -60, { size: 40, ink: 'red' });
+  p.text('Euclides: sí', -560, 0, { size: 40, ink: 'blue' });
+  p.pen(ellipse(-560, -60, 110, 30, 30), { ink: 'red', w: 2, p: 0.7, dots: false, closed: true });
+  for (const dx of [-140, 140]) p.wax([[-560 + dx, 85], [-560 + dx * 1.2, 330]], C.slate, { w: 8, p: 1, hand: 0 });
 
-  // string lights
-  const line1 = spline([[-820, -520], [-400, -430], [0, -500], [400, -420], [820, -520]], 8);
-  fairyLights(p, line1, [C.butter, C.coral, C.aqua, C.lime]);
+  // string lights, swaying
+  p.layer('lights', { anim: { pivot: [0, -560], rot: [0.012, 4, 0] } });
+  p.with({ glow: 1 }, () => {
+    fairyLights(p, spline([[-780, -560], [-400, -450], [0, -520], [400, -440], [780, -560]], 9), [C.butter, C.coral, C.aqua, C.lime]);
+  });
 
-  // the whiteboard: the story comes back to Ishango
-  blackboard(p, -560, -60, 380, 250, [], { color: C.ivory, frame: C.slate });
-  // whiteboard text should be ink, not chalk: redraw over it
-  p.text('11  13  17  19 ...', -560, -140, { size: 40, ink: 'blue' });
-  p.text('¿infinitos?', -560, -80, { size: 40, ink: 'red' });
-  p.text('Euclides: sí', -560, -20, { size: 40, ink: 'blue' });
-  for (const dx of [-140, 140]) p.wax([[-560 + dx, 75], [-560 + dx * 1.2, 300]], C.slate, { w: 8, p: 1, hand: 0 });
+  // ---------------------------------------------------------------- the way in: the moon
+  p.portal();
+  p.layer('veil', { veil: true });
+  const face = offset(MOON, 8);
+  p.fill(face, '#f3ecd6', { w: 14, angle: 30, p: 1, under: 0.95 });
+  const maria: Array<[number, number, number, number]> = [[-0.35, -0.3, 0.32, 0.22], [0.1, -0.35, 0.26, 0.18], [0.25, 0.05, 0.3, 0.24], [-0.2, 0.25, 0.24, 0.14], [0.45, 0.45, 0.14, 0.12]];
+  for (const [u, v, a, b] of maria) p.fill(ellipse(P.x + u * MOON_R, P.y + v * MOON_R, a * MOON_R, b * MOON_R, 24, R() * 0.6), C.ash, { w: 8, p: 0.6, passes: 1, under: 0.5 });
+  for (let i = 0; i < 9; i++) {
+    const a = R() * TAU;
+    const d = R() * MOON_R * 0.75;
+    const r = MOON_R * (0.04 + R() * 0.06);
+    p.pen(circle(P.x + Math.cos(a) * d, P.y + Math.sin(a) * d, r, 14), { ink: 'sepia', w: 1.4, p: 0.4, dots: false, closed: true });
+  }
+  p.glaze(ellipse(P.x + MOON_R * 0.3, P.y + MOON_R * 0.25, MOON_R * 0.8, MOON_R * 0.8, 40), C.lilac, 0.18);
 
-  // telescope pointing at the moon, and the young astronomer
-  telescope(p, -170, 420, [P.x, P.y]);
+  p.layer('rim');
+  p.wax([...offset(MOON, 4), offset(MOON, 4)[0]], C.ivory, { w: 12, p: 1, hand: 0.3 });
+  p.pen([...offset(MOON, 9), offset(MOON, 9)[0]], { ink: 'dark', w: 2.4, p: 0.8, dots: false });
+
+  // ---------------------------------------------------------------- the maths club
+  p.layer('near', { rho: 1.2 });
+  const eyepiece = telescope(p, -170, 470, [P.x, P.y]);
   person(p, {
-    x: -300,
-    y: 470,
+    x: -270,
+    y: 520,
     h: 360,
     child: true,
     facing: 1,
@@ -106,22 +148,20 @@ function draw(p: Painter): void {
     second: C.indigo,
     hat: 'headscarf',
     hatColor: C.teal,
-    hands: { l: [-230, 260], r: [-200, 240] },
+    hands: { l: [eyepiece[0] - 20, eyepiece[1] + 40], r: [eyepiece[0] + 10, eyepiece[1] + 30] },
     seed: 'astro',
   });
-
-  // laptop with a Lean proof
-  table(p, 330, 470, 460, 180, C.ivory);
-  laptop(p, 320, 290, 380, ['theorem infinitos_primos (n : ℕ) :', '    ∃ p, n ≤ p ∧ p.Prime :=', '  Nat.exists_infinite_primes n', '-- ✓ sin errores']);
-  const mug = rect(520, 250, 40, 40);
+  table(p, 360, 520, 460, 180, C.ivory);
+  laptop(p, 370, 350, 300, ['theorem infinitos_primos (n : ℕ) :', '    ∃ p, n ≤ p ∧ p.Prime :=', '  Nat.exists_infinite_primes n', '-- sin errores']);
+  const mug = rect(560, 300, 40, 40);
   p.fill(mug, C.red, { w: 4, p: 1, passes: 1 });
   p.outline(mug, { w: 1.6, p: 0.8 });
   person(p, {
-    x: 610,
-    y: 480,
+    x: 640,
+    y: 530,
     h: 440,
     pose: 'sit',
-    seat: 350,
+    seat: 400,
     facing: -1,
     skin: C.skin2,
     outfit: 'shirt',
@@ -130,12 +170,14 @@ function draw(p: Painter): void {
     hair: 'long',
     hairColor: C.cocoa,
     glasses: true,
-    hands: { l: [400, 300], r: [470, 305] },
+    hands: { l: [450, 365], r: [510, 368] },
+    arm: { layer: 'coder-arm', rot: [0.03, 0.9, 0] },
     seed: 'coder',
   });
+  p.layer('near');
   person(p, {
-    x: 40,
-    y: 480,
+    x: 60,
+    y: 530,
     h: 450,
     facing: 1,
     skin: C.skin5,
@@ -145,20 +187,39 @@ function draw(p: Painter): void {
     hair: 'curly',
     hairColor: C.charcoal,
     mouth: 'open',
-    hands: { l: [-10, 300], r: [200, 220] },
+    hands: { l: [20, 350], r: [150, 170] },
+    arm: { layer: 'friend-arm', rot: [0.07, 2.4, 0.5] },
     seed: 'friend',
   });
-  potPlant(p, -740, 470, 120, C.leaf);
-  potPlant(p, 760, 470, 110, C.moss);
-  cat(p, -60, 560, 70, C.charcoal, 1);
-  void lerp;
-  void shade;
-  void R;
+  p.layer('cat', { rho: 1.2, anim: { pivot: [-40, 600], rot: [0.03, 3.4, 0] } });
+  cat(p, -40, 600, 70, C.charcoal, 1);
 
-  // portal: the full moon. The journey starts over at Ishango.
-  p.hole(portalShape(ID));
-  p.wax(circle(P.x, P.y, P.r + 6, 64).concat([[P.x + P.r + 6, P.y]]), C.ivory, { w: 12, p: 1, hand: 0.3 });
-  p.outline(circle(P.x, P.y, P.r + 1, 64), { w: 2.6, p: 0.85 });
+  // ---------------------------------------------------------------- foreground: plants, a blanket, a notebook of tallies
+  p.layer('fore', { rho: 1.4 });
+  const blanket: Pt[] = [[-420, 650], [300, 630], [380, 830], [-500, 830]];
+  p.fill(blanket, C.rose, { w: 12, p: 1, angle: 10 });
+  p.clip(blanket, () => {
+    for (let x = -500; x < 400; x += 60) p.wax([[x, 620], [x + 40, 840]], C.coral, { w: 14, p: 0.6, hand: 0 });
+  });
+  p.outline(blanket, { w: 1.8, p: 0.8 });
+  const nb: Pt[] = [[-260, 680], [-20, 666], [-6, 780], [-250, 794]];
+  p.fill(nb, C.ivory, { w: 5, p: 1, passes: 1 });
+  p.outline(nb, { ink: 'sepia', w: 1.6, p: 0.8 });
+  const groups = [11, 13, 17, 19];
+  groups.forEach((n, g) => {
+    for (let i = 0; i < n; i++) p.pen([[-240 + i * 5.4, 694 + g * 24], [-238 + i * 5.4, 710 + g * 24]], { ink: 'blue', w: 1.6, p: 0.8, dots: false });
+    p.text(String(n), -40, 702 + g * 24, { size: 18, ink: 'blue' });
+  });
+  const box = rect(80, 690, 200, 70);
+  p.fill(box, C.wheat, { w: 6, p: 1, passes: 1, angle: 0 });
+  p.outline(box, { w: 1.6, p: 0.8 });
+  p.text('π', 180, 726, { size: 40, ink: 'red' });
+  p.layer('plants', { rho: 1.45 });
+  p.with({ wind: 0.4 }, () => {
+    potPlant(p, -700, 800, 200, C.leaf);
+    potPlant(p, 720, 790, 180, C.moss);
+  });
+  void shade;
 }
 
-export const hoy: SceneDef = { id: ID, draw };
+export const hoy: SceneDef = { id: ID, hole: MOON, draw };

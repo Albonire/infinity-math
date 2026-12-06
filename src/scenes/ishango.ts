@@ -2,11 +2,16 @@ import { Pt, blob, circle, ellipse, rect, smooth, spline, thicken } from '../eng
 import { C } from '../engine/palette';
 import { Painter } from '../engine/painter';
 import { rng } from '../engine/rng';
-import { birds, flowers, grassTufts, land, pebbles, reeds, ridge, sky, stars, streak, tree, water, glitter } from '../kit/nature';
+import { birds, disc, flowers, grassTufts, land, pebbles, reeds, ridge, sky, stars, streak, tree, water, glitter } from '../kit/nature';
 import { person } from '../kit/people';
-import { SceneDef, portalOf, portalShape } from './types';
+import { SceneDef, portalOf } from './types';
+import { offset, organic } from './shapes';
 
 const ID = 'ishango';
+const P = portalOf(ID);
+
+/** The mouth of a rock shelter above the shore, with a flat floor. */
+const MOUTH: Pt[] = organic(P.x, P.y - 6, 222, 196, 'ishango-cave', 0.07).map(([x, y]) => [x, Math.min(y, P.y + 172)] as Pt);
 
 function hut(p: Painter, x: number, y: number, s: number): void {
   const dome = smooth(
@@ -135,103 +140,261 @@ function ishangoBone(p: Painter, x: number, y: number, len: number, rot: number)
   }
 }
 
+/** A hand stencil: ochre blown around a hand held to the wall, or a hand pressed in paint. */
+function hand(p: Painter, x: number, y: number, s: number, rot: number, color: string, blown: boolean): void {
+  const c = Math.cos(rot);
+  const sn = Math.sin(rot);
+  const T = (u: number, v: number): Pt => [x + u * c - v * sn, y + u * sn + v * c];
+  const parts: Pt[][] = [ellipse(...T(0, 0), s * 0.34, s * 0.4, 18, rot)];
+  // fingers: base offset along the palm top, angle, length
+  const fingers: Array<[number, number, number]> = [
+    [-0.36, -1.05, 0.42],
+    [-0.2, -0.22, 0.62],
+    [-0.04, -0.05, 0.7],
+    [0.12, 0.1, 0.64],
+    [0.27, 0.3, 0.5],
+  ];
+  for (const [u, a, l] of fingers) {
+    const bx = u * s;
+    const by = u < -0.3 ? -0.05 * s : -0.3 * s;
+    const ex = bx + Math.sin(a) * l * s;
+    const ey = by - Math.cos(a) * l * s;
+    parts.push(thicken([T(bx, by), T((bx + ex) / 2, (by + ey) / 2), T(ex, ey)], [s * 0.13, s * 0.12, s * 0.09]));
+  }
+  if (blown) {
+    const R = rng('spray', x, y);
+    for (let i = 0; i < 140; i++) {
+      const a = R() * Math.PI * 2;
+      const d = s * (0.45 + Math.pow(R(), 1.6) * 0.8);
+      p.spot(...T(Math.cos(a) * d * 0.85, -s * 0.28 + Math.sin(a) * d * 1.1), 2.5 + R() * 3.5, color, 0.75);
+    }
+    for (const sh of parts) p.fill(sh, C.umber, { w: 4, p: 1, passes: 1 });
+  } else {
+    for (const sh of parts) p.fill(sh, color, { w: 4, p: 0.9, passes: 1 });
+  }
+}
+
+/** Sandstone: warm bands, strata, a shaded flank and cracks, all inside `shape`. */
+function rockFace(p: Painter, shape: Pt[], R: () => number, top: number, bottom: number, x0: number, x1: number): void {
+  p.bands(shape, [{ t: 0, color: C.sand }, { t: 0.35, color: C.ochre }, { t: 0.7, color: C.clay }, { t: 1, color: C.umber }], { axis: 90, w: 16, angle: 4, p: 1 });
+  p.clip(shape, () => {
+    const cols = [C.wheat, C.umber, C.clay, C.rust, C.sand];
+    for (let y = top; y < bottom; y += 16 + R() * 22) {
+      const pts: Pt[] = [];
+      for (let x = x0 - 20; x <= x1 + 20; x += 60) pts.push([x, y + Math.sin(x * 0.01 + y) * 8 + (R() - 0.5) * 6]);
+      p.wax(spline(pts, 4), cols[Math.floor(R() * cols.length)], { w: 5 + R() * 9, p: 0.35 + R() * 0.4, hand: 0.5 });
+    }
+    // the flank away from the evening light
+    for (let k = 0; k < 4; k++) {
+      const e = 0.2 + k * 0.07;
+      p.glaze([[x1 - (x1 - x0) * e, top], [x1 + 40, top], [x1 + 40, bottom], [x1 - (x1 - x0) * (e + 0.1), bottom]], C.plum, 0.08);
+    }
+    for (let i = 0; i < 12; i++) {
+      const x = x0 + R() * (x1 - x0);
+      const y = top + R() * (bottom - top);
+      p.pen(spline([[x, y], [x + (R() - 0.5) * 30, y + 30 + R() * 30], [x + (R() - 0.5) * 40, y + 70 + R() * 50]], 4), { ink: 'sepia', w: 1.8, p: 0.7, dots: false });
+    }
+  });
+}
+
 function draw(p: Painter): void {
-  const P = portalOf(ID);
   const R = rng(ID);
 
-  // sky
+  // ---------------------------------------------------------------- sky
+  p.layer('sky', { rho: 0.55 });
   sky(p, [
     { t: 0, color: C.night },
-    { t: 0.18, color: C.indigo },
-    { t: 0.34, color: C.dusk },
-    { t: 0.46, color: C.lilac },
-    { t: 0.55, color: C.rose },
-    { t: 0.62, color: C.peach },
-    { t: 0.7, color: C.butter },
+    { t: 0.16, color: C.indigo },
+    { t: 0.3, color: C.dusk },
+    { t: 0.42, color: C.lilac },
+    { t: 0.5, color: C.rose },
+    { t: 0.56, color: C.peach },
+    { t: 0.62, color: C.butter },
   ], 140);
-  p.rings(P.x, P.y, [
-    { r: P.r + 4, color: C.ivory },
-    { r: P.r + 40, color: C.butter },
-    { r: P.r + 110, color: C.butter },
-    { r: P.r + 180, color: C.peach },
-    { r: P.r + 270, color: C.rose },
-    { r: P.r + 360, color: C.lilac },
-    { r: P.r + 440, color: C.dusk },
-  ], { w: 24, p: 0.9, a0: Math.PI * 0.94, a1: Math.PI * 2.06, len: 150 });
-  stars(p, { x0: -800, y0: -800, x1: 800, y1: -420 }, 70, 'ishango-stars');
-  streak(p, -480, -330, 260, { color: C.peach, under: C.rose, n: 4, h: 8 });
-  streak(p, 470, -380, 220, { color: C.blush, under: C.lilac, n: 4, h: 8 });
-  streak(p, 380, -140, 160, { color: C.butter, under: C.peach, n: 3, h: 7 });
-  streak(p, -380, -120, 180, { color: C.butter, under: C.peach, n: 3, h: 7 });
-  birds(p, 330, -260, 5, 160);
+  stars(p, { x0: -820, y0: -820, x1: 820, y1: -420 }, 80, 'ishango-stars');
+  // a lunar month on the bone, perhaps: the moon is up
+  p.light(-500, -330, 220, C.butter, 0.22);
+  disc(p, -500, -330, 62, C.ivory, C.butter, { craters: true });
+  p.layer('clouds', { rho: 0.6, anim: { pivot: [0, 0], move: [36, 0, 40, 0] } });
+  streak(p, -300, -250, 280, { color: C.peach, under: C.rose, n: 4, h: 8 });
+  streak(p, 470, -360, 240, { color: C.blush, under: C.lilac, n: 4, h: 8 });
+  streak(p, 560, -120, 170, { color: C.butter, under: C.peach, n: 3, h: 7 });
+  streak(p, -620, -90, 190, { color: C.butter, under: C.peach, n: 3, h: 7 });
+  p.layer('birds', { rho: 0.65, anim: { pivot: [480, -250], move: [60, 14, 22, 0.2] } });
+  birds(p, 480, -250, 6, 170);
 
-  // volcanoes of the Virunga far away, one smoking
-  const far = ridge(R, -820, 820, 30, 120, 8);
-  const volc: Pt[] = [[-820, 40], [-640, -60], [-520, -150], [-470, -150], [-360, -40], [-200, 20], [200, 25], [330, -70], [450, -190], [500, -195], [610, -80], [820, 0]];
+  // the Virunga volcanoes far away, one smoking
+  p.layer('far', { rho: 0.78 });
+  const volc: Pt[] = [[-820, 40], [-700, -40], [-600, -140], [-550, -140], [-440, -30], [-260, 20], [200, 25], [360, -60], [500, -180], [550, -184], [660, -70], [820, 0]];
   land(p, spline(volc, 6), [{ t: 0, color: C.lilac }, { t: 0.5, color: C.dusk }], { bottom: 120, w: 16, angle: 30, p: 0.85, ink: 'light' });
-  land(p, far, [{ t: 0, color: C.dusk }, { t: 1, color: C.indigo }], { bottom: 120, w: 14, angle: 20, p: 0.8, ink: 'light' });
-  for (let i = 0; i < 5; i++) {
-    p.spot(475 + i * 12 + R() * 10, -215 - i * 32, 22 + i * 8, C.stone, 0.6);
-  }
+  land(p, ridge(R, -820, 820, 30, 110, 8), [{ t: 0, color: C.dusk }, { t: 1, color: C.indigo }], { bottom: 120, w: 14, angle: 20, p: 0.8, ink: 'light' });
   for (let i = 0; i < 14; i++) {
     const x = -760 + i * 115 + R() * 40;
-    tree(p, x, 60 + R() * 8, 60 + R() * 40, { kind: 'acacia', colors: [C.pine, C.forest], trunk: C.cocoa, seed: `far${i}` });
+    tree(p, x, 60 + R() * 8, 55 + R() * 40, { kind: 'acacia', colors: [C.pine, C.forest], trunk: C.cocoa, seed: `far${i}` });
   }
+  p.layer('smoke', { rho: 0.78, anim: { pivot: [525, -200], move: [14, -8, 9, 0] } });
+  for (let i = 0; i < 6; i++) p.spot(525 + i * 14 + R() * 10, -205 - i * 34, 20 + i * 9, C.stone, 0.55);
 
-  // lake
-  const lake: Pt[] = rect(-820, 55, 1640, 260);
-  water(p, lake, [
+  // ---------------------------------------------------------------- lake
+  p.layer('lake', { rho: 0.9 });
+  water(p, rect(-820, 55, 1640, 260), [
     { t: 0, color: C.peach },
     { t: 0.25, color: C.rose },
     { t: 0.5, color: C.lilac },
     { t: 0.8, color: C.dusk },
     { t: 1, color: C.indigo },
   ], { region: { x0: -780, x1: 780, y0: 70, y1: 300 }, ripples: 50, glints: C.blush, seed: 'lake' });
-  glitter(p, P.x, 62, 290, 110, [C.ivory, C.butter, C.butter, C.peach]);
-  hippo(p, -470, 170, 90, 1);
-  hippo(p, -360, 205, 70, -1);
-  canoe(p, 250, 150, 110);
-  birds(p, -150, 100, 3, 80, 'heron-birds');
+  glitter(p, -500, 62, 290, 100, [C.ivory, C.butter, C.butter, C.peach]);
+  p.layer('hippos', { rho: 0.9, anim: { pivot: [-520, 190], move: [6, 5, 7, 0.4] } });
+  hippo(p, -600, 170, 90, 1);
+  hippo(p, -470, 210, 70, -1);
+  p.layer('canoe', { rho: 0.92, anim: { pivot: [610, 160], move: [28, 3, 16, 0.3], rot: [0.025, 4.5, 0] } });
+  canoe(p, 610, 160, 100);
 
-  // near shore
+  // ---------------------------------------------------------------- shore and the rock shelter
+  p.layer('main');
   const shore = spline([[-820, 300], [-500, 285], [-200, 300], [100, 292], [400, 300], [820, 285]], 6);
   land(p, shore, [{ t: 0, color: C.ochre }, { t: 0.3, color: C.clay }, { t: 0.6, color: C.olive }, { t: 1, color: C.moss }], { w: 22, angle: 8, p: 0.95 });
+  const hill = smooth(
+    [
+      [-440, 340],
+      [-420, 220],
+      [-360, 120],
+      [-350, 10],
+      [-300, -120],
+      [-250, -170],
+      [-220, -290],
+      [-120, -350],
+      [-40, -360],
+      [20, -400],
+      [140, -405],
+      [230, -350],
+      [300, -330],
+      [360, -210],
+      [400, -120],
+      [420, 10],
+      [470, 120],
+      [500, 230],
+      [540, 340],
+    ],
+    false,
+    1
+  );
+  const rock = [...hill, [540, 360] as Pt, [-440, 360] as Pt];
+  rockFace(p, rock, R, -410, 360, -440, 540);
+  // boulders at the foot
+  for (const [bx, by, br] of [[-400, 330, 70], [-300, 345, 50], [470, 330, 80], [380, 350, 46]] as const) {
+    const b = blob(bx, by - br * 0.4, br, br * 0.62, R, 0.1, 22);
+    p.fill(b, C.clay, { w: 8, p: 1, angle: 30 });
+    p.fill(blob(bx - br * 0.2, by - br * 0.6, br * 0.55, br * 0.3, R, 0.1, 16), C.sand, { w: 6, p: 0.9, passes: 1 });
+    p.outline(b, { ink: 'sepia', w: 2, p: 0.8 });
+  }
+  p.pen(hill, { ink: 'sepia', w: 2.6, p: 0.85, dots: false });
+  p.with({ wind: 0.5 }, () => {
+    grassTufts(p, { x0: -230, x1: 300, y0: -400, y1: -330 }, 26, [C.moss, C.olive, C.grass], 'hilltop', 26);
+  });
+  tree(p, 210, -360, 120, { kind: 'acacia', colors: [C.olive, C.moss], trunk: C.cocoa, seed: 'hilltree' });
   pebbles(p, { x0: -800, x1: 800, y0: 310, y1: 420 }, 40, [C.sand, C.stone, C.clay], 'ishango-peb');
-  reeds(p, -740, 330, 260, 18, { papyrus: true, seed: 'l' });
-  reeds(p, 720, 330, 240, 16, { papyrus: true, seed: 'r' });
-  hut(p, -640, 330, 130);
-  hut(p, -470, 300, 80);
-
+  hut(p, -690, 330, 120);
+  hut(p, -540, 305, 76);
   // drying rack with fish
-  for (const x of [650, 790]) p.wax([[x, 420], [x - 10, 250]], C.bark, { w: 9, p: 1 });
-  p.wax([[630, 265], [810, 255]], C.bark, { w: 8, p: 1 });
+  for (const x of [610, 760]) p.wax([[x, 420], [x - 10, 250]], C.bark, { w: 9, p: 1 });
+  p.wax([[590, 265], [780, 255]], C.bark, { w: 8, p: 1 });
+  p.layer('fishrack', { anim: { pivot: [685, 260], rot: [0.03, 3.4, 0.1] } });
   for (let i = 0; i < 5; i++) {
-    const fx = 655 + i * 28;
+    const fx = 620 + i * 30;
     const fish = ellipse(fx, 295, 10, 30, 14);
     p.fill(fish, C.slate, { w: 4, p: 1, passes: 1 });
     p.outline(fish, { w: 1.6, p: 0.8 });
   }
 
-  grassTufts(p, { x0: -800, x1: 800, y0: 430, y1: 800 }, 120, [C.moss, C.olive, C.grass, C.leaf], 'ishango-grass', 30);
-  flowers(p, { x0: -800, x1: 800, y0: 450, y1: 800 }, 40, [C.butter, C.coral, C.ivory], 'ishango-fl');
-  // foreground: an antelope hide with a second notched bone (seen on tall screens)
-  const hide = blob(-20, 640, 380, 95, rng('hide'), 0.1);
-  p.fill(hide, C.sand, { w: 14, p: 1, angle: 10, cross: true });
-  for (let i = 0; i < 12; i++) p.spot(-300 + R() * 560, 600 + R() * 90, 10 + R() * 12, C.clay, 0.8);
-  p.outline(hide, { ink: 'sepia', w: 2.2, p: 0.8 });
-  ishangoBone(p, -10, 640, 520, -0.04);
+  // ---------------------------------------------------------------- the way in
+  p.portal();
 
-  // fire and people
-  fire(p, 140, 420, 58);
-  const rock = blob(-380, 360, 120, 50, R, 0.08);
-  p.fill(rock, C.stone, { w: 8, p: 1 });
-  p.outline(rock, { w: 2, p: 0.8 });
+  // the shelter wall: ochre hands and tallies, rubbed out as we come in
+  p.layer('veil', { veil: true });
+  p.bands(offset(MOUTH, 10), [{ t: 0, color: C.bark }, { t: 0.4, color: C.umber }, { t: 1, color: C.cocoa }], { axis: 90, w: 16, angle: 35, p: 1, cross: true });
+  hand(p, P.x - 70, P.y - 40, 72, -0.3, C.rust, true);
+  hand(p, P.x + 10, P.y - 115, 50, 0.15, C.terracotta, false);
+  hand(p, P.x + 95, P.y + 10, 64, 0.35, C.ochre, true);
+  hand(p, P.x - 120, P.y + 70, 44, -0.15, C.rust, false);
+  hand(p, P.x + 160, P.y - 60, 40, 0.5, C.ivory, false);
+  // tallies in groups: 11 and 13, then 17 and 19, in ochre
+  ([[11, 13], [17, 19]] as const).forEach((row, ri) => {
+    let k = 0;
+    const y = P.y + 92 + ri * 40;
+    const w = (row[0] + row[1] + 4) * 7;
+    for (const g of row) {
+      for (let i = 0; i < g; i++) {
+        const x = P.x - w / 2 + k * 7;
+        p.wax([[x, y], [x + 1.5, y + 28]], C.ochre, { w: 3.2, p: 0.95, hand: 0.2 });
+        k += 1;
+      }
+      k += 4;
+    }
+  });
+  // a few dots and a ladder sign, as on many painted walls
+  for (let i = 0; i < 7; i++) p.spot(P.x + 150 - i * 4, P.y - 110 + i * 22, 7, C.ochre, 0.85);
+  for (let i = 0; i < 5; i++) p.wax([[P.x - 175, P.y - 70 + i * 22], [P.x - 140, P.y - 74 + i * 22]], C.terracotta, { w: 5, p: 0.9, hand: 0.3 });
+  p.wax([[P.x - 178, P.y - 80], [P.x - 176, P.y + 24]], C.terracotta, { w: 5, p: 0.9, hand: 0.3 });
+  p.wax([[P.x - 140, P.y - 84], [P.x - 138, P.y + 20]], C.terracotta, { w: 5, p: 0.9, hand: 0.3 });
+
+  // the lip of the shelter, with vines hanging over whatever lies inside
+  p.layer('rim');
+  const lip = offset(MOUTH, 6);
+  p.wax([...lip, lip[0]], C.bark, { w: 22, p: 0.95, hand: 0.5 });
+  // the inner shadow, then broken stone along the lip
+  p.wax([...offset(MOUTH, -4), offset(MOUTH, -4)[0]], C.cocoa, { w: 14, p: 0.7, hand: 0.6 });
+  const outer = offset(MOUTH, 24);
+  for (let i = 0; i < MOUTH.length; i += 5 + Math.floor(R() * 4)) {
+    const [x, y] = outer[i];
+    if (y > P.y + 150) continue;
+    const r = 18 + R() * 18;
+    const n = 5 + Math.floor(R() * 2);
+    const a0 = R() * Math.PI;
+    const stone: Pt[] = Array.from({ length: n }, (_, j) => {
+      const a = a0 + (j / n) * Math.PI * 2;
+      const rr = r * (0.75 + R() * 0.35);
+      return [x + Math.cos(a) * rr * 1.3, y + Math.sin(a) * rr * 0.8] as Pt;
+    });
+    p.fill(stone, R() < 0.5 ? C.clay : C.ochre, { w: 6, p: 1, passes: 1, angle: 40 });
+    const lit = stone.filter(([, sy]) => sy < y).sort((u, v) => u[0] - v[0]);
+    if (lit.length > 1) p.wax(lit, C.wheat, { w: 4, p: 0.8, hand: 0.3 });
+    p.outline(stone, { ink: 'sepia', w: 1.6, p: 0.7 });
+  }
+  p.pen([...MOUTH, MOUTH[0]], { ink: 'sepia', w: 2.6, p: 0.9, dots: false });
+  p.with({ wind: 0.85 }, () => {
+    for (let i = 0; i < 9; i++) {
+      const t = i / 8;
+      const x = P.x - 190 + t * 380 + (R() - 0.5) * 30;
+      // top lip of the mouth at this x
+      let top = -1e9;
+      for (let j = 0; j < MOUTH.length; j++) {
+        const [mx, my] = MOUTH[j];
+        if (my < P.y && Math.abs(mx - x) < 8 && (top === -1e9 || my > top)) top = my;
+      }
+      if (top === -1e9) continue;
+      const len = 30 + R() * 50 * Math.sin(t * Math.PI);
+      const vine = spline([[x, top - 8], [x + (R() - 0.5) * 16, top + len * 0.5], [x + (R() - 0.5) * 24, top + len]], 6);
+      p.wax(vine, C.moss, { w: 3.2, p: 0.95, hand: 0.3 });
+      for (let j = 1; j < vine.length; j += 3) {
+        const [vx, vy] = vine[j];
+        p.fill(ellipse(vx + (j % 2 ? 7 : -7), vy, 7, 4, 8, j % 2 ? 0.5 : -0.5), j % 3 ? C.leaf : C.grass, { w: 3, p: 1, passes: 1 });
+      }
+    }
+  });
+
+  // ---------------------------------------------------------------- people by the fire
+  p.layer('near', { rho: 1.2 });
+  const seat = blob(-300, 380, 120, 50, R, 0.08);
+  p.fill(seat, C.stone, { w: 8, p: 1 });
+  p.outline(seat, { w: 2, p: 0.8 });
   person(p, {
-    x: -360,
-    y: 450,
+    x: -280,
+    y: 470,
     h: 430,
     pose: 'sit',
-    seat: 330,
+    seat: 350,
     facing: 1,
     skin: C.skin4,
     outfit: 'wrap',
@@ -240,15 +403,17 @@ function draw(p: Painter): void {
     hair: 'curly',
     hairColor: C.cocoa,
     necklace: C.ivory,
-    hands: { l: [-200, 245], r: [-140, 225] },
+    hands: { l: [-165, 300], r: [-105, 282] },
+    arm: { layer: 'carver-arm', rot: [0.05, 1.3, 0] },
     seed: 'carver',
   });
-  // the bone she is carving
-  ishangoBone(p, -150, 232, 190, -0.3);
-
+  // the bone she is carving, in the hand that moves
+  p.layer('carver-arm');
+  ishangoBone(p, -120, 290, 170, -0.3);
+  p.layer('near');
   person(p, {
-    x: -10,
-    y: 460,
+    x: 60,
+    y: 480,
     h: 300,
     child: true,
     facing: -1,
@@ -258,17 +423,18 @@ function draw(p: Painter): void {
     hair: 'crop',
     hairColor: C.cocoa,
     mouth: 'open',
-    hands: { l: [-95, 250], r: [35, 215] },
+    hands: { l: [-20, 270], r: [110, 235] },
+    arm: { layer: 'child-arm', rot: [0.12, 0.9, 0.3] },
     seed: 'child',
   });
-  // counting fingers
-  for (let i = 0; i < 3; i++) p.pen([[35 + (i - 1) * 8, 208], [35 + (i - 1) * 10, 182]], { ink: 'sepia', w: 3, p: 0.9, dots: false, wobble: 0 });
-
+  // counting on her fingers
+  p.layer('child-arm');
+  for (let i = 0; i < 3; i++) p.pen([[110 + (i - 1) * 8, 228], [110 + (i - 1) * 10, 202]], { ink: 'sepia', w: 3, p: 0.9, dots: false, wobble: 0 });
+  p.layer('near');
   person(p, {
     x: 430,
-    y: 470,
+    y: 490,
     h: 440,
-    pose: 'walk',
     facing: -1,
     skin: C.skin5,
     outfit: 'wrap',
@@ -277,28 +443,41 @@ function draw(p: Painter): void {
     hair: 'short',
     hairColor: C.cocoa,
     beard: 'short',
-    hands: { l: [330, 150], r: [520, 175] },
+    hands: { l: [340, 170], r: [520, 195] },
     seed: 'fisher',
   });
-  p.wax([[260, 130], [640, 190]], C.bark, { w: 9, p: 1 });
+  p.wax([[280, 150], [650, 210]], C.bark, { w: 9, p: 1 });
+  p.layer('catch', { rho: 1.2, anim: { pivot: [600, 200], rot: [0.08, 2.6, 0] } });
   for (let i = 0; i < 4; i++) {
     const fx = 560 + i * 26;
-    const fish = ellipse(fx, 225 + i * 5, 11, 34, 12);
-    p.pen([[fx, 180 + i * 4], [fx, 192 + i * 5]], { ink: 'sepia', w: 1.6, p: 0.8, dots: false });
+    const fish = ellipse(fx, 245 + i * 5, 11, 34, 12);
+    p.pen([[fx, 200 + i * 4], [fx, 212 + i * 5]], { ink: 'sepia', w: 1.6, p: 0.8, dots: false });
     p.fill(fish, i % 2 ? C.cerulean : C.slate, { w: 4, p: 1, passes: 1 });
     p.outline(fish, { w: 1.5, p: 0.8 });
   }
+  p.layer('fire', { rho: 1.2 });
+  p.glow(1);
+  fire(p, 230, 450, 54);
+  p.glow(0);
+  p.layer('sparks', { rho: 1.22, anim: { pivot: [230, 300], move: [10, -26, 3.2, 0] } });
+  p.glow(1);
+  for (let i = 0; i < 9; i++) p.spot(230 + (R() - 0.5) * 90, 280 - R() * 160, 3 + R() * 2, i % 2 ? C.marigold : C.lemon);
+  p.glow(0);
 
-  reeds(p, -700, 820, 360, 10, { seed: 'fg1' });
-  reeds(p, 740, 820, 320, 10, { seed: 'fg2' });
-
-  // the moon is the way through
-  const moon = portalShape(ID);
-  p.hole(moon);
-  p.wax(circle(P.x, P.y, P.r + 6, 64).concat([[P.x + P.r + 6, P.y]]), C.butter, { w: 12, p: 1, hand: 0.3 });
-  p.outline(circle(P.x, P.y, P.r + 1, 64), { w: 2.6, p: 0.85 });
-  p.outline(circle(P.x, P.y, P.r + 12, 64), { ink: 'light', w: 1.8, p: 0.55 });
+  // ---------------------------------------------------------------- foreground, seen on tall screens
+  p.layer('fore', { rho: 1.45 });
+  grassTufts(p, { x0: -820, x1: 820, y0: 520, y1: 820 }, 120, [C.moss, C.olive, C.grass, C.leaf], 'ishango-grass', 30);
+  flowers(p, { x0: -820, x1: 820, y0: 540, y1: 820 }, 40, [C.butter, C.coral, C.ivory], 'ishango-fl');
+  // an antelope hide with a second notched bone
+  const hide = blob(-10, 680, 360, 92, rng('hide'), 0.1);
+  p.fill(hide, C.sand, { w: 14, p: 1, angle: 10, cross: true });
+  for (let i = 0; i < 12; i++) p.spot(-280 + R() * 540, 640 + R() * 90, 10 + R() * 12, C.clay, 0.8);
+  p.outline(hide, { ink: 'sepia', w: 2.2, p: 0.8 });
+  ishangoBone(p, 0, 680, 500, -0.04);
+  reeds(p, -700, 840, 520, 14, { papyrus: true, seed: 'fg1' });
+  reeds(p, 720, 840, 480, 14, { papyrus: true, seed: 'fg2' });
   void thicken;
+  void circle;
 }
 
-export const ishango: SceneDef = { id: ID, draw };
+export const ishango: SceneDef = { id: ID, hole: MOUTH, draw };

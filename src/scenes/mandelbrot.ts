@@ -1,127 +1,211 @@
-import { Pt, circle, rect } from '../engine/geom';
-import { C, mix } from '../engine/palette';
-import { Painter } from '../engine/painter';
-import { rng } from '../engine/rng';
-import { floor, opening, table } from '../kit/build';
-import { cloud, fern, sky, water } from '../kit/nature';
+import { Pt, circle, ellipse, rect, smooth } from '../engine/geom';
+import { C, mix, shade } from '../engine/palette';
+import { Box, Painter } from '../engine/painter';
+import { TAU, rng } from '../engine/rng';
+import { floor, table } from '../kit/build';
+import { birds, cloud, fern, land, ridge, sky, tree } from '../kit/nature';
 import { person } from '../kit/people';
 import { potPlant } from '../kit/props';
-import { SceneDef, portalOf, portalShape } from './types';
+import { SceneDef, portalOf } from './types';
+import { offset, organic } from './shapes';
 
 const ID = 'mandelbrot';
+const P = portalOf(ID);
+/** Scene units per unit of c. P sits on c = -1/4, the centre of the main cardioid. */
+const S = 300;
+const C0 = -0.25;
+const SHEET = { x0: -580, x1: 300, y0: -520, y1: 330 };
+const INSET = { x0: -810, x1: -610, y0: -470, y1: -270 };
+const MINI = { re: -1.7549, im: 0, w: 0.06 };
+const FLOOR = 360;
+const SET_INK = '#2a2558';
 
 /**
- * The Mandelbrot set, computed for real (z -> z^2 + c), drawn as printer cells.
- * Scale is chosen so the period-2 disc (centre -1, radius 1/4) is exactly the portal.
+ * The main cardioid, c = e^{it}/2 - e^{2it}/4. Its largest inscribed circle has
+ * radius 1/2 about c = -1/4, so at S = 300 the portal keeps 150 units clear.
  */
-function mandelbrotPrint(p: Painter, frame: Pt[], P: { x: number; y: number; r: number }): void {
-  const S = P.r / 0.25;
-  const x0 = frame[0][0];
-  const y0 = frame[0][1];
-  const x1 = frame[2][0];
-  const y1 = frame[2][1];
-  const cell = 7;
-  const maxIt = 64;
-  const ramp = [C.ivory, C.mist, C.sky, C.cerulean, C.lilac, C.rose, C.marigold, C.lemon];
+const CARDIOID: Pt[] = Array.from({ length: 160 }, (_, i) => {
+  const t = (i / 160) * TAU;
+  const re = Math.cos(t) / 2 - Math.cos(2 * t) / 4;
+  const im = Math.sin(t) / 2 - Math.sin(2 * t) / 4;
+  return [P.x + (re - C0) * S, P.y + im * S] as Pt;
+});
+
+const RAMP = [C.ivory, C.mist, C.sky, C.cerulean, C.lilac, C.rose, C.marigold, C.lemon];
+
+function escape(cr: number, ci: number, maxIt: number): number {
+  let zr = 0;
+  let zi = 0;
+  let i = 0;
+  while (i < maxIt && zr * zr + zi * zi < 4) {
+    const t = zr * zr - zi * zi + cr;
+    zi = 2 * zr * zi + ci;
+    zr = t;
+    i++;
+  }
+  return i;
+}
+
+/** A printout of the set, really computed, in coloured printer cells. */
+function print(p: Painter, box: Box, toC: (x: number, y: number) => [number, number], cell: number, maxIt: number): void {
   const buckets = new Map<string, Array<[number, number]>>();
-  for (let y = y0; y < y1; y += cell) {
-    for (let x = x0; x < x1; x += cell) {
-      const cr = -1 + (x + cell / 2 - P.x) / S;
-      const ci = (y + cell / 2 - P.y) / S;
-      let zr = 0;
-      let zi = 0;
-      let i = 0;
-      while (i < maxIt && zr * zr + zi * zi < 4) {
-        const t = zr * zr - zi * zi + cr;
-        zi = 2 * zr * zi + ci;
-        zr = t;
-        i++;
-      }
+  for (let y = box.y0; y < box.y1; y += cell) {
+    for (let x = box.x0; x < box.x1; x += cell) {
+      const [cr, ci] = toC(x + cell / 2, y + cell / 2);
+      const i = escape(cr, ci, maxIt);
       let color: string;
-      if (i >= maxIt) color = C.indigo;
+      if (i >= maxIt) color = SET_INK;
       else if (i < 3) continue;
-      else color = ramp[Math.min(ramp.length - 1, Math.floor(Math.log2(i) * 1.4) - 1)] ?? ramp[0];
+      else color = RAMP[Math.min(RAMP.length - 1, Math.max(0, Math.floor(Math.log2(i - 1) * 1.9) - 1))];
       let list = buckets.get(color);
       if (!list) buckets.set(color, (list = []));
       list.push([x, y]);
     }
   }
-  const ctx = p.ctx;
-  ctx.save();
-  for (const [color, cells] of buckets) {
-    ctx.fillStyle = mix(color, C.paper, 0.08);
-    ctx.beginPath();
-    for (const [x, y] of cells) ctx.rect(x + 0.6, y + 0.6, cell - 1.2, cell - 1.2);
-    ctx.fill();
-  }
-  ctx.restore();
-  // crayon tooth over the print
-  p.fill(frame, C.ivory, { w: 14, p: 0.3, passes: 1, under: 0, angle: 20 });
+  p.custom(box, (ctx) => {
+    for (const [color, cells] of buckets) {
+      ctx.fillStyle = mix(color, C.paper, 0.08);
+      ctx.beginPath();
+      for (const [x, y] of cells) ctx.rect(x + cell * 0.04, y + cell * 0.04, cell * 0.92, cell * 0.92);
+      ctx.fill();
+    }
+  });
 }
 
-function coast(p: Painter): void {
-  sky(p, [{ t: 0, color: C.sky }, { t: 0.7, color: C.mist }], 100);
-  cloud(p, 640, -480, 200, 70, { under: C.mist });
-  water(p, rect(-820, -330, 1640, 400), [{ t: 0, color: C.aqua }, { t: 1, color: C.teal }]);
-  // a fractal coastline
-  const R = rng('coast');
-  let pts: Pt[] = [[540, -330], [600, -250], [700, -300], [820, -220]];
-  for (let it = 0; it < 4; it++) {
-    const next: Pt[] = [];
-    for (let i = 0; i < pts.length - 1; i++) {
-      const a = pts[i];
-      const b = pts[i + 1];
-      next.push(a, [(a[0] + b[0]) / 2 + (R() - 0.5) * 30 / (it + 1), (a[1] + b[1]) / 2 + (R() - 0.5) * 50 / (it + 1)]);
-    }
-    next.push(pts[pts.length - 1]);
-    pts = next;
+function hills(p: Painter): void {
+  const R = rng('westchester');
+  sky(p, [{ t: 0, color: C.sky }, { t: 0.7, color: C.mist }, { t: 1, color: C.butter }], -120);
+  land(p, ridge(R, 380, 820, -260, 40, 8, 0.2), [{ t: 0, color: C.moss }, { t: 1, color: C.olive }], { w: 14, bottom: -100 });
+  land(p, ridge(R, 380, 820, -200, 30, 8, 0.2), [{ t: 0, color: C.leaf }, { t: 1, color: C.moss }], { w: 14, bottom: -100 });
+  for (let i = 0; i < 6; i++) tree(p, 440 + i * 70, -170 + (i % 2) * 14, 110 + (i % 3) * 30, { kind: i % 2 ? 'pine' : 'round', colors: [C.forest, C.leaf], seed: `wc${i}` });
+}
+
+/** An IBM tape drive reel: a disc with three cut-outs and a wound band of tape. */
+function reel(p: Painter, x: number, y: number, r: number, wound: number): void {
+  p.fill(circle(x, y, r, 30), C.ash, { w: 4, p: 1, passes: 1 });
+  p.fill(circle(x, y, r * wound, 26), C.cocoa, { w: 5, p: 1, passes: 1 });
+  p.fill(circle(x, y, r * 0.34, 18), C.ivory, { w: 3, p: 1, passes: 1 });
+  for (let k = 0; k < 3; k++) {
+    const a = (k / 3) * TAU;
+    p.fill(circle(x + Math.cos(a) * r * 0.2, y + Math.sin(a) * r * 0.2, r * 0.08, 10), C.charcoal, { w: 2, p: 1, passes: 1 });
   }
-  p.fill([...pts, [820, -100], [540, -100]], C.olive, { w: 10, p: 1 });
-  p.pen(pts, { w: 1.6, p: 0.8, dots: false });
+  p.wax([[x, y - r * 0.34], [x, y - r * wound]], C.lemon, { w: 4, p: 1, hand: 0 });
+  p.outline(circle(x, y, r, 30), { w: 1.8, p: 0.85 });
 }
 
 function draw(p: Painter): void {
-  const P = portalOf(ID);
+  const R = rng(ID);
 
-  const wall = rect(-820, -820, 1640, 1000);
-  p.fill(wall, C.stone, { w: 22, angle: 85, p: 0.9, len: 300 });
-  p.clip(wall, () => {
-    for (let x = -820; x < 820; x += 120) p.pen([[x, -820], [x, 180]], { ink: 'light', w: 1.3, p: 0.3, dots: false });
-  });
-  floor(p, 180, 820, C.slate, { kind: 'tiles', second: C.ash, vx: 0 });
+  // ---------------------------------------------------------------- the woods outside the research centre
+  p.layer('hills', { rho: 0.75 });
+  hills(p);
+  p.layer('clouds', { rho: 0.72, anim: { pivot: [600, -380], move: [60, 0, 30, 0] } });
+  cloud(p, 560, -400, 150, 50, { under: C.blush, seed: 'ibm-c1' });
+  cloud(p, 720, -330, 110, 36, { under: C.mist, seed: 'ibm-c2' });
+  p.layer('birds', { rho: 0.74, anim: { pivot: [620, -300], move: [80, 16, 14, 0] } });
+  birds(p, 620, -300, 4, 60, 'ibm-birds');
 
-  // window with a fractal coast and clouds
-  opening(p, 690, -380, 220, 260, { kind: 'flat', frame: C.ivory, frameW: 16, panes: true, view: () => coast(p) });
-
-  // the printout hung on the wall, with tractor-feed holes
-  const paper = rect(-660, -600, 1220, 980);
-  p.fill(paper, C.ivory, { w: 18, angle: 5, p: 1, under: 0.95 });
-  const print = rect(-610, -560, 1120, 900);
-  mandelbrotPrint(p, print, P);
-  for (const x of [-645, 545]) for (let y = -585; y < 370; y += 30) p.outline(circle(x, y, 5, 10), { w: 1.3, p: 0.7 });
-  p.outline(paper, { w: 2.2, p: 0.85 });
-  for (const x of [-640, 540]) {
-    const clip: Pt[] = rect(x - 20, -630, 40, 50);
-    p.fill(clip, C.slate, { w: 4, p: 1, passes: 1 });
-    p.outline(clip, { w: 1.8, p: 0.8 });
+  // ---------------------------------------------------------------- the lab: fieldstone wall, a window, the printout
+  p.layer('main');
+  const WIN = { x0: 400, x1: 790, y0: -470, y1: -120 };
+  const wall = [rect(-820, -820, 1640, WIN.y0 + 820), rect(-820, WIN.y1, 1640, FLOOR - WIN.y1), rect(-820, WIN.y0, WIN.x0 + 820, WIN.y1 - WIN.y0), rect(WIN.x1, WIN.y0, 30, WIN.y1 - WIN.y0)];
+  for (const piece of wall) p.fill(piece, C.stone, { w: 22, angle: 85, p: 0.9, len: 300 });
+  // fieldstones, roughly coursed
+  for (let y = -800, row = 0; y < FLOOR; y += 62, row++) {
+    let x = -840 + (row % 2) * 40;
+    while (x < 840) {
+      const w = 70 + R() * 60;
+      if (!(x + w > WIN.x0 - 30 && x < WIN.x1 + 10 && y > WIN.y0 - 60 && y < WIN.y1)) {
+        const st = organic(x + w / 2, y + 30, w / 2 - 4, 27, `fs${row}-${Math.round(x)}`, 0.16, 14);
+        p.glaze(st, [C.ash, C.wheat, C.sand, C.slate][Math.floor(R() * 4)], 0.16 + R() * 0.1);
+        p.pen([...st, st[0]], { ink: 'dark', w: 1, p: 0.22, dots: false });
+      }
+      x += w + 4;
+    }
   }
-  p.text('z → z² + c', 260, -500, { size: 46, ink: 'dark' });
+  floor(p, FLOOR, 820, C.slate, { kind: 'tiles', second: C.ash, vx: 0 });
+  for (const fr of [rect(WIN.x0 - 18, WIN.y0 - 18, WIN.x1 - WIN.x0 + 36, 18), rect(WIN.x0 - 18, WIN.y0, 18, WIN.y1 - WIN.y0), rect(WIN.x0 - 30, WIN.y1, WIN.x1 - WIN.x0 + 60, 22)]) {
+    p.fill(fr, C.charcoal, { w: 5, p: 1, passes: 1 });
+    p.outline(fr, { w: 1.6, p: 0.8 });
+  }
+  p.wax([[(WIN.x0 + WIN.x1) / 2, WIN.y0], [(WIN.x0 + WIN.x1) / 2, WIN.y1]], C.charcoal, { w: 8, p: 1, hand: 0 });
 
-  // terminal desk
-  table(p, 520, 470, 380, 170, C.ash);
-  const crt: Pt[] = rect(430, 140, 200, 170);
+  // the continuous-feed printout, pinned up
+  const sheet = rect(SHEET.x0, SHEET.y0, SHEET.x1 - SHEET.x0, SHEET.y1 - SHEET.y0);
+  p.fill(sheet, C.ivory, { w: 18, angle: 5, p: 1, under: 0.95 });
+  for (let y = SHEET.y0 + 120; y < SHEET.y1; y += 120) p.pen([[SHEET.x0, y], [SHEET.x1, y]], { ink: 'light', w: 1, p: 0.4, dots: false });
+  const art: Box = { x0: SHEET.x0 + 40, x1: SHEET.x1 - 30, y0: SHEET.y0 + 70, y1: SHEET.y1 - 30 };
+  print(p, art, (x, y) => [C0 + (x - P.x) / S, (y - P.y) / S], 6, 72);
+  for (const x of [SHEET.x0 + 16, SHEET.x1 - 16]) for (let y = SHEET.y0 + 14; y < SHEET.y1; y += 28) p.outline(circle(x, y, 5, 10), { w: 1.2, p: 0.6 });
+  p.fill(sheet, C.ivory, { w: 14, p: 0.12, passes: 1, under: 0, angle: 20 });
+  p.outline(sheet, { w: 2.2, p: 0.85 });
+  p.text('z → z² + c', SHEET.x0 + 60, SHEET.y0 + 40, { size: 40, ink: 'dark', align: 'left' });
+  p.text('IBM · Yorktown Heights · 1980', SHEET.x1 - 40, SHEET.y0 + 40, { size: 20, ink: 'sepia', align: 'right' });
+  for (const x of [SHEET.x0 + 60, SHEET.x1 - 60]) {
+    const tape = rect(x - 34, SHEET.y0 - 18, 68, 30);
+    p.glaze(tape, C.butter, 0.6);
+    p.outline(tape, { ink: 'sepia', w: 1, p: 0.4 });
+  }
+  // a little copy of the whole set, far out on the needle: the inset shows it
+  const mx = P.x + (MINI.re - C0) * S;
+  const my = P.y + MINI.im * S;
+  const half = (MINI.w * S) / 2;
+  p.pen(rect(mx - half, my - half, half * 2, half * 2), { ink: 'red', w: 2.4, p: 0.9, dots: false, closed: true });
+  const inset = rect(INSET.x0 - 14, INSET.y0 - 14, INSET.x1 - INSET.x0 + 28, INSET.y1 - INSET.y0 + 54);
+  p.fill(inset, C.ivory, { w: 8, p: 1, passes: 1 });
+  print(p, INSET, (x, y) => [MINI.re + ((x - (INSET.x0 + INSET.x1) / 2) / (INSET.x1 - INSET.x0)) * MINI.w, ((y - (INSET.y0 + INSET.y1) / 2) / (INSET.y1 - INSET.y0)) * MINI.w], 3, 160);
+  p.outline(inset, { w: 1.8, p: 0.8 });
+  p.text('¡otra vez!', (INSET.x0 + INSET.x1) / 2, INSET.y1 + 22, { size: 24, ink: 'red' });
+  p.pen([[mx - half, my - half], [INSET.x1 + 14, INSET.y0 - 14]], { ink: 'red', w: 1.6, p: 0.7, dots: false });
+  p.pen([[mx - half, my + half], [INSET.x1 + 14, INSET.y1 + 40]], { ink: 'red', w: 1.6, p: 0.7, dots: false });
+
+  // the tape drive, its reels turning
+  const drive = rect(400, -60, 300, 420);
+  p.fill(drive, C.cream, { w: 10, angle: 88, p: 1 });
+  p.outline(drive, { w: 2.2, p: 0.85 });
+  const glass = rect(424, -40, 252, 300);
+  p.fill(glass, C.charcoal, { w: 6, p: 1, passes: 1 });
+  p.glaze(glass, C.mist, 0.12);
+  p.outline(glass, { w: 1.6, p: 0.8 });
+  p.fill(rect(400, 290, 300, 40), C.cobalt, { w: 5, p: 1, passes: 1 });
+  p.text('IBM 3420', 550, 310, { size: 22, ink: 'white', weight: 700 });
+  for (const [i, x, y, w] of [[0, 550, 40, 0.86], [1, 550, 190, 0.6]] as Array<[number, number, number, number]>) {
+    p.layer(`reel${i}`, { anim: { pivot: [x, y], spin: 1.4 + i * 0.6 } });
+    reel(p, x, y, 66, w);
+  }
+  p.layer('main');
+
+  // ---------------------------------------------------------------- the way in: the heart of the set
+  p.portal();
+  p.layer('veil', { veil: true });
+  p.fill(offset(CARDIOID, 8), SET_INK, { w: 10, p: 1, angle: 30, cross: true, under: 0.95 });
+  for (let i = 0; i < 10; i++) {
+    const a = R() * TAU;
+    p.glaze(ellipse(P.x + Math.cos(a) * 70, P.y + Math.sin(a) * 60, 40, 12, 10, a), C.indigo, 0.3);
+  }
+  p.layer('rim');
+  p.pen([...CARDIOID, CARDIOID[0]], { ink: 'dark', w: 3.4, p: 0.9, dots: false });
+  p.pen([...CARDIOID, CARDIOID[0]].map(([x, y]) => [x + (x - P.x) * 0.02, y + (y - P.y) * 0.02] as Pt), { ink: C.lemon, w: 1.8, p: 0.6, dots: false });
+
+  // ---------------------------------------------------------------- Mandelbrot, the terminal and a child with a fern
+  p.layer('near', { rho: 1.2 });
+  table(p, 520, 560, 400, 180, C.ash);
+  const crt = rect(430, 210, 210, 180);
   p.fill(crt, C.cream, { w: 6, p: 1, passes: 1 });
-  const glass = rect(450, 160, 160, 120);
-  p.fill(glass, '#13301f', { w: 6, p: 1, passes: 1, under: 0.95 });
-  p.text('IBM', 530, 296, { size: 16, ink: 'dark' });
-  ['Z = 0', 'REPETIR', '  Z = Z*Z + C', 'HASTA |Z| > 2'].forEach((l, i) => p.text(l, 458, 178 + i * 24, { size: 17, ink: '#7dff9a', align: 'left', font: "'Patrick Hand', monospace", weight: 400 }));
   p.outline(crt, { w: 2, p: 0.85 });
-
-  // Benoit Mandelbrot
-  person(p, {
-    x: 690,
-    y: 470,
-    h: 450,
+  const screen = rect(450, 228, 170, 128);
+  p.fill(screen, '#13301f', { w: 6, p: 1, passes: 1, under: 0.95 });
+  p.with({ glow: 0.6 }, () => {
+    ['Z = 0', 'DO 10 N = 1, 100', '  Z = Z*Z + C', '  IF (ABS(Z).GT.2) ...', '10 CONTINUE'].forEach((l, i) => p.text(l, 458, 246 + i * 22, { size: 16, ink: '#7dff9a', align: 'left' }));
+  });
+  p.text('IBM', 535, 372, { size: 16, ink: 'dark' });
+  const kb: Pt[] = [[430, 410], [640, 410], [660, 450], [410, 450]];
+  p.fill(kb, C.cream, { w: 4, p: 1, passes: 1 });
+  p.outline(kb, { w: 1.6, p: 0.8 });
+  const mb = person(p, {
+    x: 270,
+    y: 560,
+    h: 470,
     facing: -1,
     skin: C.skin1,
     outfit: 'suit',
@@ -131,18 +215,24 @@ function draw(p: Painter): void {
     hair: 'bald',
     hairColor: C.ash,
     glasses: true,
-    hands: { l: [430, 30], r: [740, 300] },
+    mouth: 'smile',
+    hands: { l: [170, 20], r: [300, 330] },
+    arm: { layer: 'mandelbrot-arm', rot: [0.05, 2.6, 0] },
     seed: 'mandelbrot',
   });
-
-  // a child with a magnifying glass over a fern: self-similar at every scale
-  potPlant(p, -360, 470, 90, C.leaf);
-  fern(p, -360, 380, 200, 1, C.leaf, 'fernA');
-  fern(p, -360, 380, 170, -1, C.grass, 'fernB');
-  person(p, {
+  p.layer('mandelbrot-arm');
+  const [hx, hy] = mb.hands.l;
+  p.wax([[hx, hy], [hx - 70, hy - 60]], C.bark, { w: 5, p: 1, hand: 0 });
+  p.layer('near');
+  // the child and the fern
+  potPlant(p, -340, 560, 90, C.leaf);
+  fern(p, -340, 470, 230, 1, C.leaf, 'fernA');
+  fern(p, -340, 470, 190, -1, C.grass, 'fernB');
+  fern(p, -340, 470, 150, 0.3, C.moss, 'fernC');
+  const kid = person(p, {
     x: -560,
-    y: 480,
-    h: 320,
+    y: 560,
+    h: 330,
     child: true,
     facing: 1,
     skin: C.skin4,
@@ -152,16 +242,53 @@ function draw(p: Painter): void {
     hair: 'curly',
     hairColor: C.cocoa,
     mouth: 'open',
-    hands: { l: [-470, 280], r: [-420, 250] },
+    hands: { l: [-470, 360], r: [-430, 320] },
+    arm: { layer: 'kid-arm', rot: [0.06, 3, 1] },
     seed: 'kid',
   });
-  p.outline(circle(-390, 240, 34, 20), { ink: 'dark', w: 6, p: 0.9 });
-  p.glaze(circle(-390, 240, 30, 20), C.mist, 0.35);
-  p.wax([[-410, 265], [-440, 300]], C.cocoa, { w: 10, p: 1, hand: 0 });
+  p.layer('kid-arm');
+  const [kx, ky] = kid.hands.r;
+  p.wax([[kx, ky], [kx + 22, ky - 30]], C.cocoa, { w: 9, p: 1, hand: 0 });
+  p.glaze(circle(kx + 40, ky - 56, 30, 20), C.mist, 0.4);
+  p.outline(circle(kx + 40, ky - 56, 34, 20), { ink: 'dark', w: 5, p: 0.9 });
 
-  // portal: the period-2 bulb of the set
-  p.hole(portalShape(ID));
-  p.outline(circle(P.x, P.y, P.r, 64), { ink: 'dark', w: 2.6, p: 0.9 });
+  // ---------------------------------------------------------------- foreground: printer paper spilling, a romanesco
+  p.layer('fore', { rho: 1.4 });
+  const desk = rect(-860, 640, 1720, 220);
+  p.fill(desk, C.ochre, { w: 14, p: 1, angle: 2 });
+  p.outline(desk, { w: 2, p: 0.8 });
+  for (let i = 0; i < 5; i++) {
+    const fold: Pt[] = [[-200 + i * 8, 640 - i * 10], [180 + i * 8, 640 - i * 10], [190 + i * 8, 660 - i * 10], [-190 + i * 8, 660 - i * 10]];
+    p.fill(fold, i % 2 ? C.ivory : '#e6f0dc', { w: 5, p: 1, passes: 1 });
+    p.outline(fold, { w: 1.2, p: 0.6 });
+  }
+  // greenbar paper folding down over the edge
+  for (let j = 0; j < 4; j++) {
+    const yA = 660 + j * 44;
+    const lean = j % 2 ? 24 : -24;
+    const fold: Pt[] = [[-200 + j * 4, yA], [170 + j * 4, yA], [170 + j * 4 + lean, yA + 44], [-200 + j * 4 + lean, yA + 44]];
+    p.fill(fold, j % 2 ? C.ivory : '#e3efd9', { w: 5, p: 1, passes: 1 });
+    p.outline(fold, { w: 1.2, p: 0.6 });
+  }
+  // romanesco: a cone made of cones, laid out on the golden angle
+  const rx = 540;
+  const ry = 700;
+  const body: Pt[] = [[rx - 104, ry], [rx - 84, ry - 70], [rx - 40, ry - 130], [rx, ry - 150], [rx + 40, ry - 130], [rx + 84, ry - 70], [rx + 104, ry]];
+  p.fill(smooth(body, true, 2), C.lime, { w: 6, p: 1, passes: 1 });
+  for (let k = 60; k > 0; k--) {
+    const t = Math.sqrt(k / 60);
+    const a = k * 2.39996;
+    const front = Math.sin(a);
+    if (front < -0.25) continue;
+    const cx = rx + Math.cos(a) * 92 * Math.sin(t * 1.4);
+    const cy = ry - 150 * Math.cos(t * 1.3) - 2 + front * 10 * t;
+    const sz = 8 + 14 * t;
+    const cone: Pt[] = [[cx - sz, cy + sz * 0.5], [cx, cy - sz * 1.1], [cx + sz, cy + sz * 0.5]];
+    p.fill(cone, front > 0.4 ? C.lime : C.leaf, { w: 3, p: 1, passes: 1 });
+    p.outline(cone, { w: 1, p: 0.6 });
+  }
+  p.text('fractal, 1975', -600, 720, { size: 28, ink: 'sepia' });
+  void shade;
 }
 
-export const mandelbrot: SceneDef = { id: ID, draw };
+export const mandelbrot: SceneDef = { id: ID, hole: CARDIOID, draw };

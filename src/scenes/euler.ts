@@ -1,168 +1,394 @@
-import { Pt, arc, circle, ellipse, rect, spline } from '../engine/geom';
-import { C, shade } from '../engine/palette';
+import { Pt, arc, ellipse, rect, spline } from '../engine/geom';
+import { C } from '../engine/palette';
 import { Painter } from '../engine/painter';
 import { TAU, rng } from '../engine/rng';
 import { house } from '../kit/build';
-import { birds, cloud, sky, tree, water } from '../kit/nature';
+import { birds, cloud, land, sky, tree, water } from '../kit/nature';
 import { person } from '../kit/people';
-import { SceneDef, portalOf, portalShape } from './types';
+import { SceneDef, portalOf } from './types';
+import { offset, organic } from './shapes';
 
 const ID = 'euler';
+const P = portalOf(ID);
 
-function bridge(p: Painter, a: Pt, b: Pt, w: number): void {
+/*
+ * Königsberg seen from above, as on the old town plans. The Pregel comes from the
+ * east in two arms around the Lomse (D), the arms meet, part again around the
+ * Kneiphof (A) and meet again to the west. Euler's letters: A the Kneiphof, B the
+ * north bank, C the south bank, D the Lomse; bridges a, b join A and B, c, d join A
+ * and C, e joins A and D, f joins B and D, g joins C and D. Degrees: A 5, B 3, C 3,
+ * D 3, so no walk crosses every bridge once.
+ */
+
+/** The Kneiphof, the island of the cathedral: the way through. */
+const KNEIPHOF: Pt[] = organic(P.x, P.y, 250, 172, 'kneiphof', 0.03);
+/** The Lomse runs on east past the edge of the picture; only its west tip is rounded. */
+const LOMSE: Pt[] = (() => {
+  const tip = organic(470, -40, 170, 150, 'lomse', 0.04).filter(([x]) => x < 470);
+  tip.sort((a, b) => Math.atan2(a[1] + 40, a[0] - 470) - Math.atan2(b[1] + 40, b[0] - 470));
+  const top = tip.filter(([, y]) => y < -40).sort((a, b) => b[0] - a[0]);
+  const bot = tip.filter(([, y]) => y >= -40).sort((a, b) => a[0] - b[0]);
+  return [[900, -196], ...top, ...bot, [900, 116]] as Pt[];
+})();
+const NORTH = -304;
+const SOUTH = 228;
+
+/** Where a vertical line at x meets an outline: its top and bottom. */
+function span(poly: Pt[], x: number): [number, number] {
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (let i = 0; i < poly.length; i++) {
+    const [ax, ay] = poly[i];
+    const [bx, by] = poly[(i + 1) % poly.length];
+    if ((ax - x) * (bx - x) > 0 || ax === bx) continue;
+    const y = ay + ((x - ax) / (bx - ax)) * (by - ay);
+    lo = Math.min(lo, y);
+    hi = Math.max(hi, y);
+  }
+  return [lo, hi];
+}
+
+/** Where a horizontal line at y meets an outline: its left and right ends. */
+function across(poly: Pt[], y: number): [number, number] {
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (let i = 0; i < poly.length; i++) {
+    const [ax, ay] = poly[i];
+    const [bx, by] = poly[(i + 1) % poly.length];
+    if ((ay - y) * (by - y) > 0 || ay === by) continue;
+    const x = ax + ((y - ay) / (by - ay)) * (bx - ax);
+    lo = Math.min(lo, x);
+    hi = Math.max(hi, x);
+  }
+  return [lo, hi];
+}
+
+interface Bridge {
+  name: string;
+  a: Pt;
+  b: Pt;
+}
+
+const [kTop1, kBot1] = span(KNEIPHOF, -170);
+const [kTop2, kBot2] = span(KNEIPHOF, 60);
+const [, kEast] = across(KNEIPHOF, P.y);
+const [lWest] = across(LOMSE, P.y);
+const [lTop, lBot] = span(LOMSE, 470);
+
+const BRIDGES: Bridge[] = [
+  { name: 'a', a: [-170, NORTH + 6], b: [-170, kTop1 + 10] },
+  { name: 'b', a: [60, NORTH + 6], b: [60, kTop2 + 10] },
+  { name: 'c', a: [-170, kBot1 - 10], b: [-170, SOUTH - 6] },
+  { name: 'd', a: [60, kBot2 - 10], b: [60, SOUTH - 6] },
+  { name: 'e', a: [kEast - 10, P.y], b: [lWest + 10, P.y] },
+  { name: 'f', a: [470, NORTH + 6], b: [470, lTop + 10] },
+  { name: 'g', a: [470, lBot - 10], b: [470, SOUTH - 6] },
+];
+
+/** A stone bridge seen from above, with arches showing on its downstream side. */
+function bridge(p: Painter, br: Bridge): void {
+  const { a, b } = br;
   const dx = b[0] - a[0];
   const dy = b[1] - a[1];
   const len = Math.hypot(dx, dy);
-  const nx = (-dy / len) * w;
-  const ny = (dx / len) * w;
+  const ux = dx / len;
+  const uy = dy / len;
+  const w = 20;
+  const nx = -uy * w;
+  const ny = ux * w;
   const deck: Pt[] = [[a[0] + nx, a[1] + ny], [b[0] + nx, b[1] + ny], [b[0] - nx, b[1] - ny], [a[0] - nx, a[1] - ny]];
-  p.fill(deck, C.stone, { w: 6, p: 1, passes: 1 });
-  p.pen([deck[0], deck[1]], { w: 1.8, p: 0.8, dots: false });
-  p.pen([deck[3], deck[2]], { w: 1.8, p: 0.8, dots: false });
-  // arches under the deck
-  const n = Math.max(2, Math.round(len / 50));
+  // shadow on the water
+  p.glaze(deck.map(([x, y]) => [x + 8, y + 10] as Pt), C.night, 0.25);
+  p.fill(deck, C.stone, { w: 6, p: 1, passes: 1, angle: Math.atan2(dy, dx) * (180 / Math.PI) + 90 });
+  // parapets
+  p.wax([deck[0], deck[1]], C.ash, { w: 5, p: 1, hand: 0.2 });
+  p.wax([deck[3], deck[2]], C.ash, { w: 5, p: 1, hand: 0.2 });
+  p.pen([deck[0], deck[1]], { ink: 'sepia', w: 1.8, p: 0.85, dots: false });
+  p.pen([deck[3], deck[2]], { ink: 'sepia', w: 1.8, p: 0.85, dots: false });
+  // little arches on the side facing us (or the south side of an east-west bridge)
+  const n = Math.max(2, Math.round(len / 34));
   for (let i = 0; i < n; i++) {
     const t = (i + 0.5) / n;
-    const cx = a[0] + dx * t - nx;
-    const cy = a[1] + dy * t - ny;
-    p.pen(arc(cx, cy + 10, (len / n) * 0.35, 10, Math.PI, TAU, 8), { ink: 'dark', w: 1.4, p: 0.6, dots: false });
+    const cx = a[0] + dx * t;
+    const cy = a[1] + dy * t;
+    const half = (len / n) * 0.38;
+    const archPts = Math.abs(uy) > 0.5 ? arc(cx + w, cy, 9, half, -Math.PI / 2, Math.PI / 2, 10) : arc(cx, cy + w, half, 9, 0, Math.PI, 10);
+    p.glaze(archPts, C.night, 0.55);
+    p.pen(archPts, { ink: 'dark', w: 1.4, p: 0.7, dots: false });
   }
-  // walkers
-  const R = rng('walk', a[0], b[0]);
-  for (let i = 0; i < 3; i++) {
-    const t = 0.2 + R() * 0.6;
-    const x = a[0] + dx * t;
-    const y = a[1] + dy * t - 4;
-    p.spot(x, y - 14, 5, C.skin1);
-    p.wax([[x, y - 8], [x, y + 6]], R.pick([C.red, C.cobalt, C.forest, C.plum]), { w: 7, p: 1, hand: 0 });
+  // paving
+  for (let k = 1; k < 6; k++) {
+    const t = k / 6;
+    p.pen([[a[0] + dx * t + nx * 0.8, a[1] + dy * t + ny * 0.8], [a[0] + dx * t - nx * 0.8, a[1] + dy * t - ny * 0.8]], { ink: 'sepia', w: 1, p: 0.35, dots: false });
+  }
+}
+
+/** A tiny townsperson seen from above and in front. */
+function walker(p: Painter, x: number, y: number, coat: string, hat: string): void {
+  p.wax([[x - 5, y + 8], [x - 6, y + 20]], C.charcoal, { w: 4, p: 1, hand: 0 });
+  p.wax([[x + 5, y + 8], [x + 6, y + 20]], C.charcoal, { w: 4, p: 1, hand: 0 });
+  p.fill([[x - 10, y + 10], [x - 8, y - 8], [x + 8, y - 8], [x + 10, y + 10]], coat, { w: 4, p: 1, passes: 1 });
+  p.spot(x, y - 15, 8, C.skin1);
+  p.wax([[x - 9, y - 21], [x + 9, y - 21]], hat, { w: 5, p: 1, hand: 0 });
+  p.wax([[x - 5, y - 27], [x + 5, y - 27]], hat, { w: 8, p: 1, hand: 0 });
+}
+
+/** A row of gabled houses along a street, front on. */
+function row(p: Painter, x0: number, x1: number, y: number, h: number, seed: string, skip: (x: number) => boolean = () => false): void {
+  const R = rng('row', seed);
+  let x = x0;
+  while (x < x1) {
+    const w = 40 + R() * 26;
+    if (!skip(x + w / 2)) {
+      house(p, x + w / 2, y, w, h * (0.8 + R() * 0.45), {
+        wall: R.pick([C.peach, C.cream, C.blush, C.butter, C.wheat]),
+        roof: R.pick([C.brick, C.terracotta, C.rust]),
+        roofKind: R() < 0.6 ? 'step' : 'gable',
+        windows: 2,
+        floors: 2,
+        glow: R() < 0.3,
+        seed: `${seed}${Math.round(x)}`,
+      });
+    }
+    x += w + 2;
   }
 }
 
 function draw(p: Painter): void {
-  const P = portalOf(ID);
   const R = rng(ID);
 
+  // ---------------------------------------------------------------- sky and the country beyond
+  p.layer('sky', { rho: 0.55 });
   sky(p, [
     { t: 0, color: C.dusk },
-    { t: 0.25, color: C.lilac },
-    { t: 0.42, color: C.rose },
-    { t: 0.55, color: C.peach },
-    { t: 0.65, color: C.butter },
-  ], -100);
-  cloud(p, -460, -560, 300, 80, { under: C.rose, body: C.blush });
-  cloud(p, 560, -620, 240, 60, { under: C.lilac, body: C.peach });
-  birds(p, -250, -360, 6, 220);
+    { t: 0.22, color: C.lilac },
+    { t: 0.36, color: C.rose },
+    { t: 0.46, color: C.peach },
+    { t: 0.54, color: C.butter },
+  ], -240);
+  p.layer('clouds', { rho: 0.6, anim: { pivot: [0, -600], move: [40, 0, 44, 0.2] } });
+  cloud(p, -460, -620, 300, 80, { under: C.rose, body: C.blush });
+  cloud(p, 520, -680, 240, 60, { under: C.lilac, body: C.peach });
+  cloud(p, 180, -470, 160, 40, { under: C.rose, body: C.blush });
+  p.layer('birds', { rho: 0.65, anim: { pivot: [-260, -430], move: [70, 16, 22, 0.5] } });
+  birds(p, -260, -430, 6, 220);
 
-  // north bank (Altstadt): gabled Hanseatic houses
-  const north = rect(-820, -150, 1640, 100);
-  p.fill(north, C.olive, { w: 14, p: 1 });
-  for (let i = 0; i < 12; i++) {
-    const x = -760 + i * 135;
-    if (Math.abs(x - P.x) < 120) continue;
-    house(p, x, -60, 120, 150 + R() * 60, { wall: R.pick([C.peach, C.cream, C.blush, C.butter]), roof: C.brick, roofKind: 'step', windows: 2, floors: 3, glow: true, seed: `n${i}` });
+  p.layer('far', { rho: 0.8 });
+  // the lagoon to the west and fields to the east
+  water(p, [[-820, -500], [-300, -500], [-200, -400], [-820, -400]], [{ t: 0, color: C.rose }, { t: 1, color: C.lilac }]);
+  land(p, spline([[-260, -500], [0, -515], [400, -505], [820, -520]], 6), [{ t: 0, color: C.olive }, { t: 1, color: C.moss }], { bottom: -380, w: 14, p: 0.9, ink: 'light' });
+  for (let i = 0; i < 8; i++) tree(p, -100 + i * 120 + R() * 40, -430, 50 + R() * 30, { kind: 'round', colors: [C.forest, C.pine], seed: `far${i}` });
+  // a windmill on the rise
+  const mill: Pt = [620, -500];
+  p.fill([[mill[0] - 22, mill[1] + 70], [mill[0] - 14, mill[1]], [mill[0] + 14, mill[1]], [mill[0] + 22, mill[1] + 70]], C.cream, { w: 5, p: 1, passes: 1 });
+  p.fill([[mill[0] - 18, mill[1]], [mill[0], mill[1] - 20], [mill[0] + 18, mill[1]]], C.brick, { w: 4, p: 1, passes: 1 });
+  p.layer('sails', { rho: 0.8, anim: { pivot: mill, spin: 0.5 } });
+  for (let k = 0; k < 4; k++) {
+    const a = (k / 4) * TAU + 0.3;
+    const tip: Pt = [mill[0] + Math.cos(a) * 64, mill[1] + Math.sin(a) * 64];
+    p.wax([mill, tip], C.bark, { w: 4, p: 1, hand: 0 });
+    const n: Pt = [-Math.sin(a) * 12, Math.cos(a) * 12];
+    p.fill([[mill[0] + Math.cos(a) * 18, mill[1] + Math.sin(a) * 18], tip, [tip[0] + n[0], tip[1] + n[1]], [mill[0] + Math.cos(a) * 18 + n[0], mill[1] + Math.sin(a) * 18 + n[1]]], C.ivory, { w: 3, p: 1, passes: 1 });
   }
 
-  // the cathedral on the Kneiphof, with its clock tower
-  const towerBody = rect(P.x - 80, P.y - 120, 160, 520);
-  p.fill(towerBody, C.brick, { w: 10, angle: 88, p: 1 });
-  p.clip(towerBody, () => {
-    for (let y = P.y - 120; y < 400; y += 22) p.pen([[P.x - 80, y], [P.x + 80, y]], { ink: 'sepia', w: 1.1, p: 0.35, dots: false });
+  // ---------------------------------------------------------------- the town and the river
+  p.layer('main');
+  water(p, rect(-820, NORTH - 20, 1640, SOUTH - NORTH + 40), [{ t: 0, color: C.peach }, { t: 0.45, color: C.lilac }, { t: 1, color: C.dusk }], {
+    region: { x0: -800, x1: 800, y0: NORTH, y1: SOUTH },
+    ripples: 50,
+    glints: C.butter,
+    seed: 'pregel',
   });
-  p.outline(towerBody, { w: 2, p: 0.8 });
-  const spire: Pt[] = [[P.x - 90, P.y - 120], [P.x, P.y - 300 - 120], [P.x + 90, P.y - 120]];
-  p.fill(spire, C.teal, { w: 8, angle: 70, p: 1 });
-  p.outline(spire, { w: 2, p: 0.8 });
-  p.wax([[P.x, P.y - 420], [P.x, P.y - 470]], C.gold, { w: 5, p: 1, hand: 0 });
-  const nave: Pt[] = [[P.x - 360, 80], [P.x - 360, -90], [P.x - 80, -140], [P.x - 80, 80]];
-  p.fill(nave, C.brick, { w: 10, p: 1 });
-  p.fill([[P.x - 370, -90], [P.x - 220, -200], [P.x - 80, -140]], C.teal, { w: 8, p: 1, passes: 1 });
-  for (let i = 0; i < 4; i++) {
-    const wx = P.x - 320 + i * 60;
-    const win: Pt[] = [[wx, 30], [wx, -50], [wx + 15, -70], [wx + 30, -50], [wx + 30, 30]];
-    p.fill(win, C.butter, { w: 4, p: 1, passes: 1 });
-    p.outline(win, { w: 1.4, p: 0.7 });
+  // north bank (B): the old town and the castle
+  p.fill(rect(-820, -420, 1640, 120), C.wheat, { w: 14, p: 1, angle: 4 });
+  p.wax([[-820, NORTH + 2], [820, NORTH + 2]], C.stone, { w: 10, p: 1, hand: 0.3 });
+  row(p, -820, 820, -372, 64, 'north-back', (x) => Math.abs(x + 360) < 80);
+  row(p, -800, 820, NORTH - 14, 54, 'north-front', (x) => [-170, 60, 470].some((bx) => Math.abs(x - bx) < 36));
+  // the castle with its tall tower
+  const castle = rect(-440, -420, 160, 90);
+  p.fill(castle, C.brick, { w: 8, p: 1, angle: 80 });
+  p.outline(castle, { w: 1.8, p: 0.8 });
+  const keep = rect(-380, -530, 46, 120);
+  p.fill(keep, C.brick, { w: 6, p: 1, angle: 88 });
+  p.fill([[-386, -530], [-357, -600], [-328, -530]], C.teal, { w: 5, p: 1, passes: 1 });
+  p.outline(keep, { w: 1.8, p: 0.8 });
+  // south bank (C)
+  const southBank: Pt[] = [[-820, SOUTH - 4], [820, SOUTH - 8], [820, 500], [-820, 500]];
+  p.fill(southBank, C.wheat, { w: 14, p: 1, angle: 4 });
+  p.wax([[-820, SOUTH - 2], [820, SOUTH - 6]], C.stone, { w: 10, p: 1, hand: 0.3 });
+  row(p, -820, 820, SOUTH + 76, 54, 'south-front', (x) => [-170, 60, 470].some((bx) => Math.abs(x - bx) < 36));
+  row(p, -810, 820, SOUTH + 156, 60, 'south-back');
+  // the Lomse (D): gardens and timber yards
+  p.fill(LOMSE, C.leaf, { w: 12, p: 1, angle: 20 });
+  p.wax([...LOMSE, LOMSE[0]], C.stone, { w: 9, p: 1, hand: 0.3 });
+  p.outline(LOMSE, { ink: 'sepia', w: 1.8, p: 0.8 });
+  p.clip(LOMSE, () => {
+    for (let i = 0; i < 7; i++) p.pen([[300 + i * 90, -200], [330 + i * 90, 130]], { ink: C.moss, w: 3, p: 0.7, dots: false });
+    for (let i = 0; i < 8; i++) tree(p, 380 + i * 60 + R() * 20, -80 + (i % 2) * 80, 52, { kind: 'round', colors: [C.forest, C.moss], seed: `lomse${i}` });
+    for (let i = 0; i < 4; i++) {
+      const stack = rect(600 + i * 44, 50, 34, 16);
+      p.fill(stack, C.ochre, { w: 4, p: 1, passes: 1 });
+    }
+  });
+  // Euler's letters for the land
+  for (const [l, x, y] of [['B', -700, NORTH - 40], ['C', -700, SOUTH + 30], ['D', 700, -40]] as const) {
+    p.fill(ellipse(x, y - 12, 32, 32, 20), C.ivory, { w: 5, p: 1, passes: 1 });
+    p.outline(ellipse(x, y - 12, 32, 32, 20), { ink: 'blue', w: 2, p: 0.8 });
+    p.text(l, x, y - 12, { size: 44, ink: 'blue', align: 'center' });
   }
-  p.outline(nave, { w: 2, p: 0.8 });
+  // the bridges between the banks and the Lomse
+  for (const br of BRIDGES.slice(5)) bridge(p, br);
+  p.layer('boat', { rho: 1, anim: { pivot: [-560, -60], move: [70, 0, 26, 0] } });
+  for (const k of [-1, 1]) p.fill([[-600, -60 + k * 4], [-520, -60 + k * 4], [-540, -60 + k * 14], [-590, -60 + k * 14]], C.umber, { w: 4, p: 1, passes: 1 });
+  p.wax([[-560, -60], [-560, -120]], C.bark, { w: 3, p: 1, hand: 0 });
+  p.fill([[-560, -118], [-520, -70], [-560, -70]], C.ivory, { w: 4, p: 1, passes: 1 });
 
-  // the Pregel: two arms around the island, joining toward the east
-  const river = rect(-820, -50, 1640, 330);
-  water(p, river, [{ t: 0, color: C.peach }, { t: 0.4, color: C.lilac }, { t: 1, color: C.dusk }], { region: { x0: -800, x1: 800, y0: -40, y1: 270 }, ripples: 40, glints: C.butter, seed: 'pregel' });
-  // Kneiphof island and the eastern Lomse
-  const kneiphof = spline([[-300, 60], [-150, 20], [120, 25], [300, 50], [320, 120], [120, 160], [-200, 150], [-320, 110], [-300, 60]], 6);
-  p.fill(kneiphof, C.moss, { w: 12, p: 1 });
-  p.outline(kneiphof, { w: 2, p: 0.8 });
-  for (let i = 0; i < 5; i++) tree(p, -240 + i * 110, 140, 70, { kind: 'round', colors: [C.leaf, C.moss], seed: `k${i}` });
-  const lomse = spline([[520, 40], [640, 30], [820, 40], [820, 170], [640, 180], [520, 150], [500, 90]], 6);
-  p.fill(lomse, C.grass, { w: 12, p: 1 });
-  p.outline(lomse, { w: 2, p: 0.8 });
-  // south bank
-  const south = spline([[-820, 260], [-300, 250], [300, 262], [820, 250]], 6);
-  p.fill([...south, [820, 820], [-820, 820]], C.olive, { w: 16, p: 1 });
+  // ---------------------------------------------------------------- the way in: the Kneiphof
+  p.portal();
+  p.layer('veil', { veil: true });
+  const isl = offset(KNEIPHOF, 8);
+  p.fill(isl, C.sand, { w: 12, p: 1, angle: 10 });
+  p.clip(isl, () => {
+    // the long street across the island, and houses either side
+    p.wax([[-40, -220], [-60, 140]], C.wheat, { w: 26, p: 1, hand: 0.3 });
+    p.wax([[-300, -40], [160, -50]], C.wheat, { w: 18, p: 1, hand: 0.3 });
+    for (const [x0, x1, y, h] of [[-280, 160, -150, 34], [-300, 160, -90, 34], [-300, 160, -10, 34], [-300, 160, 60, 34], [-260, 120, 120, 32]] as const) row(p, x0, x1, y, h, `isle${y}`, (x) => Math.abs(x + 50) < 24 || x > 70);
+    // the cathedral at the east end, with the university beside it
+    const nave = rect(90, -110, 120, 90);
+    p.fill(nave, C.brick, { w: 8, p: 1, angle: 80 });
+    p.fill([[84, -110], [150, -150], [216, -110]], C.teal, { w: 5, p: 1, passes: 1 });
+    p.outline(nave, { w: 1.8, p: 0.8 });
+    const tw = rect(70, -190, 44, 170);
+    p.fill(tw, C.brick, { w: 6, p: 1, angle: 88 });
+    p.fill([[64, -190], [92, -250], [120, -190]], C.teal, { w: 5, p: 1, passes: 1 });
+    p.outline(tw, { w: 1.8, p: 0.8 });
+    for (let i = 0; i < 3; i++) p.fill(ellipse(110 + i * 30, -60, 8, 14, 10), C.butter, { w: 3, p: 1, passes: 1 });
+    const uni = rect(100, 0, 110, 60);
+    p.fill(uni, C.cream, { w: 6, p: 1, angle: 80 });
+    p.outline(uni, { w: 1.6, p: 0.8 });
+    for (let i = 0; i < 5; i++) tree(p, -260 + i * 30, 120, 40, { kind: 'round', colors: [C.leaf, C.moss], seed: `isle-tree${i}` });
+  });
 
-  // the seven bridges
-  bridge(p, [-250, -45], [-200, 40], 12);
-  bridge(p, [40, -45], [60, 30], 12);
-  bridge(p, [-250, 255], [-200, 145], 12);
-  bridge(p, [100, 260], [80, 155], 12);
-  bridge(p, [300, 90], [510, 95], 12);
-  bridge(p, [620, -45], [640, 35], 12);
-  bridge(p, [620, 255], [640, 175], 12);
+  // the quay round the island, the five bridges that reach it, and the letters
+  p.layer('rim');
+  p.wax([...KNEIPHOF, KNEIPHOF[0]], C.stone, { w: 16, p: 1, hand: 0.3 });
+  p.pen([...offset(KNEIPHOF, 7), offset(KNEIPHOF, 7)[0]], { ink: 'sepia', w: 2, p: 0.85, dots: false });
+  for (const br of BRIDGES.slice(0, 5)) bridge(p, br);
+  for (const br of BRIDGES) {
+    const mx = (br.a[0] + br.b[0]) / 2;
+    const my = (br.a[1] + br.b[1]) / 2;
+    const vertical = Math.abs(br.b[1] - br.a[1]) > Math.abs(br.b[0] - br.a[0]);
+    const lx = mx + (vertical ? -44 : 0);
+    const ly = my + (vertical ? 0 : -44);
+    p.fill(ellipse(lx, ly - 2, 22, 22, 16), C.ivory, { w: 4, p: 1, passes: 1 });
+    p.text(br.name, lx, ly - 2, { size: 36, ink: 'red', align: 'center' });
+  }
+  p.fill(ellipse(-290, -150, 32, 32, 20), C.ivory, { w: 5, p: 1, passes: 1 });
+  p.outline(ellipse(-290, -150, 32, 32, 20), { ink: 'blue', w: 2, p: 0.8 });
+  p.text('A', -290, -150, { size: 44, ink: 'blue', align: 'center' });
 
-  // balcony in front: Euler's letter and a quill
-  const rail = rect(-820, 300, 1640, 30);
-  p.fill(rail, C.umber, { w: 8, p: 1, passes: 1 });
-  for (let x = -800; x < 820; x += 60) p.wax([[x, 330], [x, 420]], C.umber, { w: 12, p: 1, hand: 0 });
-  p.outline(rail, { w: 2, p: 0.8 });
-  const desk = rect(-820, 420, 1640, 400);
+  // townsfolk pacing the bridges, each trying to cross every one once
+  BRIDGES.forEach((br, i) => {
+    const dx = br.b[0] - br.a[0];
+    const dy = br.b[1] - br.a[1];
+    const mx = (br.a[0] + br.b[0]) / 2;
+    const my = (br.a[1] + br.b[1]) / 2;
+    const vertical = Math.abs(dy) > Math.abs(dx);
+    const amp = (vertical ? Math.abs(dy) : Math.abs(dx)) * 0.32;
+    p.layer(`walk-${br.name}`, { anim: { pivot: [mx, my], move: vertical ? [0, amp, 7 + i * 1.3, i * 0.17] : [amp, 0, 7 + i * 1.3, i * 0.17] } });
+    walker(p, mx, my, R.pick([C.red, C.cobalt, C.forest, C.plum, C.ochre]), C.charcoal);
+  });
+
+  // ---------------------------------------------------------------- townsfolk on a terrace above the town
+  p.layer('near', { rho: 1.2 });
+  const terrace = rect(-820, 520, 1640, 300);
+  p.fill(terrace, C.stone, { w: 14, p: 1, angle: 2 });
+  p.clip(terrace, () => {
+    for (let y = 540; y < 820; y += 40) p.pen([[-820, y], [820, y]], { ink: 'sepia', w: 1.2, p: 0.3, dots: false });
+  });
+  for (let x = -800; x < 820; x += 54) {
+    const bal: Pt[] = [[x - 9, 520], [x - 13, 490], [x - 7, 466], [x + 7, 466], [x + 13, 490], [x + 9, 520]];
+    p.fill(bal, C.ivory, { w: 4, p: 1, passes: 1 });
+    p.outline(bal, { w: 1.4, p: 0.7 });
+  }
+  const rail = rect(-820, 454, 1640, 16);
+  p.fill(rail, C.ivory, { w: 6, p: 1, passes: 1 });
+  p.outline(rail, { w: 1.8, p: 0.8 });
+  person(p, {
+    x: 620,
+    y: 580,
+    h: 430,
+    facing: -1,
+    skin: C.skin1,
+    outfit: 'coat',
+    color: C.red,
+    second: C.cream,
+    hair: 'wig',
+    hairColor: C.ivory,
+    hat: 'tophat',
+    hatColor: C.charcoal,
+    hands: { l: [520, 330], r: [670, 430] },
+    arm: { layer: 'pointer-arm', rot: [0.05, 2.4, 0] },
+    seed: 'citizen1',
+  });
+  person(p, { x: 770, y: 590, h: 400, facing: -1, skin: C.skin2, outfit: 'dress', color: C.teal, trim: C.ivory, hair: 'bun', hairColor: C.umber, hands: { l: [700, 430], r: [820, 430] }, seed: 'citizen2' });
+  person(p, {
+    x: -320,
+    y: 600,
+    h: 300,
+    child: true,
+    facing: 1,
+    skin: C.skin1,
+    outfit: 'coat',
+    color: C.marigold,
+    second: C.ivory,
+    hair: 'short',
+    hairColor: C.ochre,
+    mouth: 'open',
+    hands: { l: [-370, 440], r: [-250, 380] },
+    arm: { layer: 'kid-arm', rot: [0.12, 1, 0.3] },
+    seed: 'citizen3',
+  });
+
+  // ---------------------------------------------------------------- foreground: Euler's paper on the table
+  p.layer('fore', { rho: 1.45 });
+  const desk = rect(-820, 660, 1640, 160);
   p.fill(desk, C.cocoa, { w: 18, p: 1, angle: 4 });
-  const letter: Pt[] = [[-520, 370], [-140, 350], [-120, 560], [-500, 580]];
+  const letter: Pt[] = [[-330, 560], [300, 548], [316, 800], [-318, 812]];
   p.fill(letter, C.ivory, { w: 8, p: 1, angle: -4 });
   p.outline(letter, { ink: 'sepia', w: 1.8, p: 0.8 });
-  p.text('Solutio problematis ad', -330, 395, { size: 24, ink: 'sepia', rot: -0.05 });
-  p.text('geometriam situs pertinentis', -330, 425, { size: 24, ink: 'sepia', rot: -0.05 });
+  p.text('Solutio problematis ad', -20, 600, { size: 30, ink: 'sepia', align: 'center', rot: -0.02 });
+  p.text('geometriam situs pertinentis', -20, 636, { size: 30, ink: 'sepia', align: 'center', rot: -0.02 });
   // the graph: four land masses, seven bridges
-  const A: Pt = [-330, 470];
-  const N: Pt = [-420, 470 - 40];
-  const S: Pt = [-410, 540];
-  const E: Pt = [-210, 490];
-  const pts: Pt[] = [A, N, S, E];
+  const gA: Pt = [-160, 720];
+  const gB: Pt = [-160, 670];
+  const gC: Pt = [-160, 780];
+  const gD: Pt = [-20, 725];
   const edges: Array<[Pt, Pt, number]> = [
-    [A, N, 12],
-    [A, N, -12],
-    [A, S, 12],
-    [A, S, -12],
-    [A, E, 0],
-    [N, E, 10],
-    [S, E, -10],
+    [gA, gB, 16],
+    [gA, gB, -16],
+    [gA, gC, 16],
+    [gA, gC, -16],
+    [gA, gD, 0],
+    [gB, gD, -14],
+    [gC, gD, 14],
   ];
   for (const [u, v, bend] of edges) {
     const mx = (u[0] + v[0]) / 2 + bend;
-    const my = (u[1] + v[1]) / 2 - bend * 0.5;
-    p.pen(spline([u, [mx, my], v], 8), { ink: 'sepia', w: 2, p: 0.9, dots: false });
+    const my = (u[1] + v[1]) / 2;
+    p.pen(spline([u, [mx, my], v], 8), { ink: 'sepia', w: 2.4, p: 0.9, dots: false });
   }
-  for (const q of pts) p.dot(q[0], q[1], 7, 'red');
-  p.text('5 · 3 · 3 · 3', -260, 560, { size: 22, ink: 'red' });
-  p.wax([[-60, 380], [80, 260]], C.ivory, { w: 8, p: 1, hand: 0 });
-  const inkpot = ellipse(-40, 420, 34, 16, 16);
+  for (const [q, l] of [[gA, 'A'], [gB, 'B'], [gC, 'C'], [gD, 'D']] as Array<[Pt, string]>) {
+    p.dot(q[0], q[1], 8, 'red');
+    p.text(l, q[0] - 26, q[1] + 8, { size: 24, ink: 'blue' });
+  }
+  p.text('A 5 · B 3 · C 3 · D 3', 160, 700, { size: 26, ink: 'red', align: 'center' });
+  p.text('cuatro impares:', 160, 740, { size: 26, ink: 'red', align: 'center' });
+  p.text('no hay paseo', 160, 774, { size: 26, ink: 'red', align: 'center' });
+  p.wax([[380, 640], [520, 540]], C.ivory, { w: 8, p: 1, hand: 0 });
+  const inkpot = ellipse(420, 680, 34, 16, 16);
   p.fill(inkpot, C.indigo, { w: 4, p: 1, passes: 1 });
   p.outline(inkpot, { w: 1.6, p: 0.8 });
-
-  // townsfolk on the balcony arguing about the walk
-  person(p, { x: 260, y: 470, h: 430, facing: -1, skin: C.skin1, outfit: 'coat', color: C.red, second: C.cream, hair: 'wig', hairColor: C.ivory, hat: 'none', hands: { l: [170, 260], r: [320, 300] }, seed: 'citizen1' });
-  person(p, { x: 520, y: 470, h: 400, facing: -1, skin: C.skin2, outfit: 'dress', color: C.teal, trim: C.ivory, hair: 'bun', hairColor: C.umber, hands: { l: [420, 230], r: [560, 300] }, seed: 'citizen2' });
-  person(p, { x: 700, y: 480, h: 290, child: true, facing: -1, skin: C.skin1, outfit: 'coat', color: C.marigold, second: C.ivory, hair: 'short', hairColor: C.ochre, mouth: 'open', hands: { l: [620, 200], r: [720, 330] }, seed: 'citizen3' });
-
-  // portal: the clock face of the cathedral tower
-  p.hole(portalShape(ID));
-  const ring = circle(P.x, P.y, P.r + 22, 64);
-  p.fill([...ring, ring[0], ...circle(P.x, P.y, P.r, 64).reverse(), circle(P.x, P.y, P.r, 64)[63]], C.gold, { w: 8, p: 1 });
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * TAU - Math.PI / 2;
-    p.pen([[P.x + Math.cos(a) * (P.r + 4), P.y + Math.sin(a) * (P.r + 4)], [P.x + Math.cos(a) * (P.r + 18), P.y + Math.sin(a) * (P.r + 18)]], { ink: 'dark', w: 3, p: 0.9, dots: false, wobble: 0 });
-  }
-  p.outline(ring, { w: 2.6, p: 0.9 });
-  p.outline(circle(P.x, P.y, P.r, 64), { w: 2.4, p: 0.9 });
-  void shade;
 }
 
-export const euler: SceneDef = { id: ID, draw };
+export const euler: SceneDef = { id: ID, hole: KNEIPHOF, draw };

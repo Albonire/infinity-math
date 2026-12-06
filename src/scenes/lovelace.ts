@@ -2,13 +2,31 @@ import { Pt, circle, ellipse, rect } from '../engine/geom';
 import { C, shade } from '../engine/palette';
 import { Painter } from '../engine/painter';
 import { TAU, rng } from '../engine/rng';
-import { curtain, floor, opening, rug, table } from '../kit/build';
+import { curtain, floor, rug, table } from '../kit/build';
 import { sky } from '../kit/nature';
 import { cat, person } from '../kit/people';
 import { candle, gear } from '../kit/props';
-import { SceneDef, portalOf, portalShape } from './types';
+import { SceneDef, portalOf } from './types';
+import { offset } from './shapes';
 
 const ID = 'lovelace';
+const P = portalOf(ID);
+const GEAR_R = 184;
+const TEETH = 22;
+
+/** The great brass wheel: its toothed outline is the way through. */
+const GEAR: Pt[] = (() => {
+  const pts: Pt[] = [];
+  const n = TEETH * 4;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * TAU;
+    const k = i % 4;
+    const rr = k === 1 || k === 2 ? GEAR_R : GEAR_R * 0.86;
+    pts.push([P.x + Math.cos(a) * rr, P.y + Math.sin(a) * rr]);
+  }
+  return pts;
+})();
+const WIN = { x: -600, top: -560, bottom: 60, w: 300 };
 
 function wallpaper(p: Painter, shape: Pt[]): void {
   p.fill(shape, C.mint, { w: 22, angle: 80, p: 0.95, len: 260 });
@@ -33,16 +51,19 @@ function wallpaper(p: Painter, shape: Pt[]): void {
 function londonRain(p: Painter): void {
   sky(p, [{ t: 0, color: C.slate }, { t: 0.6, color: C.ash }, { t: 1, color: C.mist }], 200);
   for (let i = 0; i < 6; i++) {
-    const x = -800 + i * 140;
+    const x = -880 + i * 110;
     p.fill(rect(x, -120 - (i % 3) * 40, 110, 400), C.stone, { w: 10, p: 0.9, passes: 1 });
     for (let k = 0; k < 6; k++) p.dot(x + 30 + (k % 2) * 50, -90 - (i % 3) * 40 + Math.floor(k / 2) * 60, 6, C.butter);
     p.wax([[x + 70, -140 - (i % 3) * 40], [x + 70, -190 - (i % 3) * 40]], C.charcoal, { w: 12, p: 1 });
   }
+}
+
+function rain(p: Painter): void {
   const R = rng('rain');
-  for (let i = 0; i < 160; i++) {
-    const x = -820 + R() * 1640;
-    const y = -820 + R() * 1100;
-    p.pen([[x, y], [x - 6, y + 26]], { ink: 'light', w: 1.4, p: 0.55, dots: false, wobble: 0 });
+  for (let i = 0; i < 90; i++) {
+    const x = WIN.x - WIN.w / 2 + R() * WIN.w;
+    const y = WIN.top - 60 + R() * (WIN.bottom - WIN.top + 60);
+    p.pen([[x, y], [x - 6, y + 26]], { ink: 'light', w: 1.4, p: 0.6, dots: false, wobble: 0 });
   }
 }
 
@@ -71,38 +92,143 @@ function engine(p: Painter, x: number, y: number, w: number, h: number): void {
   for (const s of [-1, 1]) p.wax([[x + s * (w / 2 + 30), y], [x + s * (w / 2 + 30), y - h]], C.bronze, { w: 12, p: 1, hand: 0 });
 }
 
+/** A punched card from the Jacquard loom, as the Analytical Engine was to read them. */
+function card(p: Painter, x: number, y: number, w: number, rot: number, seed: string): void {
+  const c = Math.cos(rot);
+  const s = Math.sin(rot);
+  const h = w * 0.36;
+  const T = (u: number, v: number): Pt => [x + u * c - v * s, y + u * s + v * c];
+  const sh = [T(-w / 2, -h / 2), T(w / 2, -h / 2), T(w / 2, h / 2), T(-w / 2, h / 2)];
+  p.fill(sh, C.cream, { w: 4, p: 1, passes: 1 });
+  const R = rng('card', seed);
+  for (let i = 0; i < 9; i++) for (let j = 0; j < 3; j++) if (R() < 0.5) p.dot(...T(-w * 0.42 + i * w * 0.105, -h * 0.28 + j * h * 0.28), Math.max(2, w * 0.02), 'dark');
+  p.outline(sh, { ink: 'sepia', w: 1.3, p: 0.7 });
+}
+
 function draw(p: Painter): void {
-  const P = portalOf(ID);
+  const R = rng(ID);
   void shade;
 
-  wallpaper(p, [[-820, -820], [820, -820], [820, 200], [-820, 200]]);
+  // ---------------------------------------------------------------- London in the rain
+  p.layer('street', { rho: 0.7 });
+  londonRain(p);
+  p.layer('rain', { rho: 0.72, anim: { pivot: [WIN.x, -300], move: [-6, 30, 0.6, 0] } });
+  rain(p);
+
+  // ---------------------------------------------------------------- the drawing room
+  p.layer('main');
+  const wx0 = WIN.x - WIN.w / 2;
+  const wx1 = WIN.x + WIN.w / 2;
+  for (const piece of [rect(-820, -820, 1640, WIN.top + 820), rect(-820, WIN.bottom, 1640, 200 - WIN.bottom), rect(-820, WIN.top, wx0 + 820, WIN.bottom - WIN.top), rect(wx1, WIN.top, 820 - wx1, WIN.bottom - WIN.top)]) wallpaper(p, piece);
   const dado = rect(-820, 80, 1640, 120);
   p.fill(dado, C.plum, { w: 12, angle: 88, p: 1 });
   p.outline(dado, { w: 2, p: 0.8 });
   floor(p, 200, 820, C.umber, { kind: 'planks', vx: -100 });
   rug(p, 0, 420, 1300, 240, [C.red, C.marigold, C.forest]);
-
-  // rainy London window with drapes
-  opening(p, -560, 40, 340, 520, { kind: 'round', frame: C.ivory, frameW: 24, panes: true, sill: true, view: () => londonRain(p) });
-  curtain(p, -800, -660, -560, 120, C.red);
-  curtain(p, -360, -460, -560, 120, C.red);
-  // portrait frame
-  const pf = rect(-150, -560, 200, 250);
+  // the window frame and drapes
+  for (const fr of [rect(wx0 - 24, WIN.top - 24, WIN.w + 48, 24), rect(wx0 - 24, WIN.top, 24, WIN.bottom - WIN.top), rect(wx1, WIN.top, 24, WIN.bottom - WIN.top), rect(wx0 - 40, WIN.bottom, WIN.w + 80, 26)]) {
+    p.fill(fr, C.ivory, { w: 6, p: 1, passes: 1 });
+    p.outline(fr, { w: 1.8, p: 0.8 });
+  }
+  p.wax([[WIN.x, WIN.top], [WIN.x, WIN.bottom]], C.ivory, { w: 10, p: 1, hand: 0 });
+  for (const yy of [WIN.top + 200, WIN.top + 410]) p.wax([[wx0, yy], [wx1, yy]], C.ivory, { w: 10, p: 1, hand: 0 });
+  curtain(p, wx0 - 110, wx0 + 30, WIN.top - 40, WIN.bottom + 60, C.red);
+  curtain(p, wx1 - 30, wx1 + 110, WIN.top - 40, WIN.bottom + 60, C.red);
+  // the woven silk portrait of Jacquard that Babbage liked to show his guests
+  const pf = rect(420, -600, 200, 250);
   p.fill(pf, C.gold, { w: 8, p: 1, passes: 1 });
-  p.fill(rect(-130, -540, 160, 210), C.slate, { w: 8, p: 1, passes: 1 });
-  p.fill([[-130, -400], [-60, -460], [0, -420], [30, -440], [30, -330], [-130, -330]], C.leaf, { w: 6, p: 1, passes: 1 });
-  p.spot(-20, -500, 16, C.butter);
+  p.fill(rect(440, -580, 160, 210), C.ash, { w: 8, p: 1, passes: 1 });
+  p.clip(rect(440, -580, 160, 210), () => {
+    for (let y = -580; y < -370; y += 6) p.pen([[440, y], [600, y]], { ink: 'light', w: 1, p: 0.3, dots: false, wobble: 0 });
+  });
+  p.fill(ellipse(520, -500, 34, 42, 20), C.stone, { w: 5, p: 1, passes: 1 });
+  p.fill([[470, -370], [480, -440], [560, -440], [570, -370]], C.charcoal, { w: 5, p: 1, passes: 1 });
   p.outline(pf, { w: 2, p: 0.8 });
+  // the engine fragment under the wheel, with its columns of figure wheels
+  engine(p, P.x, 360, 300, 260);
+  p.wax([[P.x - 120, P.y + 150], [P.x - 120, 100]], C.bronze, { w: 14, p: 1, hand: 0 });
+  p.wax([[P.x + 120, P.y + 150], [P.x + 120, 100]], C.bronze, { w: 14, p: 1, hand: 0 });
 
-  // the engine and its great gear
-  engine(p, P.x + 10, 330, 300, 480);
-  // crank
-  p.wax([[P.x + 210, 120], [P.x + 270, 160]], C.slate, { w: 12, p: 1 });
+  // ---------------------------------------------------------------- the way in: the great wheel
+  p.portal();
+  p.layer('veil', { veil: true });
+  const face = offset(GEAR, 6);
+  p.fill(face, C.brass, { w: 12, p: 1, angle: 30 });
+  p.fill(circle(P.x + 30, P.y + 30, GEAR_R * 0.7, 40), C.bronze, { w: 8, p: 0.55, passes: 1, under: 0 });
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * TAU + 0.2;
+    const spoke: Pt[] = [
+      [P.x + Math.cos(a - 0.12) * 40, P.y + Math.sin(a - 0.12) * 40],
+      [P.x + Math.cos(a - 0.05) * 140, P.y + Math.sin(a - 0.05) * 140],
+      [P.x + Math.cos(a + 0.05) * 140, P.y + Math.sin(a + 0.05) * 140],
+      [P.x + Math.cos(a + 0.12) * 40, P.y + Math.sin(a + 0.12) * 40],
+    ];
+    p.fill(spoke, C.gold, { w: 5, p: 1, passes: 1 });
+    p.outline(spoke, { w: 1.6, p: 0.7 });
+  }
+  p.outline(circle(P.x, P.y, 140, 48), { w: 2, p: 0.7 });
+  const hub = circle(P.x, P.y, 40, 24);
+  p.fill(hub, C.bronze, { w: 5, p: 1, passes: 1 });
+  p.outline(hub, { w: 2, p: 0.85 });
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * TAU;
+    p.dot(P.x + Math.cos(a) * 150, P.y + Math.sin(a) * 150, 5, C.bronze);
+  }
 
-  // Babbage at the crank
+  // the teeth, and two small wheels turning against it
+  p.layer('rim');
+  p.wax([...GEAR, GEAR[0]], C.bronze, { w: 10, p: 0.9, hand: 0 });
+  p.pen([...GEAR, GEAR[0]], { ink: 'dark', w: 2.4, p: 0.9, dots: false });
+  const small: Array<[Pt, number, number, string]> = [
+    [[P.x + GEAR_R + 64, P.y - 120], 80, -0.55, C.gold],
+    [[P.x - GEAR_R - 40, P.y + 110], 60, 0.75, C.brass],
+  ];
+  small.forEach(([c, r, spin, color], i) => {
+    p.layer(`cog${i}`, { anim: { pivot: c, spin } });
+    gear(p, c[0], c[1], r, Math.round(r / 7), color, 0, { spokes: 4 });
+  });
+
+  // ---------------------------------------------------------------- Ada and Babbage
+  p.layer('near', { rho: 1.2 });
+  table(p, -280, 500, 440, 200, C.cocoa);
+  const notes: Pt[] = [[-440, 285], [-230, 275], [-220, 320], [-435, 330]];
+  p.fill(notes, C.ivory, { w: 5, p: 1, passes: 1 });
+  p.outline(notes, { ink: 'sepia', w: 1.6, p: 0.8 });
+  p.text('Nota G:  B₇ = −1/30', -335, 302, { size: 24, ink: 'sepia', rot: -0.04 });
+  for (let i = 0; i < 5; i++) card(p, -150 + i * 18, 280 - i * 6, 120, -0.05, `desk${i}`);
+  p.layer('candle', { rho: 1.2 });
+  candle(p, -470, 290, 70);
+  p.layer('near');
   person(p, {
-    x: 650,
-    y: 470,
+    x: -420,
+    y: 500,
+    h: 450,
+    pose: 'sit',
+    seat: 370,
+    facing: 1,
+    skin: C.skin1,
+    outfit: 'dress',
+    color: C.lapis,
+    trim: C.ivory,
+    hair: 'bun',
+    hairColor: C.cocoa,
+    necklace: C.ivory,
+    hands: { l: [-320, 300], r: [-270, 280] },
+    arm: { layer: 'ada-arm', rot: [0.05, 2, 0] },
+    seed: 'ada',
+  });
+  p.layer('ada-arm');
+  p.wax([[-270, 280], [-240, 230]], C.ivory, { w: 4, p: 1, hand: 0 });
+  p.layer('near');
+  // the crank
+  p.wax([[P.x + 160, 200], [P.x + 260, 200]], C.slate, { w: 14, p: 1 });
+  p.layer('crank', { rho: 1.2, anim: { pivot: [P.x + 260, 200], spin: 1.2 } });
+  p.wax([[P.x + 260, 200], [P.x + 260, 140]], C.slate, { w: 12, p: 1, hand: 0 });
+  p.spot(P.x + 260, 140, 12, C.charcoal);
+  p.layer('near');
+  person(p, {
+    x: 520,
+    y: 500,
     h: 460,
     facing: -1,
     skin: C.skin1,
@@ -112,51 +238,22 @@ function draw(p: Painter): void {
     trim: C.red,
     hair: 'short',
     hairColor: C.ash,
-    hands: { l: [P.x + 270, 160], r: [690, 300] },
+    hands: { l: [P.x + 290, 180], r: [560, 330] },
+    arm: { layer: 'babbage-arm', rot: [0.08, 5.2, 0] },
     seed: 'babbage',
   });
+  p.layer('cat', { rho: 1.2, anim: { pivot: [120, 540], rot: [0.03, 3, 0.5] } });
+  cat(p, 120, 550, 80, C.ivory, -1);
 
-  // Ada at her writing table with the punched cards
-  table(p, -200, 470, 460, 200, C.cocoa);
-  const notes: Pt[] = [[-360, 255], [-150, 245], [-140, 290], [-355, 300]];
-  p.fill(notes, C.ivory, { w: 5, p: 1, passes: 1 });
-  p.outline(notes, { ink: 'sepia', w: 1.6, p: 0.8 });
-  p.text('Nota G:  B₇ = −1/30', -255, 272, { size: 24, ink: 'sepia', rot: -0.04 });
-  for (let i = 0; i < 5; i++) {
-    const card = rect(-120 + i * 18, 236 - i * 6, 120, 44);
-    p.fill(card, C.cream, { w: 4, p: 1, passes: 1 });
-    for (let k = 0; k < 8; k++) p.dot(-108 + i * 18 + k * 13, 250 - i * 6 + (k % 3) * 9, 3, 'dark');
-    p.outline(card, { ink: 'sepia', w: 1.3, p: 0.7 });
-  }
-  candle(p, -400, 260, 70);
-  person(p, {
-    x: -330,
-    y: 470,
-    h: 450,
-    pose: 'sit',
-    seat: 340,
-    facing: 1,
-    skin: C.skin1,
-    outfit: 'dress',
-    color: C.lapis,
-    trim: C.ivory,
-    hair: 'bun',
-    hairColor: C.cocoa,
-    necklace: C.ivory,
-    hands: { l: [-240, 270], r: [-190, 250] },
-    seed: 'ada',
-  });
-  p.wax([[-190, 250], [-160, 200]], C.ivory, { w: 4, p: 1, hand: 0 });
-  cat(p, 120, 520, 80, C.ivory, -1);
-
-  // portal: the gear's hub opens into the next drawing
-  gear(p, P.x, P.y, P.r + 60, 24, C.brass, 0.1, { hub: false });
-  p.hole(portalShape(ID));
-  p.outline(circle(P.x, P.y, P.r, 64), { w: 3, p: 0.9 });
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * TAU;
-    p.dot(P.x + Math.cos(a) * (P.r + 30), P.y + Math.sin(a) * (P.r + 30), 7, C.bronze);
-  }
+  // ---------------------------------------------------------------- foreground: a chain of cards across the floor
+  p.layer('fore', { rho: 1.45 });
+  for (let i = 0; i < 14; i++) card(p, -620 + i * 92, 700 + Math.sin(i * 0.9) * 40, 110, Math.cos(i * 0.9) * 0.35, `chain${i}`);
+  const hat: Pt[] = [[480, 760], [500, 640], [600, 640], [620, 760]];
+  p.fill(hat, C.charcoal, { w: 6, p: 1, passes: 1 });
+  p.fill(ellipse(550, 764, 110, 20, 20), C.charcoal, { w: 5, p: 1, passes: 1 });
+  p.wax([[502, 735], [618, 735]], C.red, { w: 10, p: 1, hand: 0 });
+  p.outline(hat, { w: 1.8, p: 0.8 });
+  void R;
 }
 
-export const lovelace: SceneDef = { id: ID, draw };
+export const lovelace: SceneDef = { id: ID, hole: GEAR, draw };
