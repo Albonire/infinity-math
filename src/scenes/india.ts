@@ -18,23 +18,70 @@ const DOORWAY: Pt[] = [[DOOR.x0, DOOR.y1], [DOOR.x0, DOOR.y0], [DOOR.x1, DOOR.y0
 
 function peacock(p: Painter, x: number, y: number, s: number): void {
   const R = rng('peacock', x);
-  for (let i = 0; i < 15; i++) {
-    const a = Math.PI + 0.25 + (i / 14) * (Math.PI - 0.5);
-    const tip: Pt = [x - s * 0.1 + Math.cos(a) * s * 1.2, y - s * 0.4 + Math.sin(a) * s * 1.1];
-    p.wax([[x - s * 0.1, y - s * 0.4], tip], C.teal, { w: s * 0.16, p: 1, hand: 0.2 });
-    p.spot(tip[0], tip[1], s * 0.09, C.lapis);
-    p.spot(tip[0], tip[1], s * 0.045, C.lime);
-    void R;
+  const base: Pt = [x - s * 0.12, y - s * 0.42];
+  // the raised train: a green ground, then feather after feather, each with its eye
+  const n = 23;
+  const fan: Pt[] = [base];
+  for (let i = 0; i <= 24; i++) {
+    const a = Math.PI + 0.18 + (i / 24) * (Math.PI - 0.36);
+    fan.push([base[0] + Math.cos(a) * s * 1.25, base[1] + Math.sin(a) * s * 1.12]);
   }
-  const body = ellipse(x, y - s * 0.35, s * 0.25, s * 0.3, 18);
-  p.fill(body, C.cobalt, { w: 4, p: 1, passes: 1 });
-  p.wax([[x + s * 0.05, y - s * 0.55], [x + s * 0.12, y - s * 0.9]], C.cobalt, { w: s * 0.1, p: 1, hand: 0 });
-  const head = ellipse(x + s * 0.14, y - s * 0.95, s * 0.07, s * 0.06, 10);
-  p.fill(head, C.cobalt, { w: 3, p: 1, passes: 1 });
-  for (let k = 0; k < 3; k++) p.pen([[x + s * 0.13, y - s * 1.0], [x + s * (0.08 + k * 0.05), y - s * 1.12]], { w: 1.2, p: 0.8, dots: true, wobble: 0 });
-  p.pen([[x + s * 0.2, y - s * 0.95], [x + s * 0.28, y - s * 0.93]], { ink: 'sepia', w: 2, p: 0.9, dots: false, wobble: 0 });
+  p.fill(smooth(fan, true, 2), C.forest, { w: 6, p: 1, angle: 70 });
+  for (const ring of [1.0, 0.72]) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.PI + 0.22 + ((i + (ring < 1 ? 0.5 : 0)) / (n - 1)) * (Math.PI - 0.44);
+      const tip: Pt = [base[0] + Math.cos(a) * s * 1.15 * ring, base[1] + Math.sin(a) * s * 1.04 * ring];
+      p.pen([base, tip], { ink: C.olive, w: 1, p: 0.6, dots: false });
+      const vane = smooth([[lerp(base[0], tip[0], 0.55), lerp(base[1], tip[1], 0.55)], [tip[0] + Math.cos(a + 1.5) * s * 0.06, tip[1] + Math.sin(a + 1.5) * s * 0.06], [tip[0] + Math.cos(a) * s * 0.07, tip[1] + Math.sin(a) * s * 0.07], [tip[0] + Math.cos(a - 1.5) * s * 0.06, tip[1] + Math.sin(a - 1.5) * s * 0.06]], true, 2);
+      p.fill(vane, i % 2 ? C.teal : C.leaf, { w: 2, p: 0.9, passes: 1 });
+      // the eye: bronze ring, green, then a dark blue heart
+      p.spot(tip[0], tip[1], s * 0.065, C.ochre, 1);
+      p.spot(tip[0], tip[1], s * 0.048, C.grass, 1);
+      p.spot(tip[0] - Math.cos(a) * s * 0.01, tip[1] - Math.sin(a) * s * 0.01, s * 0.03, C.lapis, 1);
+      void R;
+    }
+  }
+  // chestnut wing feathers peeking out at the side, barred in dark brown
+  const wing = smooth([[x - s * 0.22, y - s * 0.5], [x - s * 0.36, y - s * 0.32], [x - s * 0.3, y - s * 0.14], [x - s * 0.12, y - s * 0.22]], true, 2);
+  p.fill(wing, C.rust, { w: 3, p: 1, passes: 1 });
+  for (let k = 0; k < 3; k++) p.pen([[x - s * (0.32 - k * 0.04), y - s * (0.36 - k * 0.07)], [x - s * (0.18 - k * 0.02), y - s * (0.42 - k * 0.07)]], { ink: C.cocoa, w: 1.2, p: 0.8, dots: false });
+  p.outline(wing, { w: 1.3, p: 0.75 });
+  // one shape for the body and the long curved neck
+  const body = smooth(
+    [
+      [x - s * 0.22, y - s * 0.16],
+      [x - s * 0.18, y - s * 0.5],
+      [x - s * 0.02, y - s * 0.72],
+      [x + s * 0.02, y - s * 0.95],
+      [x + s * 0.12, y - s * 1.05],
+      [x + s * 0.2, y - s * 0.98],
+      [x + s * 0.12, y - s * 0.78],
+      [x + s * 0.18, y - s * 0.52],
+      [x + s * 0.14, y - s * 0.22],
+      [x - s * 0.02, y - s * 0.08],
+    ],
+    true,
+    2
+  );
+  p.fill(body, C.cobalt, { w: 4, p: 1, angle: 80 });
+  p.clip(body, () => {
+    p.fill(ellipse(x + s * 0.1, y - s * 0.7, s * 0.08, s * 0.3, 14), C.cerulean, { w: 3, p: 0.6, passes: 1 });
+    p.fill(ellipse(x - s * 0.06, y - s * 0.22, s * 0.2, s * 0.14, 14), C.teal, { w: 3, p: 0.5, passes: 1 });
+  });
   p.outline(body, { w: 1.6, p: 0.8 });
-  for (const k of [-1, 1]) p.pen([[x + k * s * 0.07, y - s * 0.1], [x + k * s * 0.08, y]], { ink: 'sepia', w: 1.8, p: 0.8, dots: false, wobble: 0 });
+  // the face: white stripes round the eye, a pale beak, a fanned crest
+  p.wax([[x + s * 0.09, y - s * 0.99], [x + s * 0.18, y - s * 0.98]], C.ivory, { w: s * 0.025, p: 1, hand: 0 });
+  p.dot(x + s * 0.14, y - s * 0.985, Math.max(1.4, s * 0.018), 'dark');
+  p.fill([[x + s * 0.19, y - s * 1.0], [x + s * 0.28, y - s * 0.97], [x + s * 0.19, y - s * 0.95]], C.sand, { w: 2, p: 1, passes: 1 });
+  for (let k = 0; k < 5; k++) {
+    const tip: Pt = [x + s * (0.04 + k * 0.035), y - s * (1.2 - Math.abs(k - 2) * 0.02)];
+    p.pen([[x + s * 0.12, y - s * 1.04], tip], { ink: C.night, w: 1, p: 0.8, dots: false, wobble: 0 });
+    p.spot(tip[0], tip[1], s * 0.018, C.cobalt, 1);
+  }
+  for (const k of [-1, 1]) {
+    p.pen([[x + k * s * 0.05, y - s * 0.12], [x + k * s * 0.06, y]], { ink: 'sepia', w: 1.8, p: 0.8, dots: false, wobble: 0 });
+    p.pen([[x + k * s * 0.06 - s * 0.04, y], [x + k * s * 0.06 + s * 0.05, y]], { ink: 'sepia', w: 1.4, p: 0.8, dots: false, wobble: 0 });
+  }
 }
 
 function diya(p: Painter, x: number, y: number, s: number, halo = true): void {
