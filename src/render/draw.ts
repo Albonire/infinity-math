@@ -32,6 +32,7 @@ function grow(spec: LayerSpec): number {
   if (!a) return 0;
   let g = 0;
   if (a.move) g = Math.max(Math.abs(a.move[0]), Math.abs(a.move[1]));
+  if (a.wander) g = Math.max(g, Math.abs(a.wander[0]), Math.abs(a.wander[1]));
   return g + 4;
 }
 

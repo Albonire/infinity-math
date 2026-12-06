@@ -78,6 +78,13 @@ export interface Anim {
   spin?: number;
   /** Swaying: amplitude x, amplitude y (scene units), period (s), phase (0..1). */
   move?: [number, number, number, number];
+  /**
+   * Wandering: like move, but along an unrepeating path made of several slow
+   * harmonics, for things that drift (insects, leaves, dust, smoke).
+   */
+  wander?: [number, number, number, number];
+  /** Shown only for a moment every so often (eyelids): period (s), phase (0..1). */
+  blink?: [number, number];
 }
 
 export interface LayerOpts {
@@ -187,6 +194,9 @@ export class Painter {
   /** Depth of the layer being drawn. */
   get layerRho(): number {
     return this.cur.spec.rho;
+  }
+  get layerAnim(): Anim | null {
+    return this.cur.spec.anim;
   }
 
   /** Layers in compositing order. */
@@ -751,45 +761,64 @@ export class Painter {
 
   // ---------------------------------------------------------------- ballpoint
 
+  /**
+   * A crayon line: pressure swells and fades along it, the ends taper, the wax
+   * catches on the paper grain, and a second, lighter pass rides beside the first
+   * the way a blunt crayon leaves a ragged double edge.
+   */
   pen(pts: Pt[], o: PenOpts = {}): void {
     if (pts.length < 2) return;
     const R = this.next(o.seed);
-    const w = o.w ?? 2.4;
+    const w = (o.w ?? 2.4) * LINE_SCALE;
     const idx = this.begin(bbox(pts), w + 4);
     if (idx < 0) return;
-    const color = o.ink && o.ink in INK ? INK[o.ink as Ink] : o.ink ?? INK.blue;
+    const color = inkOf(o.ink, INK.line);
     let line = o.smooth ? smooth(pts, o.closed, o.smooth) : pts;
     if (o.closed) line = line.concat([line[0]]);
     const wob = o.wobble ?? 1;
-    line = wob > 0 ? wobblePath(resample(line, 7), wob, R) : line;
+    line = resample(line, Math.max(2.5, w * 1.1));
+    if (wob > 0) line = wobblePath(line, wob * (0.45 + w * 0.06), R);
+    const n = line.length;
+    const pr = o.p ?? 0.9;
+    const ph = R() * TAU;
+    const press = (i: number): number => {
+      const t = i / Math.max(1, n - 1);
+      const swell = 0.84 + 0.16 * Math.sin(ph + i * 0.23) + 0.08 * Math.sin(ph * 1.7 + i * 0.61);
+      const taper = o.closed ? 1 : Math.min(1, 0.4 + t * 5, 0.4 + (1 - t) * 5);
+      return swell * taper;
+    };
     const { ctx } = this;
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
+    // a soft core keeps thin lines legible where the grain would break them up
     ctx.strokeStyle = color;
-    ctx.lineWidth = w;
-    ctx.globalAlpha = o.p ?? 0.9;
+    ctx.globalAlpha = pr * 0.38;
+    ctx.lineWidth = w * 0.42;
     ctx.beginPath();
     tracePath(ctx, line);
     ctx.stroke();
-    // faint second pass: ballpoint ink skips and doubles a little
-    ctx.globalAlpha = (o.p ?? 0.9) * 0.28;
-    ctx.lineWidth = w * 0.6;
-    ctx.beginPath();
-    tracePath(
-      ctx,
-      line.map(([x, y]) => [x + (R() - 0.5) * 0.4 + 0.5, y + 0.4] as Pt)
-    );
-    ctx.stroke();
-    if (o.dots !== false && !o.closed) {
-      ctx.globalAlpha = Math.min(1, (o.p ?? 0.9) + 0.1);
-      ctx.fillStyle = color;
-      for (const q of [line[0], line[line.length - 1]]) {
-        ctx.beginPath();
-        ctx.arc(q[0], q[1], w * 0.85, 0, TAU);
-        ctx.fill();
-      }
+    // the waxy body, in short runs so the pressure can change along the line
+    const step = Math.max(3, Math.round(5 + R() * 3));
+    const heavy = this.placePattern(this.pattern(color, 1.1), R);
+    ctx.strokeStyle = heavy;
+    ctx.globalAlpha = Math.min(1, pr * 1.08);
+    for (let i = 0; i < n - 1; i += step) {
+      const j = Math.min(n - 1, i + step);
+      ctx.lineWidth = w * press((i + j) / 2);
+      ctx.beginPath();
+      tracePath(ctx, line.slice(i, j + 1));
+      ctx.stroke();
     }
+    // the ragged second pass beside it
+    const side = (R() < 0.5 ? -1 : 1) * w * 0.32;
+    const off = offsetLine(line, side);
+    ctx.strokeStyle = this.placePattern(this.pattern(color, 0.7), R);
+    ctx.globalAlpha = pr * 0.7;
+    ctx.lineWidth = w * 0.55;
+    ctx.beginPath();
+    tracePath(ctx, off.slice(Math.floor(n * R() * 0.15), n - Math.floor(n * R() * 0.15)));
+    ctx.stroke();
     ctx.restore();
     // a closed outline is traced around; an open line from its first point
     const b = bbox(line);
@@ -805,7 +834,6 @@ export class Painter {
     });
   }
 
-  /** Outline a closed shape in ballpoint. */
   outline(shape: Pt[], o: PenOpts = {}): void {
     this.pen(shape, { ...o, closed: true });
   }
@@ -829,8 +857,8 @@ export class Painter {
     const path = toPath(shape);
     ctx.save();
     ctx.clip(path);
-    ctx.strokeStyle = o.ink && o.ink in INK ? INK[o.ink as Ink] : o.ink ?? INK.blue;
-    ctx.lineWidth = o.w ?? 1.6;
+    ctx.strokeStyle = this.placePattern(this.pattern(inkOf(o.ink, INK.line), 1.1), R);
+    ctx.lineWidth = (o.w ?? 1.6) * LINE_SCALE;
     ctx.globalAlpha = o.p ?? 0.6;
     ctx.lineCap = 'round';
     ctx.beginPath();
@@ -856,16 +884,23 @@ export class Painter {
     this.mark(idx, [cx - nx * half, cy - ny * half], [cx + nx * half, cy + ny * half], (c) => c.fill(path));
   }
 
-  dot(x: number, y: number, r: number, ink: Ink | string = 'blue', alpha = 0.95): void {
-    this.next();
+  dot(x: number, y: number, r: number, ink: Ink | string = 'line', alpha = 0.95): void {
+    const R = this.next();
     const idx = this.begin({ x0: x - r, y0: y - r, x1: x + r, y1: y + r }, 0);
     if (idx < 0) return;
     const { ctx } = this;
+    const color = inkOf(ink, INK.line);
     ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.fillStyle = ink in INK ? INK[ink as Ink] : ink;
+    // a crayon dab: a soft round core, then the waxy grain over it, never a perfect disc
+    ctx.globalAlpha = alpha * 0.55;
+    ctx.fillStyle = color;
     ctx.beginPath();
-    ctx.arc(x, y, r, 0, TAU);
+    ctx.ellipse(x, y, r * 0.86, r * (0.8 + R() * 0.12), R() * 3, 0, TAU);
+    ctx.fill();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = this.placePattern(this.pattern(color, 1.1), R);
+    ctx.beginPath();
+    ctx.ellipse(x + (R() - 0.5) * r * 0.1, y + (R() - 0.5) * r * 0.1, r * (1 + R() * 0.08), r * (0.92 + R() * 0.1), R() * 3, 0, TAU);
     ctx.fill();
     ctx.restore();
     this.mark(idx, null, null, (c, pad) => {
@@ -875,33 +910,70 @@ export class Painter {
     });
   }
 
+
   /** Hand lettering. It is written in from the first letter to the last. */
+  /**
+   * Hand-lettered text: each letter sits a little off the line, leans its own way
+   * and is filled with crayon over a soft core, so nothing reads as typeset.
+   */
   text(
     str: string,
     x: number,
     y: number,
     o: { size?: number; ink?: Ink | string; rot?: number; align?: CanvasTextAlign; font?: string; alpha?: number; weight?: number } = {}
   ): void {
-    this.next();
+    const R = this.next();
     const size = o.size ?? 28;
     const approxW = str.length * size * 0.6;
     const idx = this.begin({ x0: x - approxW, y0: y - size, x1: x + approxW, y1: y + size }, 0);
     if (idx < 0) return;
     const { ctx } = this;
-    const font = `${o.weight ?? 600} ${size}px ${o.font ?? "Caveat, 'Patrick Hand', 'Comic Sans MS', cursive"}`;
+    const family = o.font ?? (size < 26 ? "'Patrick Hand', Caveat, cursive" : "Caveat, 'Patrick Hand', cursive");
+    const font = `${o.weight ?? 600} ${size}px ${family}`;
     const align = o.align ?? 'center';
+    const color = inkOf(o.ink, INK.line);
+    const alpha = o.alpha ?? 0.95;
     ctx.save();
     ctx.translate(x, y);
     if (o.rot) ctx.rotate(o.rot);
     ctx.font = font;
-    ctx.textAlign = align;
+    ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.globalAlpha = o.alpha ?? 0.92;
-    ctx.fillStyle = o.ink && o.ink in INK ? INK[o.ink as Ink] : o.ink ?? INK.blue;
-    ctx.fillText(str, 0, 0);
-    const tw = ctx.measureText(str).width;
-    ctx.restore();
+    const chars = [...str];
+    const widths = chars.map((ch) => ctx.measureText(ch).width);
+    const track = size * 0.012;
+    const tw = widths.reduce((a, b) => a + b, 0) + track * Math.max(0, chars.length - 1);
     const left = align === 'center' ? -tw / 2 : align === 'right' || align === 'end' ? -tw : 0;
+    // a gentle drift of the baseline along the word, as a hand writes
+    const drift = (R() - 0.5) * 0.05;
+    const wave = R() * TAU;
+    const glyphs = chars.map((ch, i) => {
+      const cx = left + widths.slice(0, i).reduce((a, b) => a + b, 0) + track * i + widths[i] / 2;
+      return {
+        ch,
+        cx,
+        cy: cx * drift + Math.sin(wave + i * 0.9) * size * 0.035 + (R() - 0.5) * size * 0.04,
+        rot: (R() - 0.5) * 0.12,
+        k: 0.95 + R() * 0.1,
+      };
+    });
+    const paint = (style: string | CanvasPattern, a: number, dx: number, dy: number) => {
+      ctx.fillStyle = style;
+      ctx.globalAlpha = a;
+      for (const g of glyphs) {
+        if (g.ch === ' ') continue;
+        ctx.save();
+        ctx.translate(g.cx + dx, g.cy + dy);
+        ctx.rotate(g.rot);
+        ctx.scale(g.k, g.k);
+        ctx.fillText(g.ch, 0, 0);
+        ctx.restore();
+      }
+    };
+    paint(color, alpha * 0.45, 0, 0);
+    paint(this.placePattern(this.pattern(color, 1.1), R), alpha, 0, 0);
+    paint(this.placePattern(this.pattern(color, 0.7), R), alpha * 0.55, size * 0.025, size * 0.018);
+    ctx.restore();
     const rot = o.rot ?? 0;
     const cs = Math.cos(rot);
     const sn = Math.sin(rot);
@@ -910,15 +982,11 @@ export class Painter {
       c.save();
       c.translate(x, y);
       if (rot) c.rotate(rot);
-      c.fillRect(left - pad, -size * 0.55 - pad, tw + pad * 2, size * 1.1 + pad * 2);
+      c.fillRect(left - pad, -size * 0.6 - pad, tw + pad * 2, size * 1.2 + pad * 2);
       c.restore();
     });
   }
 
-  /**
-   * Free drawing straight on the canvas for marks the painter does not offer
-   * (the printed Mandelbrot set). `box` bounds what fn draws.
-   */
   custom(box: Box, fn: (ctx: Ctx2D) => void, sweepAngle = 0): void {
     this.next();
     const idx = this.begin(box, 0);
@@ -1025,4 +1093,24 @@ function wobblePath(pts: Pt[], amp: number, R: () => number): Pt[] {
     out.push([pts[i][0] - (dy / l) * o, pts[i][1] + (dx / l) * o]);
   }
   return out;
+}
+
+/** Crayon lines are drawn a little fuller than the widths scenes ask for. */
+const LINE_SCALE = 1.3;
+
+function inkOf(ink: Ink | string | undefined, fallback: string): string {
+  if (!ink) return fallback;
+  return ink in INK ? INK[ink as Ink] : ink;
+}
+
+/** The same polyline moved sideways by d. */
+function offsetLine(pts: Pt[], d: number): Pt[] {
+  return pts.map((p, i) => {
+    const a = pts[Math.max(0, i - 1)];
+    const b = pts[Math.min(pts.length - 1, i + 1)];
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const l = Math.hypot(dx, dy) || 1;
+    return [p[0] - (dy / l) * d, p[1] + (dx / l) * d] as Pt;
+  });
 }

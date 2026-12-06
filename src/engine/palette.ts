@@ -63,15 +63,18 @@ export const C = {
   skin5: '#5e3a26',
 } as const;
 
-export type Ink = 'blue' | 'dark' | 'sepia' | 'light' | 'white' | 'red';
+export type Ink = 'line' | 'blue' | 'dark' | 'sepia' | 'light' | 'white' | 'red';
 
+/** Crayon inks for outlines and writing (no ballpoint blues: everything is wax). */
 export const INK: Record<Ink, string> = {
-  blue: '#2d3c94',
-  dark: '#1b2253',
-  sepia: '#6a3a22',
-  light: '#5d72c6',
+  /** The default outline: a warm plum-graphite crayon. */
+  line: '#3a2c4c',
+  blue: '#2f3f8f',
+  dark: '#26203a',
+  sepia: '#6b3d26',
+  light: '#6c80c8',
   white: '#fffaf0',
-  red: '#c23a2c',
+  red: '#b8362b',
 };
 
 export function hexToRgb(hex: string): [number, number, number] {

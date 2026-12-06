@@ -32,7 +32,7 @@ export function land(
   const shape: Pt[] = [...line, [line[line.length - 1][0], bottom], [line[0][0], bottom]];
   const stops = typeof colors === 'string' ? [{ t: 0, color: colors }] : colors;
   p.bands(shape, stops, { w: o.w ?? 18, angle: o.angle ?? 12, len: o.len ?? 140, p: o.p ?? 0.9 });
-  if (o.outline !== false) p.pen(line, { ink: o.ink ?? 'blue', w: 2.2, p: 0.75, dots: false });
+  if (o.outline !== false) p.pen(line, { ink: o.ink ?? 'line', w: 2.2, p: 0.75, dots: false });
   return shape;
 }
 

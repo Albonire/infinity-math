@@ -24,6 +24,7 @@ import {
   smoothstep,
   splitProgress,
   wrapIndex,
+  animPose,
 } from './camera';
 import { Canvas2DCompositor } from './canvas2d';
 import type { RenderedAux, SceneMeta, Sizes } from './draw';
@@ -463,13 +464,17 @@ export class ZoomView {
     if (this.reducedMotion) {
       this.z = this.target;
     } else {
-      const k = 1 - Math.exp(-dt * 5.5);
+      const k = 1 - Math.exp(-dt * 3.6);
       this.z += (this.target - this.z) * k;
       if (Math.abs(this.target - this.z) < 1e-5) this.z = this.target;
     }
-    const kl = 1 - Math.exp(-dt * 3);
-    this.look[0] += (this.pointer[0] - this.look[0]) * kl;
-    this.look[1] += (this.pointer[1] - this.look[1]) * kl;
+    // the nearest layers lean with the pointer, and drift a little on their own,
+    // as if the picture were held in a hand that is never quite still
+    const tt = this.time;
+    const sway = this.reducedMotion ? [0, 0] : [0.34 * Math.sin(tt * 0.107) + 0.14 * Math.sin(tt * 0.261 + 1.3), 0.26 * Math.sin(tt * 0.083 + 2.1) + 0.1 * Math.sin(tt * 0.197 + 0.4)];
+    const kl = 1 - Math.exp(-dt * 1.8);
+    this.look[0] += (this.pointer[0] * 0.8 + sway[0] - this.look[0]) * kl;
+    this.look[1] += (this.pointer[1] * 0.8 + sway[1] - this.look[1]) * kl;
 
     const prevBase = Math.floor(prevZ);
     if (Math.floor(this.z) !== prevBase || Math.floor(this.target) !== prevBase) this.schedule();
@@ -511,8 +516,8 @@ export class ZoomView {
     const b = wrapIndex(base, COUNT);
     const S = this.scenes[b];
     be.time = this.time;
-    be.boilK = Math.floor(this.time * 6);
-    be.boil = this.reducedMotion ? 0 : 1.0 * this.dpr;
+    be.boilK = this.time * 0.12;
+    be.boil = this.reducedMotion ? 0 : 0.85 * this.dpr;
     if (this.isGL) {
       (be as GLCompositor).lightDir = [
         -0.36 + this.look[0] * 0.22,
@@ -606,18 +611,13 @@ export class ZoomView {
       aff.tx -= this.look[0] * lean;
       aff.ty -= this.look[1] * lean * 0.6;
     }
-    let angle = 0;
-    let move: [number, number] = [0, 0];
     const an = spec.anim;
     const t = this.time;
-    if (an) {
-      if (an.rot) angle += an.rot[0] * Math.sin(Math.PI * 2 * (t / an.rot[1] + an.rot[2]));
-      if (an.spin) angle += an.spin * t;
-      if (an.move) {
-        const th = Math.PI * 2 * (t / an.move[2] + an.move[3]);
-        move = [an.move[0] * Math.sin(th), an.move[1] * Math.sin(th + Math.PI / 2)];
-      }
-    }
+    const pose = animPose(an, t);
+    const angle = pose.angle;
+    const move = pose.move;
+    if (pose.show <= 0.01) return;
+    fade *= pose.show;
     // a drawing seen through its parent's portal: the portal can be wider than the
     // drawing, so layers that reach the drawing's edge are stretched out to cover it
     let extend: GLTex['crop'] | undefined;
@@ -633,7 +633,7 @@ export class ZoomView {
         };
       }
     }
-    const flick = this.reducedMotion ? 0 : 0.11 * (Math.sin(t * 13.1) + 0.6 * Math.sin(t * 7.3 + 1) + 0.4 * Math.sin(t * 23.7 + 2));
+    const flick = this.reducedMotion ? 0 : 0.085 * (Math.sin(t * 8.3) + 0.6 * Math.sin(t * 4.7 + 1) + 0.4 * Math.sin(t * 13.9 + 2));
     this.be.layer({
       tex,
       aux: S.aux.get(li) ?? null,

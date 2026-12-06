@@ -91,14 +91,14 @@ void main() {
   if (uReveal <= 0.0) discard;
   vec2 p = v_p;
   vec4 ax = uHasAux > 0.5 ? texture(uAux, auxUV(p)) : vec4(0.0);
-  // line boil: the drawing is redrawn a few times a second, never quite the same
+  // line boil: the lines breathe slowly, never quite still, never jumping
   vec2 fc = gl_FragCoord.xy / 26.0;
   vec2 bo = vec2(n2(fc + uBoilK * 7.13), n2(fc + vec2(19.7, 3.1) + uBoilK * 5.77)) * uBoil * uUnitsPerPx;
   // wind on whatever the scene marked as swaying
   float w = ax.g * uWind;
   vec2 wd = w * 5.0 * vec2(
-    sin(uTime * 0.9 + p.x * 0.006 + p.y * 0.003) + 0.45 * sin(uTime * 2.1 + p.x * 0.013 - p.y * 0.004),
-    0.3 * sin(uTime * 1.3 + p.x * 0.01));
+    sin(uTime * 0.55 + p.x * 0.006 + p.y * 0.003) + 0.45 * sin(uTime * 1.27 + p.x * 0.013 - p.y * 0.004) + 0.25 * n2(p * 0.004 + uTime * 0.21),
+    0.3 * sin(uTime * 0.8 + p.x * 0.01) + 0.15 * n2(p * 0.005 - uTime * 0.17));
   vec2 q = p - bo - wd;
   vec2 uv = (q - uCrop.xy) / (uCrop.zw - uCrop.xy);
   if (uClamp < 0.5 && (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0)) discard;
@@ -143,7 +143,7 @@ void main() {
   c.rgb = c.rgb * shadeFactor + vec3(1.0, 0.97, 0.90) * (oilSheen * c.a);
 
   float g = ax.b;
-  if (g > 0.0) c.rgb *= 1.0 + g * uFlick * (0.75 + 0.25 * n2(p * 0.03 + uTime * 3.0));
+  if (g > 0.0) c.rgb *= 1.0 + g * uFlick * (0.75 + 0.25 * n2(p * 0.03 + uTime * 1.6));
   frag = c * a;
 }
 `;

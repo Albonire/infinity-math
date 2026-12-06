@@ -46,6 +46,8 @@ export interface PersonOpts {
    * the same layer afterwards.
    */
   arm?: { layer: string; rot: [number, number, number] };
+  /** No nodding head and no blinking (for figures that are too small to notice). */
+  still?: boolean;
 }
 
 export interface PersonInfo {
@@ -115,9 +117,13 @@ export function person(p: Painter, o: PersonOpts): PersonInfo {
   const drawArm = (side: -1 | 1, target: Pt) => {
     const { root, elbow, hand } = armShape(side, target);
     const upper = smooth([root, elbow, hand], false, 2);
-    const wTop = (child ? 0.62 : 0.58) * u;
-    const wEnd = (child ? 0.46 : 0.42) * u;
-    const shape = thicken(upper, upper.map((_, i) => lerp(wTop, wEnd, i / (upper.length - 1))));
+    const wTop = (child ? 0.66 : 0.64) * u;
+    const wEnd = (child ? 0.42 : 0.36) * u;
+    // a full shoulder that narrows past the elbow to the wrist
+    const shape = thicken(upper, upper.map((_, i) => {
+      const t = i / (upper.length - 1);
+      return lerp(wTop, wEnd, Math.pow(t, 0.8)) * (1 + 0.08 * Math.sin(Math.PI * Math.min(1, t * 1.6)));
+    }));
     if (o.sleeves === 'short') {
       const top = smooth([root, elbow], false, 1);
       const sleeve = thicken(top, top.map(() => wTop * 1.05));
@@ -127,15 +133,23 @@ export function person(p: Painter, o: PersonOpts): PersonInfo {
       p.outline(sleeve, ink);
     } else {
       p.fill(shape, sleeveColor, { w: 6, p: 0.95, angle: 50, seed: side });
+      p.clip(shape, () => p.fill(thicken(upper, upper.map(() => wTop * 0.45)).map(([a, b]) => [a + side * 0.12 * u, b + 0.1 * u] as Pt), shade(sleeveColor, -0.14), { w: 4, p: 0.6, passes: 1, under: 0.15 }));
       p.outline(shape, ink);
+      p.pen([[elbow[0] - 0.15 * u, elbow[1] - 0.05 * u], [elbow[0] + 0.12 * u, elbow[1] + 0.12 * u]], { ...ink, w: ink.w * 0.55, p: 0.5, dots: false });
       if (o.trim && sleeveColor !== skin) {
         const [ex, ey] = upper[upper.length - 2];
         p.wax([[ex, ey], hand], o.trim, { w: wEnd * 0.5, p: 0.9, hand: 0 });
       }
     }
-    const hs = ellipse(hand[0], hand[1], 0.3 * u, 0.28 * u, 16);
-    p.fill(hs, skin, { w: 4, p: 1, passes: 1, under: 0.9 });
-    p.outline(hs, { ...ink, w: ink.w * 0.85 });
+    // the cuff, then a mitten hand with a thumb, pointing on along the forearm
+    const [ex, ey] = upper[upper.length - 2];
+    const dir = Math.atan2(hand[1] - ey, hand[0] - ex);
+    if (o.sleeves !== 'none' && o.sleeves !== 'short') {
+      const cx = hand[0] - Math.cos(dir) * 0.18 * u;
+      const cy = hand[1] - Math.sin(dir) * 0.18 * u;
+      p.wax([[cx - Math.sin(dir) * wEnd * 0.55, cy + Math.cos(dir) * wEnd * 0.55], [cx + Math.sin(dir) * wEnd * 0.55, cy - Math.cos(dir) * wEnd * 0.55]], shade(o.trim ?? sleeveColor, -0.12), { w: 0.2 * u, p: 1, hand: 0 });
+    }
+    drawHand(p, hand, dir, (child ? 0.5 : 0.44) * u, skin, ink.w, f, side);
     return hand;
   };
 
@@ -291,10 +305,23 @@ export function person(p: Painter, o: PersonOpts): PersonInfo {
       p.wax([[hipX - waistW * 1.05, waistY], [hipX + waistW * 1.05, waistY]], o.belt, { w: 0.42 * u, p: 1, hand: 0.2 });
     }
     p.outline(body, ink);
-    // folds
-    for (let i = 0; i < 3; i++) {
-      const fx = hipX + (i - 1) * flare * 0.45;
-      p.pen([[fx * 0.7 + hipX * 0.3, waistY + u * 0.7], [fx, hemBottom - u * 0.25]], { ...ink, w: ink.w * 0.6, p: 0.4, dots: false });
+    // folds: a few long crayon creases that fan out toward the hem
+    const nf = longHem ? 4 : 2;
+    for (let i = 0; i < nf; i++) {
+      const k = (i + 0.5) / nf - 0.5;
+      const fx = hipX + k * flare * 1.3 + (R() - 0.5) * 0.15 * u;
+      const top: Pt = [lerp(hipX, fx, 0.35), waistY + u * (0.5 + R() * 0.5)];
+      const bot: Pt = [fx + k * 0.3 * u, hemBottom - u * (0.15 + R() * 0.2)];
+      p.pen(smooth([top, [lerp(top[0], bot[0], 0.5) + k * 0.25 * u, lerp(top[1], bot[1], 0.5)], bot], false, 2), { ...ink, w: ink.w * 0.55, p: 0.45, dots: false });
+    }
+    if (longHem && pose !== 'sit') {
+      // the hem ripples
+      const wave: Pt[] = [];
+      for (let i = 0; i <= 12; i++) {
+        const t = i / 12;
+        wave.push([lerp(hipX - flare, hipX + flare, t), hemBottom - 0.06 * u + Math.sin(t * Math.PI * 4 + R()) * 0.08 * u]);
+      }
+      p.pen(wave, { ...ink, w: ink.w * 0.5, p: 0.4, dots: false });
     }
   }
   if (o.necklace) {
@@ -310,7 +337,18 @@ export function person(p: Painter, o: PersonOpts): PersonInfo {
     [hipX + 0.3 * u + f * 0.08 * u, shoulderY - 0.1 * u],
   ];
   p.fill(neck, shade(skin, -0.08), { w: 4, p: 1, passes: 1, under: 0.9 });
+  p.pen([neck[0], neck[1]], { ...ink, w: ink.w * 0.6, p: 0.55, dots: false });
+  p.pen([neck[3], neck[2]], { ...ink, w: ink.w * 0.6, p: 0.55, dots: false });
   const [hx, hy] = headC;
+  // the head lives in its own layer and nods a little about the neck, unless the
+  // whole figure already moves (then it moves with it)
+  const bodyLayer = p.layerName;
+  const bodyAnim = p.layerAnim;
+  const tag = `${bodyLayer}:${Math.round(hx)},${Math.round(hy)}`;
+  const neckPt: Pt = [hipX + f * 0.08 * u, shoulderY - 0.15 * u];
+  const nod = (0.025 + R() * 0.02) * (child ? 1.4 : 1);
+  const headAnim = bodyAnim ?? { pivot: neckPt, rot: [nod, 4.2 + R() * 2.6, R()] as [number, number, number] };
+  if (o.still !== true && !bodyAnim) p.layer(`${tag}:head`, { rho: p.layerRho, anim: headAnim });
   const ear = ellipse(hx - f * headR * 0.82, hy + headR * 0.08, headR * 0.2, headR * 0.27, 12);
   const head = smooth(
     [
@@ -411,6 +449,20 @@ export function person(p: Painter, o: PersonOpts): PersonInfo {
   drawFrontHair(p, o, headC, headR, f, ink.w, R);
   drawHat(p, o, headC, headR, f, ink.w);
 
+  // eyelids, shown only for the blink
+  if (o.still !== true) {
+    const headLayer = p.layerName;
+    p.layer(`${tag}:blink`, { rho: p.layerRho, anim: { ...headAnim, blink: [3.2 + R() * 3.4, R()] } });
+    for (const e of [e1, e2]) {
+      const lid = ellipse(e[0], e[1] - er * 0.1, er * 1.55, er * 1.3, 12);
+      p.fill(lid, shade(skin, -0.04), { w: 3, p: 1, passes: 1, under: 1 });
+      p.pen([[e[0] - er * 1.4, e[1] + er * 0.15], [e[0], e[1] + er * 0.55], [e[0] + er * 1.4, e[1] + er * 0.1]], { ink: 'dark', w: Math.max(1.2, headR * 0.055), p: 0.85, dots: false, wobble: 0, smooth: 1 });
+    }
+    if (o.glasses) for (const e of [e1, e2]) p.outline(ellipse(e[0], e[1], headR * 0.2, headR * 0.17, 14), { ink: 'dark', w: ink.w * 0.8, p: 0.9 });
+    p.layer(headLayer);
+  }
+  p.layer(bodyLayer);
+
   // near arm in front
   let nearHand: Pt;
   if (o.arm) {
@@ -485,8 +537,14 @@ function drawFrontHair(p: Painter, o: PersonOpts, c: Pt, r: number, f: number, w
   };
   const deg = Math.PI / 180;
   if (style === 'bald') {
-    const fr = [P(150 * deg, 1.02), P(170 * deg, 1.05), P(195 * deg, 1.04), P(215 * deg, 0.98)];
-    p.wax(fr, color, { w: r * 0.3, p: 0.95, hand: 0.3 });
+    // a fringe of short tufts around the back of the head
+    for (let i = 0; i < 7; i++) {
+      const a = lerp(140, 222, i / 6) * deg;
+      const q0 = P(a, 0.95);
+      const q1 = P(a + 6 * deg, 1.12 + (i % 2) * 0.05);
+      p.wax([q0, q1], shade(color, (i % 3) * 0.1 - 0.1), { w: r * 0.16, p: 0.95, hand: 0.5 });
+    }
+    p.glaze(ellipse(c[0] + f * r * 0.15, c[1] - r * 0.6, r * 0.35, r * 0.16, 12, -0.3 * f), C.ivory, 0.35);
     return;
   }
   if (style === 'curly' || style === 'wig') {
@@ -511,6 +569,14 @@ function drawFrontHair(p: Painter, o: PersonOpts, c: Pt, r: number, f: number, w
   ];
   const cap = smooth([...outer, ...inner], true, 2);
   p.fill(cap, color, { w: 5, p: 1, angle: 20 + f * 30 });
+  // strands: lighter and darker crayon strokes combed from the crown
+  p.clip(cap, () => {
+    for (let i = 0; i < 9; i++) {
+      const a = lerp(160, front - 10, i / 8) * deg;
+      const tone = shade(color, i % 2 ? 0.22 : -0.2);
+      p.wax([P(a - 6 * deg, 1.05), P(a + 8 * deg, 0.7)], tone, { w: Math.max(1.5, r * 0.09), p: 0.8, hand: 0.4 });
+    }
+  });
   p.outline(cap, ink);
   for (let i = 0; i < 3; i++) {
     const a = (200 + i * 35) * deg;
@@ -711,4 +777,42 @@ export function wader(p: Painter, x: number, y: number, s: number, color: string
   p.pen(bk, { ink: beak, w: 2.4, p: 0.95, dots: false, wobble: 0 });
   p.outline(body, { w: 1.6, p: 0.8 });
   p.pen(neck, { w: 1.4, p: 0.6, dots: false });
+}
+
+/**
+ * A storybook hand: a soft mitten with a thumb, pointing along `dir` from the
+ * wrist, thumb turned up (or toward where the figure faces when the arm hangs),
+ * with two crayon creases for fingers.
+ */
+function drawHand(p: Painter, wrist: Pt, dir: number, s: number, skin: string, w: number, f: number, side: number): void {
+  const c = Math.cos(dir);
+  const sn = Math.sin(dir);
+  // which side the thumb is on: the side of the hand that points up, or forward
+  const up = -c;
+  let t = Math.abs(up) > 0.25 ? Math.sign(up) : f * side > 0 ? -1 : 1;
+  if (Math.abs(up) <= 0.25 && Math.abs(c) < 0.3) t = sn > 0 ? f : -f;
+  const L = (x: number, y: number): Pt => [wrist[0] + (x * c - y * t * sn) * s, wrist[1] + (x * sn + y * t * c) * s];
+  const mitt: Pt[] = smooth(
+    [
+      L(-0.1, 0.34),
+      L(0.2, 0.42),
+      L(0.62, 0.42),
+      L(0.98, 0.32),
+      L(1.16, 0.08),
+      L(1.1, -0.18),
+      L(0.86, -0.34),
+      L(0.52, -0.38),
+      L(0.62, -0.62),
+      L(0.48, -0.78),
+      L(0.26, -0.64),
+      L(0.08, -0.42),
+      L(-0.1, -0.32),
+    ],
+    true,
+    2
+  );
+  p.fill(mitt, skin, { w: 4, p: 1, passes: 1, under: 0.95 });
+  p.clip(mitt, () => p.fill([L(-0.2, 0.5), L(1.3, 0.5), L(1.3, 0.1), L(-0.2, 0.15)], shade(skin, -0.12), { w: 3, p: 0.7, passes: 1, under: 0.2 }));
+  p.outline(mitt, { w: w * 0.8, p: 0.85 });
+  for (const k of [-0.02, 0.2]) p.pen([L(1.1, k), L(0.78, k + 0.02)], { w: w * 0.45, p: 0.55, dots: false, wobble: 0 });
 }
