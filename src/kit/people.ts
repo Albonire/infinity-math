@@ -269,8 +269,9 @@ export function person(p: Painter, o: PersonOpts): PersonInfo {
     p.clip(body, () => {
       const side = body.map(([bx, by]) => [lerp(bx, hipX - f * flare * 1.05, 0.42), by] as Pt);
       p.fill(side, shade(color, -0.18), { w: 6, p: 0.65, passes: 1, under: 0.25 });
-      const lit = body.map(([bx, by]) => [lerp(bx, hipX + f * flare * 0.95, 0.56), lerp(by, shoulderY, 0.18)] as Pt);
-      p.fill(lit, shade(color, 0.18), { w: 5, p: 0.52, passes: 1, under: 0 });
+      // a narrow sunlit rib on the lit side, kept small so the cloth keeps its own colour
+      const lit = body.map(([bx, by]) => [lerp(bx, hipX + f * flare * 0.95, 0.72), lerp(by, shoulderY, 0.18)] as Pt);
+      p.fill(lit, shade(color, 0.14), { w: 5, p: 0.42, passes: 1, under: 0 });
     });
     if (outfit === 'coat' || outfit === 'suit') {
       const front: Pt[] = [

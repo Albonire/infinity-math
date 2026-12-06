@@ -5,7 +5,7 @@ import { lerp, rng } from '../engine/rng';
 import { archShape, curtain, floor, shelf, table } from '../kit/build';
 import { cloud, grassTufts, land, sky, tree } from '../kit/nature';
 import { cat, person } from '../kit/people';
-import { book, candle, prism } from '../kit/props';
+import { book, candle, candleHalo, prism } from '../kit/props';
 import { motes } from '../kit/life';
 import { SceneDef, portalOf } from './types';
 import { offset } from './shapes';
@@ -172,12 +172,14 @@ function draw(p: Painter): void {
   p.wax([[WIN.x0 - 140, WIN.y0 - 44], [WIN.x1 + 140, WIN.y0 - 44]], C.bronze, { w: 8, p: 1, hand: 0 });
 
   // ---------------------------------------------------------------- Newton at his desk with the prism
+  p.layer('candle-glow', { rho: 1.2 });
+  candleHalo(p, 380, 240, 60);
   p.layer('near', { rho: 1.2 });
   table(p, 180, 470, 520, 230, C.umber);
   prism(p, prismAt[0], prismAt[1], 90);
   book(p, 0, 230, 240, 120, { cover: C.forest, left: ['fluxiones', '1666'], right: ['y = x²', 'pendiente: 2x'], size: 26 });
   p.layer('candle', { rho: 1.2 });
-  candle(p, 380, 240, 60);
+  candle(p, 380, 240, 60, { halo: false });
   p.layer('near');
   // Newton's high-back wooden study chair
   p.glaze(ellipse(492, 494, 72, 16, 18), C.indigo, 0.22);

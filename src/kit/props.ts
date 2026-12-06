@@ -239,10 +239,10 @@ export function blackboard(p: Painter, x: number, y: number, w: number, h: numbe
   return board;
 }
 
-export function candle(p: Painter, x: number, y: number, s: number): void {
+export function candle(p: Painter, x: number, y: number, s: number, o: { halo?: boolean } = {}): void {
   p.glaze(ellipse(x, y + 2, s * 0.5, s * 0.12, 16), C.cocoa, 0.2);
   p.glow(1);
-  p.light(x, y - s * 1.45, s * 5.2, C.marigold, 0.36);
+  if (o.halo !== false) candleHalo(p, x, y, s);
   const body = rect(x - s * 0.18, y - s, s * 0.36, s);
   p.fill(body, C.ivory, { w: 4, p: 1, passes: 1, angle: 88 });
   p.glaze(rect(x + s * 0.03, y - s, s * 0.15, s), C.sand, 0.45);
@@ -260,6 +260,11 @@ export function candle(p: Painter, x: number, y: number, s: number): void {
   const plate = ellipse(x, y, s * 0.46, s * 0.1, 16);
   p.fill(plate, C.brass, { w: 3, p: 1, passes: 1 });
   p.outline(plate, { w: 1.5, p: 0.8 });
+}
+
+/** The warm light around a candle flame, for drawing in a layer behind whoever sits by it. */
+export function candleHalo(p: Painter, x: number, y: number, s: number): void {
+  p.with({ glow: 1 }, () => p.light(x, y - s * 1.45, s * 5.2, C.marigold, 0.36));
 }
 
 /** Barrel seen from its end, slightly in perspective. Returns the end disc. */
