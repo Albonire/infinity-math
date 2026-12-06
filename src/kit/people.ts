@@ -878,39 +878,73 @@ export function cat(p: Painter, x: number, y: number, s: number, color: string =
 
 /** Hopping rabbit with ground shadow & soft inner ears. */
 export function rabbit(p: Painter, x: number, y: number, s: number, color: string = C.stone, f = 1): void {
-  p.glaze(ellipse(x, y + s * 0.02, s * 0.55, s * 0.11, 16), C.indigo, 0.16);
-  const body = ellipse(x, y - s * 0.35, s * 0.5, s * 0.35, 20);
-  const head = ellipse(x + f * s * 0.45, y - s * 0.65, s * 0.24, s * 0.22, 14);
+  p.glaze(ellipse(x, y + s * 0.02, s * 0.58, s * 0.11, 16), C.indigo, 0.16);
+  const line = { w: Math.max(1.1, s * 0.03), p: 0.8 };
+  // crouched: a round rump, the back sloping to the shoulders, a front paw tucked in
+  const body = smooth(
+    [
+      [x - f * s * 0.5, y - s * 0.05],
+      [x - f * s * 0.56, y - s * 0.38],
+      [x - f * s * 0.3, y - s * 0.66],
+      [x + f * s * 0.12, y - s * 0.62],
+      [x + f * s * 0.36, y - s * 0.42],
+      [x + f * s * 0.38, y - s * 0.08],
+      [x + f * s * 0.2, y],
+    ],
+    true,
+    2
+  );
+  p.fill(body, color, { w: 5, p: 1, angle: 50 });
+  p.clip(body, () => p.fill(ellipse(x + f * s * 0.15, y - s * 0.22, s * 0.2, s * 0.18, 12), shade(color, 0.18), { w: 3, p: 0.8, passes: 1 }));
+  p.outline(body, line);
+  p.pen(smooth([[x - f * s * 0.05, y - s * 0.02], [x - f * s * 0.12, y - s * 0.3], [x - f * s * 0.38, y - s * 0.34]], false, 2), { ...line, w: line.w * 0.7, dots: false });
+  const paw = ellipse(x + f * s * 0.3, y - s * 0.03, s * 0.12, s * 0.05, 10);
+  p.fill(paw, shade(color, 0.12), { w: 2, p: 1, passes: 1 });
+  p.outline(paw, { ...line, w: line.w * 0.7 });
+  p.spot(x - f * s * 0.54, y - s * 0.32, s * 0.13, C.ivory);
+  // long ears laid back, then the head over them
   for (const k of [0, 1]) {
-    const ear = ellipse(x + f * s * (0.38 + k * 0.1), y - s * 1.05, s * 0.075, s * 0.25, 10, f * (0.2 + k * 0.2));
+    const ear = ellipse(x + f * s * (0.22 + k * 0.1), y - s * 0.98, s * 0.08, s * 0.27, 12, f * (-0.35 + k * 0.25));
     p.fill(ear, color, { w: 3, p: 1, passes: 1 });
-    p.glaze(ellipse(x + f * s * (0.38 + k * 0.1), y - s * 1.04, s * 0.035, s * 0.15, 8, f * (0.2 + k * 0.2)), C.blush, 0.6);
-    p.outline(ear, { w: 1.4, p: 0.8 });
+    p.fill(ellipse(x + f * s * (0.22 + k * 0.1), y - s * 0.97, s * 0.035, s * 0.17, 8, f * (-0.35 + k * 0.25)), C.blush, { w: 2, p: 0.9, passes: 1 });
+    p.outline(ear, line);
   }
-  p.fill(body, color, { w: 5, p: 1 });
+  const head = smooth([[x + f * s * 0.14, y - s * 0.62], [x + f * s * 0.18, y - s * 0.8], [x + f * s * 0.4, y - s * 0.84], [x + f * s * 0.56, y - s * 0.66], [x + f * s * 0.48, y - s * 0.54], [x + f * s * 0.28, y - s * 0.52]], true, 2);
   p.fill(head, color, { w: 3, p: 1, passes: 1 });
-  p.spot(x - f * s * 0.48, y - s * 0.38, s * 0.13, C.ivory);
-  p.outline(body, { w: 1.5, p: 0.8 });
-  p.outline(head, { w: 1.5, p: 0.8 });
-  p.dot(x + f * s * 0.52, y - s * 0.68, 1.8, 'dark');
-  p.dot(x + f * s * 0.54, y - s * 0.7, 0.7, 'white', 0.9);
+  p.outline(head, line);
+  p.dot(x + f * s * 0.38, y - s * 0.72, Math.max(1.6, s * 0.035), 'dark');
+  p.dot(x + f * s * 0.39, y - s * 0.735, Math.max(0.6, s * 0.012), 'white', 0.9);
+  p.dot(x + f * s * 0.55, y - s * 0.64, Math.max(1.2, s * 0.025), C.blush);
+  for (const dy of [-0.02, 0.03]) p.pen([[x + f * s * 0.5, y - s * (0.62 + dy)], [x + f * s * 0.72, y - s * (0.64 + dy * 2)]], { ink: 'dark', w: 0.8, p: 0.45, dots: false, wobble: 0 });
 }
 
-/** Long-legged wading bird (heron, ibis). */
+/** Long-legged wading bird. With `curved`, a sacred ibis: white, with a bare black head and neck and dark plumes. */
 export function wader(p: Painter, x: number, y: number, s: number, color: string = C.ivory, beak: string = C.charcoal, f = 1, curved = false): void {
-  for (const k of [-1, 1]) p.pen([[x + k * s * 0.08, y - s * 0.55], [x + k * s * 0.1, y]], { ink: 'dark', w: 1.8, p: 0.85, dots: false, wobble: 0 });
-  const body = ellipse(x, y - s * 0.7, s * 0.32, s * 0.18, 18, -f * 0.25);
-  p.fill(body, color, { w: 4, p: 1, passes: 1 });
-  const neck = smooth([[x + f * s * 0.2, y - s * 0.78], [x + f * s * 0.32, y - s * 1.0], [x + f * s * 0.22, y - s * 1.18]], false, 2);
-  p.wax(neck, color, { w: s * 0.08, p: 1, hand: 0 });
-  const head = ellipse(x + f * s * 0.25, y - s * 1.2, s * 0.08, s * 0.07, 10);
-  p.fill(head, beak === C.charcoal ? C.charcoal : color, { w: 3, p: 1, passes: 1 });
+  const line = { w: Math.max(1.2, s * 0.016), p: 0.8 };
+  const legC = curved ? C.charcoal : C.ochre;
+  for (const k of [-1, 1]) {
+    p.pen([[x + k * s * 0.07, y - s * 0.56], [x + k * s * 0.06 + f * s * 0.02, y - s * 0.3], [x + k * s * 0.09, y]], { ink: legC, w: Math.max(1.6, s * 0.022), p: 0.9, dots: false, wobble: 0 });
+    p.pen([[x + k * s * 0.09 - f * s * 0.05, y], [x + k * s * 0.09 + f * s * 0.08, y]], { ink: legC, w: 1.2, p: 0.85, dots: false, wobble: 0 });
+  }
+  p.glaze(ellipse(x, y + s * 0.01, s * 0.25, s * 0.04, 12), C.indigo, 0.16);
+  // tail plumes behind the body
+  if (curved) for (let k = 0; k < 3; k++) p.wax([[x - f * s * 0.2, y - s * 0.66], [x - f * s * (0.42 + k * 0.03), y - s * (0.56 - k * 0.04)]], C.charcoal, { w: s * 0.05, p: 1, hand: 0.4 });
+  const body = smooth([[x - f * s * 0.36, y - s * 0.6], [x - f * s * 0.1, y - s * 0.84], [x + f * s * 0.24, y - s * 0.82], [x + f * s * 0.3, y - s * 0.66], [x + f * s * 0.05, y - s * 0.52]], true, 2);
+  p.fill(body, color, { w: 4, p: 1, angle: 20 });
+  p.clip(body, () => {
+    for (let k = 0; k < 3; k++) p.pen(smooth([[x - f * s * (0.28 - k * 0.1), y - s * 0.72], [x - f * s * (0.15 - k * 0.1), y - s * 0.64], [x - f * s * (0.02 - k * 0.1), y - s * 0.6]], false, 2), { ink: shade(color, -0.2), w: 1, p: 0.6, dots: false });
+  });
+  p.outline(body, line);
+  const neckC = curved ? C.charcoal : color;
+  const neck = smooth([[x + f * s * 0.2, y - s * 0.78], [x + f * s * 0.34, y - s * 0.98], [x + f * s * 0.22, y - s * 1.16]], false, 2);
+  p.wax(neck, neckC, { w: s * 0.07, p: 1, hand: 0 });
+  const head = ellipse(x + f * s * 0.25, y - s * 1.2, s * 0.075, s * 0.065, 12);
+  p.fill(head, neckC, { w: 3, p: 1, passes: 1 });
+  p.dot(x + f * s * 0.27, y - s * 1.22, Math.max(1, s * 0.012), curved ? 'white' : 'dark', 0.9);
   const bk = curved
-    ? smooth([[x + f * s * 0.3, y - s * 1.2], [x + f * s * 0.48, y - s * 1.13], [x + f * s * 0.58, y - s * 0.98]], false, 2)
-    : [[x + f * s * 0.3, y - s * 1.2], [x + f * s * 0.55, y - s * 1.16]] as Pt[];
-  p.pen(bk, { ink: beak, w: 2.4, p: 0.95, dots: false, wobble: 0 });
-  p.outline(body, { w: 1.6, p: 0.8 });
-  p.pen(neck, { w: 1.4, p: 0.6, dots: false });
+    ? smooth([[x + f * s * 0.3, y - s * 1.2], [x + f * s * 0.48, y - s * 1.14], [x + f * s * 0.58, y - s * 0.98]], false, 2)
+    : ([[x + f * s * 0.3, y - s * 1.2], [x + f * s * 0.55, y - s * 1.16]] as Pt[]);
+  p.pen(bk, { ink: beak, w: Math.max(2, s * 0.026), p: 0.95, dots: false, wobble: 0 });
 }
 
 /**
