@@ -790,43 +790,87 @@ function drawHat(p: Painter, o: PersonOpts, c: Pt, r: number, f: number, w: numb
 
 /** Little cat, sitting, with warm shadow, inner ears, bright eyes & whiskers. */
 export function cat(p: Painter, x: number, y: number, s: number, color: string = C.tangerine, f = 1): void {
-  p.glaze(ellipse(x, y + s * 0.02, s * 0.56, s * 0.12, 16), C.indigo, 0.18);
-  const body = ellipse(x, y - s * 0.45, s * 0.42, s * 0.45, 20);
-  const head = ellipse(x + f * s * 0.15, y - s * 1.0, s * 0.3, s * 0.27, 16);
-  const tail = [[x - f * s * 0.35, y - s * 0.1], [x - f * s * 0.72, y - s * 0.28], [x - f * s * 0.65, y - s * 0.65]] as Pt[];
-  p.wax(smooth(tail, false, 2), color, { w: s * 0.12, p: 1, hand: 0 });
-  p.pen(smooth(tail, false, 2), { w: 1.4, p: 0.6, dots: false });
-  p.fill(body, color, { w: 5, p: 1 });
+  p.glaze(ellipse(x, y + s * 0.02, s * 0.6, s * 0.12, 16), C.indigo, 0.18);
+  const dark = color === C.charcoal;
+  const stripe = shade(color, dark ? 0.18 : -0.28);
+  const line = { w: Math.max(1.2, s * 0.035), p: 0.8 };
+  // one silhouette: haunch, back, neck, chest and the straight front legs
+  const body = smooth(
+    [
+      [x - f * s * 0.44, y],
+      [x - f * s * 0.52, y - s * 0.32],
+      [x - f * s * 0.36, y - s * 0.66],
+      [x - f * s * 0.05, y - s * 0.86],
+      [x + f * s * 0.28, y - s * 0.74],
+      [x + f * s * 0.34, y - s * 0.4],
+      [x + f * s * 0.36, y - s * 0.04],
+      [x + f * s * 0.1, y],
+    ],
+    true,
+    2
+  );
+  p.fill(body, color, { w: 5, p: 1, angle: 60 });
   p.clip(body, () => {
-    p.fill(ellipse(x + f * s * 0.12, y - s * 0.45, s * 0.22, s * 0.32, 14), shade(color, 0.2), { w: 4, p: 0.55, passes: 1, under: 0 });
+    // a pale bib down the chest, and tabby stripes across the back
+    p.fill(ellipse(x + f * s * 0.2, y - s * 0.5, s * 0.15, s * 0.3, 14), dark ? C.ivory : shade(color, 0.3), { w: 4, p: 0.9, passes: 1 });
+    if (!dark) for (let i = 0; i < 4; i++) {
+      const sy = y - s * (0.7 - i * 0.15);
+      p.pen(smooth([[x - f * s * 0.55, sy + s * 0.05], [x - f * s * 0.3, sy - s * 0.03], [x - f * s * 0.12, sy + s * 0.04]], false, 2), { ink: stripe, w: s * 0.05, p: 0.8, dots: false });
+    }
   });
-  p.fill(head, color, { w: 4, p: 1, passes: 1 });
+  p.outline(body, line);
+  // the hind leg folded under the haunch, and the two front legs
+  p.pen(smooth([[x - f * s * 0.02, y - s * 0.02], [x - f * s * 0.1, y - s * 0.3], [x - f * s * 0.36, y - s * 0.36], [x - f * s * 0.42, y - s * 0.12]], false, 2), { ...line, w: line.w * 0.8, dots: false });
+  p.pen([[x + f * s * 0.2, y - s * 0.34], [x + f * s * 0.2, y - s * 0.03]], { ...line, w: line.w * 0.7, dots: false });
+  for (const k of [0.13, 0.31]) {
+    const paw = ellipse(x + f * s * k, y - s * 0.03, s * 0.08, s * 0.045, 10);
+    p.fill(paw, dark ? C.ivory : shade(color, 0.25), { w: 2, p: 1, passes: 1 });
+    p.outline(paw, { ...line, w: line.w * 0.7 });
+  }
+  // the tail wraps round in front of the paws and curls up at the tip
+  const tail = smooth([[x - f * s * 0.44, y - s * 0.05], [x - f * s * 0.2, y + s * 0.04], [x + f * s * 0.2, y + s * 0.03], [x + f * s * 0.46, y - s * 0.06], [x + f * s * 0.5, y - s * 0.18]], false, 2);
+  p.wax(tail, color, { w: s * 0.12, p: 1, hand: 0.2 });
+  if (!dark) for (let i = 1; i < 4; i++) {
+    const q = tail[Math.floor((tail.length - 1) * (i / 4))];
+    p.pen([[q[0], q[1] - s * 0.05], [q[0] + f * s * 0.02, q[1] + s * 0.05]], { ink: stripe, w: s * 0.035, p: 0.8, dots: false });
+  }
+  // head: round cheeks, ears with pink insides, stripes on the brow
+  const hx = x + f * s * 0.1;
+  const hy = y - s * 1.0;
+  const head = smooth([[hx - s * 0.3, hy + s * 0.02], [hx - s * 0.26, hy - s * 0.18], [hx, hy - s * 0.26], [hx + s * 0.26, hy - s * 0.18], [hx + s * 0.3, hy + s * 0.02], [hx + s * 0.18, hy + s * 0.2], [hx, hy + s * 0.24], [hx - s * 0.18, hy + s * 0.2]], true, 2);
   for (const e of [-1, 1]) {
-    const ear: Pt[] = [
-      [x + f * s * 0.15 + e * s * 0.23, y - s * 1.15],
-      [x + f * s * 0.15 + e * s * 0.2, y - s * 1.38],
-      [x + f * s * 0.15 + e * s * 0.04, y - s * 1.22],
-    ];
+    const ear: Pt[] = [[hx + e * s * 0.27, hy - s * 0.08], [hx + e * s * 0.24, hy - s * 0.42], [hx + e * s * 0.06, hy - s * 0.22]];
     p.fill(ear, color, { w: 3, p: 1, passes: 1 });
-    p.glaze(ear.map(([ax, ay]) => [lerp(ax, x + f * s * 0.15 + e * s * 0.16, 0.35), lerp(ay, y - s * 1.24, 0.35)] as Pt), C.blush, 0.55);
-    p.outline(ear, { w: 1.5, p: 0.8 });
+    p.fill(ear.map(([ax, ay]) => [lerp(ax, hx + e * s * 0.19, 0.4), lerp(ay, hy - s * 0.24, 0.4)] as Pt), C.blush, { w: 2, p: 1, passes: 1 });
+    p.outline(ear, line);
   }
-  p.outline(body, { w: 1.7, p: 0.8 });
-  p.outline(head, { w: 1.7, p: 0.8 });
-  for (const dx of [0.06, 0.26]) {
-    p.dot(x + f * s * dx, y - s * 1.02, Math.max(2, s * 0.04), C.lemon, 0.95);
-    p.dot(x + f * s * dx, y - s * 1.02, Math.max(1.2, s * 0.022), 'dark', 0.95);
+  p.fill(head, color, { w: 4, p: 1, passes: 1 });
+  p.clip(head, () => {
+    if (!dark) for (const dx of [-0.08, 0, 0.08]) p.pen([[hx + dx * s, hy - s * 0.25], [hx + dx * s * 1.3, hy - s * 0.12]], { ink: stripe, w: s * 0.03, p: 0.8, dots: false });
+    p.fill(ellipse(hx, hy + s * 0.12, s * 0.16, s * 0.1, 12), dark ? C.ivory : shade(color, 0.3), { w: 2, p: 0.9, passes: 1 });
+  });
+  p.outline(head, line);
+  // almond eyes with slit pupils
+  for (const e of [-1, 1]) {
+    const ex = hx + e * s * 0.11;
+    const ey = hy - s * 0.03;
+    const eye: Pt[] = smooth([[ex - s * 0.06, ey], [ex, ey - s * 0.045], [ex + s * 0.06, ey], [ex, ey + s * 0.045]], true, 2);
+    p.fill(eye, C.lemon, { w: 2, p: 1, passes: 1 });
+    p.wax([[ex, ey - s * 0.035], [ex, ey + s * 0.035]], C.night, { w: Math.max(1.2, s * 0.022), p: 1, hand: 0 });
+    p.outline(eye, { ...line, w: line.w * 0.6 });
   }
-  p.dot(x + f * s * 0.16, y - s * 0.94, Math.max(1.4, s * 0.024), C.blush, 0.95);
-  // Whiskers
+  const nose: Pt[] = [[hx - s * 0.035, hy + s * 0.06], [hx + s * 0.035, hy + s * 0.06], [hx, hy + s * 0.1]];
+  p.fill(nose, C.blush, { w: 2, p: 1, passes: 1 });
+  // a little ω under the nose: each side dips and turns up again
+  for (const e of [-1, 1]) p.pen(smooth([[hx, hy + s * 0.1], [hx + e * s * 0.03, hy + s * 0.15], [hx + e * s * 0.075, hy + s * 0.13]], false, 2), { ...line, w: line.w * 0.55, dots: false });
   for (const side of [-1, 1]) {
-    for (const dy of [-0.03, 0.03]) {
+    for (const dy of [-0.02, 0.03]) {
       p.pen(
         [
-          [x + f * s * 0.16 + side * s * 0.14, y - s * (0.94 + dy)],
-          [x + f * s * 0.16 + side * s * 0.42, y - s * (0.93 + dy * 1.6)],
+          [hx + side * s * 0.12, hy + s * (0.1 + dy)],
+          [hx + side * s * 0.42, hy + s * (0.07 + dy * 2)],
         ],
-        { ink: color === C.charcoal ? 'white' : 'dark', w: 1.1, p: 0.55, dots: false, wobble: 0 }
+        { ink: dark ? 'white' : 'dark', w: 1, p: 0.55, dots: false, wobble: 0 }
       );
     }
   }
