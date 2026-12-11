@@ -98,8 +98,8 @@ body,
   font-style: normal;
   transform: translateY(var(--dy)) rotate(var(--rot)) scale(var(--sc));
   transform-origin: 50% 80%;
-  animation: write-in 620ms cubic-bezier(0.22, 0.8, 0.3, 1) both;
-  animation-delay: calc(var(--i) * 34ms + 50ms);
+  animation: write-in 900ms cubic-bezier(0.22, 0.8, 0.3, 1) both;
+  animation-delay: calc(var(--i) * 50ms + 80ms);
 }
 
 @keyframes write-in {
@@ -117,7 +117,7 @@ body,
 .dock .controls,
 .dock .timeline,
 .dock .tag {
-  transition: opacity 900ms ease;
+  transition: opacity 1400ms ease;
 }
 
 .quiet .brand,
@@ -189,6 +189,9 @@ body,
 }
 
 .loading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   position: absolute;
   top: max(12px, env(safe-area-inset-top));
   right: max(14px, env(safe-area-inset-right));
@@ -211,28 +214,67 @@ body,
 }
 
 .dock-row {
+  position: relative;
+  isolation: isolate;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 5px 8px 5px 6px;
-  border-radius: 11px 8px 10px 9px / 8px 11px 9px 10px;
-  background-color: rgba(251, 246, 234, 0.88);
-  background-image: var(--grain);
-  background-size: 180px 180px;
-  border: 1.5px solid rgba(52, 41, 64, 0.28);
-  box-shadow: 2px 3px 0 rgba(52, 41, 64, 0.13), 0 8px 22px rgba(20, 26, 56, 0.12);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
-  transition: background-color 900ms ease, border-color 900ms ease, box-shadow 900ms ease;
+  padding: 7px 10px 7px 8px;
+  transform: rotate(-0.4deg);
 }
 
-.quiet .dock-row {
-  background-color: rgba(251, 246, 234, 0);
-  background-image: none;
-  border-color: transparent;
-  box-shadow: none;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
+/* a torn scrap of paper with a crayon edge, taped onto the drawing */
+.paper-scrap {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  transition: opacity 1400ms ease;
+}
+
+.paper-scrap svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(2px 3px 0 rgba(52, 41, 64, 0.1)) drop-shadow(0 6px 14px rgba(20, 26, 56, 0.12));
+}
+
+.paper-fill {
+  fill: rgba(251, 246, 234, 0.93);
+}
+
+.paper-edge {
+  stroke: rgba(52, 41, 64, 0.42);
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+
+.tape {
+  position: absolute;
+  top: -7px;
+  width: 38px;
+  height: 14px;
+  background-color: rgba(236, 214, 150, 0.62);
+  background-image: var(--grain);
+  background-size: 90px 90px;
+  /* torn ends */
+  clip-path: polygon(3% 8%, 12% 0, 22% 10%, 78% 4%, 90% 0, 97% 12%, 100% 46%, 94% 88%, 85% 100%, 70% 92%, 30% 100%, 14% 90%, 4% 100%, 0 54%);
+  box-shadow: 0 1px 0 rgba(52, 41, 64, 0.08);
+}
+
+.tape-l {
+  left: 14px;
+  transform: rotate(-7deg);
+}
+
+.tape-r {
+  right: 16px;
+  transform: rotate(5deg);
+}
+
+.quiet .dock-row .paper-scrap {
+  opacity: 0;
 }
 
 button {
@@ -288,15 +330,50 @@ button:focus-visible {
 }
 
 .tag .more {
+  position: relative;
   font-family: var(--title);
   font-style: normal;
   font-weight: 600;
   font-size: 12px;
   letter-spacing: 0.01em;
   color: var(--accent);
-  padding: 1px 0;
-  border-bottom: 1.5px solid rgba(184, 59, 36, 0.55);
+  padding: 1px 0 3px;
   white-space: nowrap;
+}
+
+/* crayon lines that draw themselves: pathLength is 1, so a dash of 1 is the whole line */
+.crayon-underline path,
+.scribble-ring path {
+  stroke-dasharray: 1 1;
+  stroke-dashoffset: 1;
+  animation: draw-on 900ms cubic-bezier(0.45, 0.05, 0.3, 1) 260ms forwards;
+}
+
+@keyframes draw-on {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.crayon-underline {
+  position: absolute;
+  left: -2px;
+  right: -2px;
+  bottom: -3px;
+  width: calc(100% + 4px);
+  height: 7px;
+  color: rgba(184, 59, 36, 0.7);
+  overflow: visible;
+}
+
+.tag:hover .crayon-underline path {
+  animation: draw-on 700ms cubic-bezier(0.45, 0.05, 0.3, 1) both;
+}
+
+.crayon-icon {
+  display: block;
+  flex: none;
+  overflow: visible;
 }
 
 .controls {
@@ -308,9 +385,13 @@ button:focus-visible {
 }
 
 .controls button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
   min-width: 34px;
-  min-height: 32px;
-  padding: 2px 9px;
+  min-height: 34px;
+  padding: 2px 7px;
   border-radius: 7px 5px 6px 5px / 5px 7px 5px 6px;
   font-family: var(--title);
   font-style: normal;
@@ -326,45 +407,100 @@ button:focus-visible {
 }
 
 .controls button:active {
-  transform: translateY(1px);
+  transform: translateY(1px) rotate(-2deg);
+}
+
+.controls .play {
+  padding-right: 10px;
+}
+
+/* a crayon ring for keyboard focus, in place of the browser's box */
+.controls button:focus-visible,
+.tag:focus-visible,
+.story .close:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(251, 246, 234, 0.9), 0 0 0 3.5px var(--accent);
 }
 
 .timeline {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 0;
   padding: 0 6px;
 }
 
+/* the line of time, drawn in crayon behind the marks */
+.timeline-line {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  top: 50%;
+  width: calc(100% - 20px);
+  height: 6px;
+  transform: translateY(-50%);
+  color: rgba(52, 41, 64, 0.34);
+  overflow: visible;
+  pointer-events: none;
+}
+
 .dot {
   width: 16px;
-  height: 18px;
+  height: 22px;
   padding: 0;
   position: relative;
 }
 
+/* each era is a short crayon tick across the line */
 .dot::after {
   content: '';
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 5px;
-  height: 5px;
-  margin: -2.5px 0 0 -2.5px;
-  border-radius: 50%;
-  background: rgba(52, 41, 64, 0.38);
-  box-shadow: 0 0 0 2px rgba(250, 245, 232, 0.6);
-  transition: transform 300ms ease, background-color 300ms ease;
+  width: 2.5px;
+  height: 8px;
+  margin: -4px 0 0 -1.25px;
+  border-radius: 2px 1px 2px 1px;
+  background: rgba(52, 41, 64, 0.5);
+  transform: rotate(calc((var(--n) - 9) * 0.9deg));
+  transition: transform 300ms ease, background-color 300ms ease, height 300ms ease;
 }
 
 .dot:hover::after {
-  transform: scale(1.6);
+  height: 11px;
+  margin-top: -5.5px;
   background: var(--ink);
 }
 
 .dot.on::after {
-  transform: scale(1.7);
+  width: 4px;
+  height: 4px;
+  margin: -2px 0 0 -2px;
+  border-radius: 50%;
   background: var(--accent);
+}
+
+.dot .scribble-ring {
+  position: absolute;
+  left: -3px;
+  top: 0;
+  width: 22px;
+  height: 22px;
+  color: var(--accent);
+  overflow: visible;
+  pointer-events: none;
+}
+
+.dot:focus-visible {
+  outline: none;
+}
+
+.dot:focus-visible::before {
+  content: '';
+  position: absolute;
+  inset: 1px -1px;
+  border-radius: 50% 45% 50% 46%;
+  box-shadow: 0 0 0 2px var(--accent);
 }
 
 .scrim {
@@ -373,8 +509,18 @@ button:focus-visible {
   display: grid;
   place-items: center;
   padding: 20px;
-  background: rgba(24, 30, 62, 0.34);
-  animation: fadeIn 320ms ease-out;
+  background: rgba(24, 30, 62, 0.3);
+  animation: fadeIn 420ms ease-out;
+}
+
+.scrim.leaving {
+  animation: fadeOut 300ms ease-in forwards;
+}
+
+@keyframes fadeOut {
+  to {
+    opacity: 0;
+  }
 }
 
 @keyframes fadeIn {
@@ -386,37 +532,72 @@ button:focus-visible {
   }
 }
 
-/* the story is read on a whole, opaque sheet of warm paper */
+/* the story is read on a torn sheet of warm paper, taped down a little askew */
 .story {
   position: relative;
+  isolation: isolate;
+  display: flex;
   width: min(550px, 100%);
   max-height: calc(100% - 32px);
-  overflow: auto;
-  padding: 28px 30px 24px;
   font-size: 18px;
   line-height: 1.55;
   color: var(--ink);
-  background-color: #fbf6ea;
-  background-image: var(--grain);
-  background-size: 180px 180px;
-  border: 1.5px solid rgba(52, 41, 64, 0.42);
-  border-radius: 14px 10px 13px 9px / 10px 13px 9px 14px;
-  box-shadow:
-    inset 0 0 0 5px #fbf6ea,
-    inset 0 0 0 6px rgba(52, 41, 64, 0.14),
-    4px 6px 0 rgba(58, 44, 76, 0.16),
-    0 24px 48px rgba(20, 26, 56, 0.28);
-  animation: sheet-in 420ms cubic-bezier(0.2, 0.8, 0.25, 1) both;
+  transform: rotate(-0.6deg);
+  animation: sheet-in 620ms cubic-bezier(0.2, 0.8, 0.25, 1) both;
+}
+
+.story .paper-scrap svg {
+  filter: drop-shadow(4px 6px 0 rgba(58, 44, 76, 0.14)) drop-shadow(0 22px 40px rgba(20, 26, 56, 0.26));
+}
+
+.story .paper-fill {
+  fill: #fbf6ea;
+}
+
+.story .tape {
+  top: -9px;
+  width: 64px;
+  height: 20px;
+}
+
+.story .tape-l {
+  left: 26px;
+}
+
+.story .tape-r {
+  right: 30px;
+}
+
+.story-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 30px 32px 24px;
 }
 
 @keyframes sheet-in {
   from {
     opacity: 0;
-    transform: translateY(14px) scale(0.985);
+    transform: translateY(22px) rotate(1.6deg) scale(0.98);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(-2px) rotate(-0.8deg);
   }
   to {
     opacity: 1;
-    transform: none;
+    transform: rotate(-0.6deg);
+  }
+}
+
+.story.leaving {
+  animation: sheet-out 300ms cubic-bezier(0.5, 0, 0.75, 0.4) forwards;
+}
+
+@keyframes sheet-out {
+  to {
+    opacity: 0;
+    transform: translateY(18px) rotate(1.8deg) scale(0.98);
   }
 }
 
@@ -464,8 +645,11 @@ button:focus-visible {
 }
 
 .story .close {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   margin-top: 8px;
-  padding: 7px 22px;
+  padding: 7px 20px 7px 14px;
   background: var(--paper);
   border: 1.5px solid var(--line);
   border-radius: 9px 6px 8px 6px / 6px 8px 6px 9px;
@@ -510,17 +694,63 @@ button:focus-visible {
   .tag .more {
     display: none;
   }
+  .play-label {
+    display: none;
+  }
+  .controls .play {
+    padding-right: 7px;
+  }
+  .tape {
+    width: 28px;
+  }
   .dot {
     width: 14px;
+  }
+  .dot .scribble-ring {
+    left: -4px;
+  }
+  .story-body {
+    padding: 26px 22px 20px;
+  }
+}
+
+/* a little loop scribbled over and over while a drawing is being made */
+.loading .scribble-ring {
+  width: 18px;
+  height: 18px;
+  color: var(--accent-warm);
+}
+
+.loading .scribble-ring.loop path {
+  animation: scribble-loop 2.4s cubic-bezier(0.45, 0.05, 0.3, 1) infinite;
+}
+
+@keyframes scribble-loop {
+  0% {
+    stroke-dashoffset: 1;
+  }
+  60%,
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 1;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .lettered .glyph,
   .story,
+  .story.leaving,
   .scrim,
+  .scrim.leaving,
   .brand.opening p {
     animation: none;
+  }
+  .crayon-underline path,
+  .scribble-ring path,
+  .loading .scribble-ring.loop path,
+  .tag:hover .crayon-underline path {
+    animation: none;
+    stroke-dashoffset: 0;
   }
 }
 
