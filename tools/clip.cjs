@@ -2,8 +2,10 @@
  * A strip of frames of one drawing over time, for checking how the puppets act.
  *
  *   node tools/clip.cjs [--url http://127.0.0.1:3000] [--era 0] [--z 0] [--from 0] [--to 30]
- *                       [--step 0.5] [--crop x,y,w,h] [--out shots/clip] [--cols 10]
+ *                       [--step 0.5] [--crop x,y,w,h] [--out shots/clip] [--cols 10] [--zto 0.9]
  *
+ * With --zto the camera also travels, in a straight line from --z to --zto over the
+ * frames, so a strip can show what a character does as the lens goes past it.
  * Every frame is taken with ?freeze=1 at its own clock, so the strip shows what the
  * animation does whatever the speed of the browser. With ImageMagick installed the
  * frames are also put together into a contact sheet and a GIF.
@@ -27,6 +29,7 @@ const to = Number(args.to || 30);
 const step = Number(args.step || 0.5);
 const cols = Number(args.cols || 10);
 const out = path.resolve(args.out || `shots/clip-${era}`);
+const zto = args.zto !== undefined ? Number(args.zto) : null;
 const crop = args.crop ? args.crop.split(',').map(Number) : null;
 
 (async () => {
@@ -40,7 +43,12 @@ const crop = args.crop ? args.crop.split(',').map(Number) : null;
   const files = [];
   let n = 0;
   for (let t = from; t <= to + 1e-6; t += step) {
-    await page.evaluate((tt) => window.__zoom.setClock(tt), t);
+    const zz = zto === null ? null : z + ((zto - z) * (t - from)) / Math.max(1e-6, to - from);
+    await page.evaluate(([tt, zv]) => {
+      if (zv !== null) window.__zoom.setDepth(zv);
+      window.__zoom.setClock(tt);
+    }, [t, zz]);
+    if (zz !== null) await page.waitForFunction(() => window.__zoom.ready(), null, { timeout: 60000 });
     await page.waitForTimeout(260);
     const file = path.join(out, `f${String(n++).padStart(3, '0')}.png`);
     await page.screenshot({ path: file, clip: crop ? { x: crop[0], y: crop[1], width: crop[2], height: crop[3] } : undefined });

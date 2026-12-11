@@ -314,6 +314,14 @@ export class ZoomView {
     this.pokeGen++;
   }
 
+  /** Moves a frozen view straight to a depth (for strips of frames through a zoom); redraws at once. */
+  setDepth(z: number): void {
+    if (!this.frozen) return;
+    this.frozen.z = z;
+    this.z = this.target = z;
+    this.pokeGen++;
+  }
+
   /** Current position, for the URL and tests. */
   get progress(): number {
     return this.z;
