@@ -227,7 +227,7 @@ export function driftFor(seconds: number, k: number): number {
 }
 
 /** Everything that rocks, sways or drifts moves this much slower than its nominal period. */
-export const SLOW = 1.45;
+export const SLOW = 1.8;
 
 export interface Pose {
   angle: number;

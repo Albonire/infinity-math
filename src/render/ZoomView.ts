@@ -41,7 +41,7 @@ import type { RenderJob } from './worker';
 
 const COUNT = ERAS.length;
 /** The drift, set so that a step of the usual ratio takes about 22 seconds. */
-const DRIFT = driftFor(22, 6.5);
+const DRIFT = driftFor(28, 6.5);
 /** f at which the tag switches to the next drawing (it fills the screen by then). */
 const SWITCH_AT = 0.8;
 /** Portals open once the camera is this far into a step. */
@@ -587,7 +587,7 @@ export class ZoomView {
     const b = wrapIndex(base, COUNT);
     const ready = this.has(b, 0) && this.has(wrapIndex(base + 1, COUNT), 0);
     if (!this.paused && ready && this.intro >= 1) this.target += dt * driftSpeed(f, DRIFT, LINKS[b].k);
-    if (this.has(wrapIndex(Math.floor(this.z), COUNT), 0) && this.intro < 1) this.intro = Math.min(1, this.intro + dt * (this.isSoftGL ? 0.9 : 0.24));
+    if (this.has(wrapIndex(Math.floor(this.z), COUNT), 0) && this.intro < 1) this.intro = Math.min(1, this.intro + dt * (this.isSoftGL ? 0.9 : 0.18));
 
     const prevZ = this.z;
     if (this.reducedMotion) {
@@ -671,7 +671,7 @@ export class ZoomView {
 
   private draw(): void {
     this.drawFrame();
-    this.be.end({ frame: Math.floor(this.time * 24), grain: 0.034, px: this.dpr });
+    this.be.end({ frame: Math.floor(this.time * 8), grain: 0.028, px: this.dpr });
   }
 
   private drawFrame(): void {
