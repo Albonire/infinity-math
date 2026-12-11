@@ -167,29 +167,37 @@ export class Canvas2DCompositor {
     const { ctx } = this;
     const iw = (t.img as { width: number }).width;
     const ih = (t.img as { height: number }).height;
-    const flipX = d.uv[0] > d.uv[2];
-    const u0 = Math.min(d.uv[0], d.uv[2]);
-    const u1 = Math.max(d.uv[0], d.uv[2]);
-    const v0 = Math.min(d.uv[1], d.uv[3]);
-    const v1 = Math.max(d.uv[1], d.uv[3]);
-    const qw = d.quad.x1 - d.quad.x0;
-    const qh = d.quad.y1 - d.quad.y0;
-    ctx.save();
-    ctx.setTransform(d.aff.s, 0, 0, d.aff.s, d.aff.tx, d.aff.ty);
-    ctx.translate(d.move[0], d.move[1]);
-    if (d.angle) {
-      ctx.translate(d.pivot[0], d.pivot[1]);
-      ctx.rotate(d.angle);
-      ctx.translate(-d.pivot[0], -d.pivot[1]);
-    }
-    ctx.globalAlpha = d.fade;
-    if (flipX) {
-      ctx.translate(d.quad.x0 + qw, d.quad.y0);
-      ctx.scale(-1, 1);
-      ctx.drawImage(t.img, u0 * iw, v0 * ih, (u1 - u0) * iw, (v1 - v0) * ih, 0, 0, qw, qh);
-    } else {
-      ctx.drawImage(t.img, u0 * iw, v0 * ih, (u1 - u0) * iw, (v1 - v0) * ih, d.quad.x0, d.quad.y0, qw, qh);
-    }
-    ctx.restore();
+    const one = (quad: SpriteDraw['quadA'], uv: SpriteDraw['uvA'], alpha: number) => {
+      if (alpha <= 0.003) return;
+      const flipX = uv[0] > uv[2];
+      const u0 = Math.min(uv[0], uv[2]);
+      const u1 = Math.max(uv[0], uv[2]);
+      const v0 = Math.min(uv[1], uv[3]);
+      const v1 = Math.max(uv[1], uv[3]);
+      const qw = quad.x1 - quad.x0;
+      const qh = quad.y1 - quad.y0;
+      ctx.save();
+      ctx.setTransform(d.aff.s, 0, 0, d.aff.s, d.aff.tx, d.aff.ty);
+      ctx.translate(d.move[0], d.move[1]);
+      if (d.angle) {
+        ctx.translate(d.pivot[0], d.pivot[1]);
+        ctx.rotate(d.angle);
+        ctx.translate(-d.pivot[0], -d.pivot[1]);
+      }
+      ctx.globalAlpha = alpha;
+      if (flipX) {
+        ctx.translate(quad.x0 + qw, quad.y0);
+        ctx.scale(-1, 1);
+        ctx.drawImage(t.img, u0 * iw, v0 * ih, (u1 - u0) * iw, (v1 - v0) * ih, 0, 0, qw, qh);
+      } else {
+        ctx.drawImage(t.img, u0 * iw, v0 * ih, (u1 - u0) * iw, (v1 - v0) * ih, quad.x0, quad.y0, qw, qh);
+      }
+      ctx.restore();
+    };
+    // without shaders a change of pose is a plain cross-fade
+    const f = d.fade * d.reveal;
+    one(d.quadA, d.uvA, f * (1 - d.mix));
+    if (d.mix > 0.001) one(d.quadB, d.uvB, f * d.mix);
   }
+
 }

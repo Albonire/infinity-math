@@ -235,24 +235,8 @@ function draw(p: Painter): void {
   p.glaze(ellipse(-255, 516, 52, 8, 16), C.umber, 0.18);
   p.layer('wren', {
     rho: 1.2,
-    sprite: {
-      src: '/assets/sprites/turing_wren_10.jpg',
-      cols: 5,
-      rows: 2,
-      anchor: [-255, 520],
-      height: 430,
-      frames: [
-        { index: 0, flipX: true, dur: 0.72 },
-        { index: 3, flipX: true, dur: 0.68 },
-        { index: 4, flipX: true, dur: 0.66 },
-        { index: 5, flipX: true, dur: 0.74 },
-        { index: 7, flipX: true, dur: 0.64 },
-        { index: 8, dur: 0.62 },
-        { index: 9, flipX: true, dur: 0.6 },
-      ],
-      pokeFrame: { index: 5, flipX: true },
-    },
-    anim: { pivot: [-255, 520], rot: [0.008, 4.7, 0.35], group: 'wren' },
+    sprite: { sheet: 'turing_wren', anchor: [-255, 520], height: 430, rest: 6, beats: [4, 2, 5], poke: 5, flip: true },
+    anim: { pivot: [-255, 520], group: 'wren' },
   });
   p.hot('wren', rect(-375, 85, 240, 440));
   p.layer('near');
@@ -261,24 +245,8 @@ function draw(p: Painter): void {
   p.glaze(ellipse(305, 514, 56, 9, 18), C.umber, 0.18);
   p.layer('turing', {
     rho: 1.2,
-    sprite: {
-      src: '/assets/sprites/turing_10.jpg',
-      cols: 5,
-      rows: 2,
-      anchor: [305, 518],
-      height: 460,
-      frames: [
-        { index: 0, flipX: true, dur: 0.68 },
-        { index: 1, flipX: true, dur: 0.74 },
-        { index: 4, flipX: true, dur: 0.66 },
-        { index: 5, flipX: true, dur: 0.72 },
-        { index: 6, flipX: true, dur: 0.64 },
-        { index: 8, flipX: true, dur: 0.68 },
-        { index: 9, flipX: true, dur: 0.62 },
-      ],
-      pokeFrame: { index: 1, flipX: true },
-    },
-    anim: { pivot: [305, 518], rot: [0.008, 4.9, 0.2], group: 'turing' },
+    sprite: { sheet: 'turing', anchor: [305, 518], height: 460, rest: 0, beats: [1, 4, 2], poke: 1, flip: true },
+    anim: { pivot: [305, 518], group: 'turing' },
   });
   p.hot('turing', rect(180, 50, 250, 475));
   p.layer('near');

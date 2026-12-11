@@ -290,26 +290,8 @@ function draw(p: Painter): void {
   p.glaze(ellipse(-375, 492, 110, 20, 22), C.cocoa, 0.22);
   p.layer('brahmagupta', {
     rho: 1.2,
-    sprite: {
-      src: '/assets/sprites/india_brahmagupta_10.jpg',
-      cols: 5,
-      rows: 2,
-      anchor: [-375, 495],
-      height: 335,
-      frames: [
-        { index: 0, dur: 0.6 },
-        { index: 1, dur: 0.68 },
-        { index: 2, dur: 0.72 },
-        { index: 3, dur: 0.82 },
-        { index: 4, dur: 0.64 },
-        { index: 5, dur: 0.6 },
-        { index: 7, dur: 0.62 },
-        { index: 8, dur: 0.68 },
-        { index: 9, dur: 0.6 },
-      ],
-      pokeFrame: { index: 3 },
-    },
-    anim: { pivot: [-375, 495], rot: [0.008, 4.7, 0.2], group: 'brahmagupta' },
+    sprite: { sheet: 'india_brahmagupta', anchor: [-375, 495], height: 335, rest: 3, beats: [2, 4, 0], poke: 6, seated: true },
+    anim: { pivot: [-375, 495], group: 'brahmagupta' },
   });
   p.hot('brahmagupta', rect(-510, 150, 275, 355));
   p.layer('near');

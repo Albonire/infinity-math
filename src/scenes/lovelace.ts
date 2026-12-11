@@ -273,23 +273,8 @@ function draw(p: Painter): void {
   p.glaze(ellipse(-478, 496, 94, 16, 20), C.indigo, 0.2);
   p.layer('ada', {
     rho: 1.2,
-    sprite: {
-      src: '/assets/sprites/lovelace_ada_10.jpg',
-      cols: 5,
-      rows: 2,
-      anchor: [-478, 498],
-      height: 375,
-      frames: [
-        { index: 1, dur: 0.72 },
-        { index: 3, dur: 0.68 },
-        { index: 4, dur: 0.74 },
-        { index: 6, dur: 0.66 },
-        { index: 8, dur: 0.64 },
-        { index: 9, dur: 0.62 },
-      ],
-      pokeFrame: { index: 1 },
-    },
-    anim: { pivot: [-478, 498], rot: [0.008, 4.9, 0.25], group: 'ada' },
+    sprite: { sheet: 'lovelace_ada', anchor: [-478, 498], height: 375, rest: 5, beats: [0, 6, 8], poke: 9, seated: true },
+    anim: { pivot: [-478, 498], group: 'ada' },
   });
   p.hot('ada', rect(-600, 115, 250, 390));
   p.layer('near');
@@ -303,24 +288,8 @@ function draw(p: Painter): void {
   p.glaze(ellipse(520, 496, 56, 9, 18), C.umber, 0.18);
   p.layer('babbage', {
     rho: 1.2,
-    sprite: {
-      src: '/assets/sprites/lovelace_babbage_10.jpg',
-      cols: 5,
-      rows: 2,
-      anchor: [520, 502],
-      height: 465,
-      frames: [
-        { index: 3, dur: 0.74 },
-        { index: 4, dur: 0.66 },
-        { index: 5, dur: 0.72 },
-        { index: 6, dur: 0.76 },
-        { index: 7, dur: 0.74 },
-        { index: 8, dur: 0.64 },
-        { index: 9, dur: 0.62 },
-      ],
-      pokeFrame: { index: 6 },
-    },
-    anim: { pivot: [520, 502], rot: [0.008, 5.0, 0.3], group: 'babbage' },
+    sprite: { sheet: 'lovelace_babbage', anchor: [520, 502], height: 465, rest: 2, beats: [1, 0], poke: 6 },
+    anim: { pivot: [520, 502], group: 'babbage' },
   });
   p.hot('babbage', rect(395, 30, 250, 475));
   p.layer('near');

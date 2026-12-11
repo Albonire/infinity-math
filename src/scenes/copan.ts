@@ -279,26 +279,8 @@ function draw(p: Painter): void {
   p.glaze(ellipse(-375, 366, 108, 18, 22), C.cocoa, 0.22);
   p.layer('scribe', {
     rho: 1.2,
-    sprite: {
-      src: '/assets/sprites/copan_scribe_10.jpg',
-      cols: 5,
-      rows: 2,
-      anchor: [-375, 368],
-      height: 345,
-      frames: [
-        { index: 0, dur: 0.6 },
-        { index: 1, dur: 0.64 },
-        { index: 2, dur: 0.68 },
-        { index: 3, dur: 0.72 },
-        { index: 4, dur: 0.62 },
-        { index: 6, dur: 0.66 },
-        { index: 7, dur: 0.58 },
-        { index: 8, flipX: true, dur: 0.64 },
-        { index: 9, dur: 0.56 },
-      ],
-      pokeFrame: { index: 3 },
-    },
-    anim: { pivot: [-375, 368], rot: [0.008, 4.8, 0.1], group: 'scribe' },
+    sprite: { sheet: 'copan_scribe', anchor: [-375, 368], height: 345, rest: 1, beats: [2, 5, 9], poke: 5, seated: true },
+    anim: { pivot: [-375, 368], group: 'scribe' },
   });
   p.hot('scribe', rect(-510, 15, 275, 360));
   p.layer('near2');
@@ -306,23 +288,8 @@ function draw(p: Painter): void {
   p.glaze(ellipse(230, 366, 48, 9, 16), C.umber, 0.16);
   p.layer('apprentice', {
     rho: 1.22,
-    sprite: {
-      src: '/assets/sprites/copan_apprentice_10.jpg',
-      cols: 5,
-      rows: 2,
-      anchor: [230, 370],
-      height: 245,
-      frames: [
-        { index: 0, flipX: true, dur: 0.68 },
-        { index: 1, flipX: true, dur: 0.72 },
-        { index: 2, flipX: true, dur: 0.66 },
-        { index: 5, flipX: true, dur: 0.64 },
-        { index: 7, flipX: true, dur: 0.66 },
-        { index: 9, dur: 0.7 },
-      ],
-      pokeFrame: { index: 9 },
-    },
-    anim: { pivot: [230, 370], rot: [0.009, 4.1, 0.3], group: 'apprentice' },
+    sprite: { sheet: 'copan_apprentice', anchor: [230, 370], height: 245, rest: 0, beats: [5, 4, 7], poke: 6, flip: true, seated: true },
+    anim: { pivot: [230, 370], group: 'apprentice' },
   });
   p.hot('apprentice', rect(120, 120, 220, 255));
 

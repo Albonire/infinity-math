@@ -246,21 +246,8 @@ function draw(p: Painter): void {
   p.glaze(ellipse(270, 556, 62, 10, 18), C.umber, 0.18);
   p.layer('mandelbrot', {
     rho: 1.2,
-    sprite: {
-      src: '/assets/sprites/mandelbrot_10.jpg',
-      cols: 5,
-      rows: 2,
-      anchor: [270, 560],
-      height: 465,
-      frames: [
-        { index: 2, dur: 0.72 },
-        { index: 4, dur: 0.66 },
-        { index: 7, dur: 0.74 },
-        { index: 8, dur: 0.68 },
-      ],
-      pokeFrame: { index: 2 },
-    },
-    anim: { pivot: [270, 560], rot: [0.008, 4.7, 0.15], group: 'mandelbrot' },
+    sprite: { sheet: 'mandelbrot', anchor: [270, 560], height: 465, rest: 0, beats: [3, 8], poke: 7 },
+    anim: { pivot: [270, 560], group: 'mandelbrot' },
   });
   p.hot('mandelbrot', rect(140, 85, 260, 480));
   p.layer('near');
@@ -273,27 +260,8 @@ function draw(p: Painter): void {
   p.glaze(ellipse(-550, 556, 46, 8, 16), C.umber, 0.18);
   p.layer('kid', {
     rho: 1.2,
-    sprite: {
-      src: '/assets/sprites/mandelbrot_kid_10.jpg',
-      cols: 5,
-      rows: 2,
-      anchor: [-550, 560],
-      height: 335,
-      frames: [
-        { index: 0, dur: 0.64 },
-        { index: 1, dur: 0.68 },
-        { index: 2, dur: 0.58 },
-        { index: 3, dur: 0.62 },
-        { index: 4, dur: 0.7 },
-        { index: 5, dur: 0.66 },
-        { index: 6, dur: 0.6 },
-        { index: 7, dur: 0.74 },
-        { index: 8, dur: 0.62 },
-        { index: 9, dur: 0.56 },
-      ],
-      pokeFrame: { index: 7 },
-    },
-    anim: { pivot: [-550, 560], rot: [0.01, 4.2, 0.6], group: 'kid' },
+    sprite: { sheet: 'mandelbrot_kid', anchor: [-550, 560], height: 335, rest: 0, beats: [5, 2, 3], poke: 7 },
+    anim: { pivot: [-550, 560], group: 'kid' },
   });
   p.hot('kid', rect(-660, 220, 220, 350));
 

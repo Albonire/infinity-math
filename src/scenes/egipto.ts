@@ -292,23 +292,8 @@ function draw(p: Painter): void {
   p.glaze(ellipse(-345, 494, 80, 14, 18), C.umber, 0.2);
   p.layer('ahmes', {
     rho: 1.2,
-    sprite: {
-      src: '/assets/sprites/egipto_ahmes_10.jpg',
-      cols: 5,
-      rows: 2,
-      anchor: [-365, 494],
-      height: 395,
-      frames: [
-        { index: 0, dur: 0.62 },
-        { index: 1, dur: 0.6 },
-        { index: 2, dur: 0.64 },
-        { index: 4, dur: 0.74 },
-        { index: 8, dur: 0.68 },
-        { index: 9, dur: 0.76 },
-      ],
-      pokeFrame: { index: 9 },
-    },
-    anim: { pivot: [-365, 494], rot: [0.008, 4.8, 0.25], group: 'ahmes' },
+    sprite: { sheet: 'egipto_ahmes', anchor: [-365, 494], height: 395, rest: 0, beats: [5, 7, 9], poke: 6, seated: true },
+    anim: { pivot: [-365, 494], group: 'ahmes' },
   });
   p.hot('ahmes', rect(-495, 90, 265, 415));
   p.layer('near');

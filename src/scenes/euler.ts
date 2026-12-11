@@ -362,24 +362,8 @@ function draw(p: Painter): void {
   p.glaze(ellipse(615, 574, 56, 9, 18), C.umber, 0.18);
   p.layer('citizen1', {
     rho: 1.2,
-    sprite: {
-      src: '/assets/sprites/euler_citizen_10.jpg',
-      cols: 5,
-      rows: 2,
-      anchor: [615, 578],
-      height: 425,
-      frames: [
-        { index: 0, flipX: true, dur: 0.62 },
-        { index: 1, flipX: true, dur: 0.72 },
-        { index: 2, flipX: true, dur: 0.68 },
-        { index: 3, flipX: true, dur: 0.78 },
-        { index: 5, flipX: true, dur: 0.64 },
-        { index: 6, flipX: true, dur: 0.68 },
-        { index: 7, flipX: true, dur: 0.64 },
-      ],
-      pokeFrame: { index: 3, flipX: true },
-    },
-    anim: { pivot: [615, 578], rot: [0.008, 4.7, 0.2], group: 'citizen1' },
+    sprite: { sheet: 'euler_citizen', anchor: [615, 578], height: 425, rest: 1, beats: [0, 7, 2], poke: 3, flip: true },
+    anim: { pivot: [615, 578], group: 'citizen1' },
   });
   p.hot('citizen1', rect(490, 145, 250, 440));
   p.layer('near');
