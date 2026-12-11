@@ -531,23 +531,20 @@ export function person(p: Painter, o: PersonOpts): PersonInfo {
   );
   p.fill(head, skin, { w: 5, p: 1, angle: 40, under: 0.9, lit: 0.32 });
   p.clip(head, () => {
-    // 90s animated-feature warm-key / cool-shadow facial modeling
+    // flat crayon skin as in the drawn characters: a light shadow on the far
+    // side of the light and round rosy cheeks, no sculpting
     const shadowSide: Pt[] = [
       [hx - f * headR * 1.15, hy - headR * 1.15],
-      [hx - f * headR * 0.16, hy - headR * 1.15],
-      [hx - f * headR * 0.42, hy + headR * 0.15],
-      [hx - f * headR * 0.18, hy + headR * 0.88],
-      [hx + f * headR * 0.28, hy + headR * 1.18],
+      [hx - f * headR * 0.3, hy - headR * 1.15],
+      [hx - f * headR * 0.5, hy + headR * 0.15],
+      [hx - f * headR * 0.24, hy + headR * 0.88],
+      [hx + f * headR * 0.2, hy + headR * 1.18],
       [hx - f * headR * 1.15, hy + headR * 1.18],
     ];
-    p.glaze(shadowSide, shade(skin, -0.34), 0.34);
-    p.glaze(shadowSide, C.indigo, 0.07);
-    // Warm sunlit rim on brow, cheekbone & nose bridge
-    p.light(hx + f * headR * 0.48, hy - headR * 0.38, headR * 0.72, C.ivory, 0.28);
-    // Rosy watercolor-crayon cheek blush (near cheek fuller, far cheek tucked)
-    p.glaze(ellipse(hx + f * headR * 0.1, hy + headR * 0.35, headR * 0.28, headR * 0.16, 14), C.coral, 0.3);
-    p.spot(hx + f * headR * 0.12, hy + headR * 0.35, headR * 0.12, C.rose, 0.48);
-    p.glaze(ellipse(hx + f * headR * 0.76, hy + headR * 0.31, headR * 0.17, headR * 0.12, 12), C.coral, 0.24);
+    p.glaze(shadowSide, shade(skin, -0.28), 0.22);
+    p.glaze(ellipse(hx + f * headR * 0.08, hy + headR * 0.38, headR * 0.19, headR * 0.15, 14), C.coral, 0.34);
+    p.spot(hx + f * headR * 0.08, hy + headR * 0.38, headR * 0.1, C.rose, 0.42);
+    p.glaze(ellipse(hx + f * headR * 0.74, hy + headR * 0.35, headR * 0.13, headR * 0.11, 12), C.coral, 0.26);
   });
   p.outline(head, { ...skinInk, w: ink.w * 0.88, p: 0.8 });
   const covered = o.hat === 'headscarf' || o.hat === 'hood';
@@ -564,113 +561,52 @@ export function person(p: Painter, o: PersonOpts): PersonInfo {
     );
   }
 
-  // ---- Expressive luminous 3/4 animated-feature eyes (sitting slightly below cranium midline for generous forehead & appeal)
-  const eyeY = hy + headR * 0.06;
-  const e1: Pt = [hx + f * headR * 0.14, eyeY + headR * 0.01];
-  const e2: Pt = [hx + f * headR * 0.59, eyeY - headR * 0.012];
-  const er = Math.max(1.65, headR * 0.118);
-  const irisPal = [C.cocoa, C.umber, '#6f4a2a', '#3d5866', '#465e42'] as const;
-  const irisCol = irisPal[Math.floor(R() * irisPal.length)];
-
-  // Almond sclera with subtle upper-lid shadow so eyes nestle warmly beneath the brow
+  // ---- Storybook eyes, the same as the drawn characters: a dark oval with one
+  // catchlight, a single brow stroke and a nose of one bent line
+  const eyeY = hy + headR * 0.08;
+  const e1: Pt = [hx + f * headR * 0.16, eyeY];
+  const e2: Pt = [hx + f * headR * 0.6, eyeY - headR * 0.01];
+  const er = Math.max(1.6, headR * 0.12);
   const eyeSpecs: Array<{ pt: Pt; sx: number }> = [
     { pt: e1, sx: 1.0 },
-    { pt: e2, sx: 0.84 },
+    { pt: e2, sx: 0.82 },
   ];
-  for (const { pt: e, sx } of eyeSpecs) {
-    const sc = ellipse(e[0], e[1], er * 1.32 * sx, er * 0.96, 14);
-    p.glaze(sc, '#fffaf0', 0.92);
-    p.glaze(ellipse(e[0], e[1] - er * 0.52, er * 1.15 * sx, er * 0.44, 10), shade(skin, -0.24), 0.28);
-  }
+  const eyeInk = '#2b1d17';
   const faceLayer = p.layerName;
-  if (puppet) p.layer(`${tag}:eyes`, { rho: p.layerRho, anim: { ...headAnim, look: { at: [(e1[0] + e2[0]) / 2, eyeY], r: er * 0.3 } } });
+  if (puppet) p.layer(`${tag}:eyes`, { rho: p.layerRho, anim: { ...headAnim, look: { at: [(e1[0] + e2[0]) / 2, eyeY], r: er * 0.22 } } });
   for (const { pt: e, sx } of eyeSpecs) {
-    const ix = e[0] + f * er * 0.16 * sx;
-    const iy = e[1] + er * 0.03;
-    const ir = er * (0.9 * (0.55 + 0.45 * sx));
-    // Dark limbal ring -> warm luminous iris -> lower iris highlight -> deep pupil -> dual catchlights
-    p.dot(ix, iy, ir * 1.02, 'dark', 0.96);
-    p.dot(ix, iy + ir * 0.04, ir * 0.82, irisCol, 0.96);
-    p.dot(ix - f * ir * 0.08, iy + ir * 0.34, ir * 0.36, shade(irisCol, 0.35), 0.72);
-    p.dot(ix + f * ir * 0.06, iy - ir * 0.02, ir * 0.5, 'dark', 0.98);
-    p.dot(ix + f * ir * 0.34, iy - ir * 0.3, ir * 0.33, 'white', 0.98);
-    p.dot(ix - f * ir * 0.22, iy + ir * 0.26, ir * 0.14, 'white', 0.72);
+    p.glaze(ellipse(e[0], e[1], er * 0.72 * sx, er, 12), eyeInk, 0.96);
+    p.dot(e[0] + f * er * 0.24 * sx, e[1] - er * 0.4, Math.max(0.55, er * 0.24), 'white', 0.92);
   }
   p.layer(faceLayer);
 
-  for (const { pt: e, sx } of eyeSpecs) {
-    const rx = er * 1.36 * sx;
-    // Tapered sculpted upper lash line with expressive outer flick
-    const lash: Pt[] = [
-      [e[0] - f * rx * 1.0, e[1] - er * 0.08],
-      [e[0] - f * rx * 0.18, e[1] - er * 1.05],
-      [e[0] + f * rx * 0.82, e[1] - er * 0.54],
-      [e[0] + f * rx * 1.14, e[1] - er * 0.3],
-    ];
-    p.pen(lash, { ink: 'dark', w: Math.max(1.45, headR * 0.07), p: 0.94, dots: false, wobble: 0, smooth: 1 });
-    // Delicate upper eyelid crease arc
-    p.pen(
-      [
-        [e[0] - f * rx * 0.7, e[1] - er * 1.16],
-        [e[0], e[1] - er * 1.44],
-        [e[0] + f * rx * 0.68, e[1] - er * 1.08],
-      ],
-      { ...skinInk, w: Math.max(0.7, headR * 0.026), p: 0.44, dots: false, wobble: 0, smooth: 1 }
-    );
-    // Gentle lower lash-line hint
-    p.pen(
-      [
-        [e[0] - rx * 0.62, e[1] + er * 0.84],
-        [e[0] + rx * 0.58, e[1] + er * 0.8],
-      ],
-      { ...skinInk, w: Math.max(0.75, headR * 0.028), p: 0.4, dots: false, wobble: 0 }
-    );
-  }
-
-  // Sculpted tapered eyebrows seated cleanly on the brow ridge with forehead room above
+  // one soft brow stroke each, in the hair colour
   const browC = o.hairColor && o.hair !== 'bald' ? o.hairColor : C.cocoa;
-  const browTilt = (R() - 0.5) * 0.045;
-  const browLift = o.mouth === 'open' ? 0.045 : (R() - 0.5) * 0.03;
+  const browLift = o.mouth === 'open' ? 0.05 : (R() - 0.5) * 0.03;
   for (const { pt: e, sx } of eyeSpecs) {
-    const isNear = e === e1;
-    const sideDir = isNear ? -1 : 1;
-    const tilt = browTilt * (isNear ? 1 : -1) * f;
-    const bw = headR * 0.19 * sx;
-    const by0 = e[1] - headR * (0.24 + browLift);
-    const browPoly: Pt[] = [
-      [e[0] - f * sideDir * bw * 0.95, by0 + headR * (0.035 + tilt)],
-      [e[0], by0 - headR * 0.065],
-      [e[0] + f * sideDir * bw * 1.02, by0 + headR * (0.045 - tilt)],
-      [e[0] + f * sideDir * bw * 0.92, by0 + headR * (0.08 - tilt)],
-      [e[0], by0 - headR * 0.005],
-      [e[0] - f * sideDir * bw * 0.88, by0 + headR * (0.095 + tilt)],
-    ];
-    p.fill(browPoly, browC, { w: 2, p: 1, passes: 1, under: 0.92 });
+    const bw = headR * 0.17 * sx;
+    const by = e[1] - headR * (0.25 + browLift);
     p.pen(
       [
-        [e[0] - bw, by0 + headR * 0.05],
-        [e[0], by0 - headR * 0.04],
-        [e[0] + bw, by0 + headR * 0.05],
+        [e[0] - bw, by + headR * 0.035],
+        [e[0], by - headR * 0.02],
+        [e[0] + bw, by + headR * 0.025],
       ],
-      { ink: shade(browC, -0.35), w: Math.max(0.95, headR * 0.036), p: 0.72, dots: false, wobble: 0, smooth: 1 }
+      { ink: shade(browC, -0.3), w: Math.max(1.2, headR * 0.05), p: 0.82, dots: false, wobble: 0, smooth: 1 }
     );
   }
 
-  // Sculpted 3/4 nose bridge, rounded tip, warm specular dot, and underside shadow
-  const nxTip = hx + f * headR * 0.54;
+  // the nose: one bent line on the far side, no modelling
+  const nxTip = hx + f * headR * 0.5;
   const nyTip = eyeY + headR * 0.27;
-  p.glaze(ellipse(nxTip - f * headR * 0.06, nyTip + headR * 0.04, headR * 0.11, headR * 0.06, 10), shade(skin, -0.26), 0.4);
-  p.dot(nxTip - f * headR * 0.03, nyTip - headR * 0.028, Math.max(0.75, headR * 0.04), C.ivory, 0.45);
   p.pen(
     [
-      [hx + f * headR * 0.41, eyeY + headR * 0.02],
-      [hx + f * headR * 0.46, eyeY + headR * 0.16],
+      [hx + f * headR * 0.44, eyeY + headR * 0.08],
       [nxTip, nyTip],
-      [hx + f * headR * 0.41, nyTip + headR * 0.06],
+      [hx + f * headR * 0.4, nyTip + headR * 0.04],
     ],
-    { ink: shade(skin, -0.44), w: Math.max(1.15, ink.w * 0.65), p: 0.82, dots: false, wobble: 0, smooth: 1 }
+    { ...skinInk, w: Math.max(1, ink.w * 0.58), p: 0.78, dots: false, wobble: 0, smooth: 1 }
   );
-  p.dot(hx + f * headR * 0.4, nyTip + headR * 0.028, Math.max(0.8, headR * 0.03), shade(skin, -0.5), 0.74);
 
   // Expressive storybook mouth
   const mouth = o.mouth ?? 'smile';
@@ -707,19 +643,8 @@ export function person(p: Painter, o: PersonOpts): PersonInfo {
             [mx - headR * 0.16, my],
             [mx + headR * 0.16, my - headR * 0.015],
           ],
-      { ink: C.rust, w: Math.max(1.45, ink.w * 0.78), p: 0.88, dots: false, wobble: 0, smooth: 1 }
+      { ink: shade(C.rust, -0.15), w: Math.max(1.2, ink.w * 0.66), p: 0.86, dots: false, wobble: 0, smooth: 1 }
     );
-    // Warm lower-lip fullness + tiny dimple crease at corner of smile
-    p.glaze(ellipse(mx - f * headR * 0.02, my + headR * (mouth === 'smile' ? 0.13 : 0.07), headR * 0.1, headR * 0.038, 10), C.rose, 0.52);
-    if (mouth === 'smile') {
-      p.pen(
-        [
-          [mx - f * headR * 0.24, my - headR * 0.085],
-          [mx - f * headR * 0.22, my - headR * 0.01],
-        ],
-        { ...skinInk, w: Math.max(0.8, headR * 0.028), p: 0.45, dots: false, wobble: 0 }
-      );
-    }
   }
   if (o.glasses) {
     for (const { pt: e, sx } of eyeSpecs) p.outline(ellipse(e[0], e[1], headR * 0.22 * sx, headR * 0.18, 14), { ink: 'dark', w: ink.w * 0.78, p: 0.9 });
@@ -735,15 +660,16 @@ export function person(p: Painter, o: PersonOpts): PersonInfo {
     const headLayer = p.layerName;
     p.layer(`${tag}:blink`, { rho: p.layerRho, anim: { ...headAnim, blink: [3.2 + R() * 3.4, R()] } });
     for (const { pt: e, sx } of eyeSpecs) {
-      const lid = ellipse(e[0], e[1] - er * 0.08, er * 1.62 * sx, er * 1.32, 12);
+      const lid = ellipse(e[0], e[1], er * 1.05 * sx, er * 1.3, 12);
       p.fill(lid, shade(skin, -0.04), { w: 3, p: 1, passes: 1, under: 1 });
+      // a closed eye is a small downward curve
       p.pen(
         [
-          [e[0] - er * 1.44 * sx, e[1] + er * 0.14],
-          [e[0], e[1] + er * 0.52],
-          [e[0] + er * 1.44 * sx, e[1] + er * 0.08],
+          [e[0] - er * 0.85 * sx, e[1] + er * 0.05],
+          [e[0], e[1] + er * 0.4],
+          [e[0] + er * 0.85 * sx, e[1] + er * 0.02],
         ],
-        { ink: 'dark', w: Math.max(1.3, headR * 0.062), p: 0.88, dots: false, wobble: 0, smooth: 1 }
+        { ink: 'dark', w: Math.max(1.1, headR * 0.05), p: 0.86, dots: false, wobble: 0, smooth: 1 }
       );
     }
     if (o.glasses) for (const { pt: e, sx } of eyeSpecs) p.outline(ellipse(e[0], e[1], headR * 0.23 * sx, headR * 0.19, 14), { ink: 'dark', w: ink.w * 0.78, p: 0.9 });

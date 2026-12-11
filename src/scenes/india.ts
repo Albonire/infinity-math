@@ -335,7 +335,7 @@ function draw(p: Painter): void {
   peacock(p, -660, 430, 170);
 
   // ---------------------------------------------------------------- foreground
-  butterfly(p, 'butterfly', 520, 230, 22, { rho: 1.3, color: C.tangerine, range: [140, 90] });
+  butterfly(p, 'butterfly', 520, 10, 22, { rho: 1.3, color: C.tangerine, range: [140, 90] });
   butterfly(p, 'butterfly2', -470, 120, 17, { rho: 1.25, color: C.rose, spot: C.violet, range: [110, 70] });
   p.layer('fore', { rho: 1.45 });
   p.fill(ellipse(0, 670, 230, 110, 40), C.terracotta, { w: 12, p: 0.95, angle: 10 });

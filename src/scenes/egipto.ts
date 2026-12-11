@@ -317,7 +317,7 @@ function draw(p: Painter): void {
   cat(p, 420, 540, 90, C.sand, -1);
 
   // ---------------------------------------------------------------- foreground
-  butterfly(p, 'butterfly', -470, 130, 20, { rho: 1.3, color: C.cerulean, spot: C.night, range: [140, 80] });
+  butterfly(p, 'butterfly', -630, 300, 20, { rho: 1.3, color: C.cerulean, spot: C.night, range: [90, 60] });
   motes(p, 'midges', { x0: 420, x1: 700, y0: 280, y1: 460 }, 18, { rho: 1.2, color: C.charcoal, size: 1.6 });
   p.layer('fore', { rho: 1.45 });
   grassTufts(p, { x0: -820, x1: 820, y0: 560, y1: 820 }, 70, [C.leaf, C.moss, C.grass], 'eg-grass', 28);
