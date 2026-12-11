@@ -254,24 +254,8 @@ function draw(p: Painter): void {
   p.glaze(ellipse(590, 502, 82, 14, 20), C.indigo, 0.18);
   p.layer('khwarizmi', {
     rho: 1.2,
-    sprite: {
-      src: '/assets/sprites/bagdad_khwarizmi_10.jpg',
-      cols: 5,
-      rows: 2,
-      anchor: [590, 504],
-      height: 410,
-      frames: [
-        { index: 0, dur: 0.62 },
-        { index: 2, dur: 0.66 },
-        { index: 3, dur: 0.8 },
-        { index: 4, dur: 0.66 },
-        { index: 6, dur: 0.62 },
-        { index: 7, dur: 0.68 },
-        { index: 8, dur: 0.7 },
-      ],
-      pokeFrame: { index: 3 },
-    },
-    anim: { pivot: [590, 504], rot: [0.008, 4.9, 0.3], group: 'khwarizmi' },
+    sprite: { sheet: 'bagdad_khwarizmi', anchor: [590, 504], height: 410, rest: 5, beats: [4, 8, 2], poke: 8, seated: true },
+    anim: { pivot: [590, 504], group: 'khwarizmi' },
   });
   p.hot('khwarizmi', rect(460, 85, 260, 425));
 

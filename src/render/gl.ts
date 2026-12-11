@@ -7,6 +7,7 @@
 import type { Pt } from '../engine/geom';
 import type { Box } from '../engine/painter';
 import type { Affine } from './camera';
+import { TOOTH, toothField } from './stroke/renderer';
 
 const NOISE = `
 float h21(vec2 p) {
@@ -95,10 +96,12 @@ void main() {
   vec2 fc = gl_FragCoord.xy / 26.0;
   vec2 bo = vec2(n2(fc + uBoilK * 7.13), n2(fc + vec2(19.7, 3.1) + uBoilK * 5.77)) * uBoil * uUnitsPerPx;
   // wind on whatever the scene marked as swaying
+  // same breeze as the stroke shader, at three quarters of the old pace
   float w = ax.g * uWind;
+  float wt = uTime * 0.75;
   vec2 wd = w * 5.0 * vec2(
-    sin(uTime * 0.55 + p.x * 0.006 + p.y * 0.003) + 0.45 * sin(uTime * 1.27 + p.x * 0.013 - p.y * 0.004) + 0.25 * n2(p * 0.004 + uTime * 0.21),
-    0.3 * sin(uTime * 0.8 + p.x * 0.01) + 0.15 * n2(p * 0.005 - uTime * 0.17));
+    sin(wt * 0.55 + p.x * 0.006 + p.y * 0.003) + 0.45 * sin(wt * 1.27 + p.x * 0.013 - p.y * 0.004) + 0.25 * n2(p * 0.004 + wt * 0.21),
+    0.3 * sin(wt * 0.8 + p.x * 0.01) + 0.15 * n2(p * 0.005 - wt * 0.17));
   vec2 q = p - bo - wd;
   vec2 uv = (q - uCrop.xy) / (uCrop.zw - uCrop.xy);
   if (uClamp < 0.5 && (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0)) discard;
@@ -155,64 +158,167 @@ void main() {
 const SPRITE_VS = `#version 300 es
 precision highp float;
 layout(location=0) in vec2 a_uv;
-uniform vec4 uQuad;
-uniform vec4 uUv;
+/** The rectangle both poses fit in, in scene units. */
+uniform vec4 uBounds;
 uniform vec3 uAff;
 uniform vec2 uScreen;
 uniform vec4 uAnim;
 uniform vec2 uMove;
+/** Floor point, height of the character, breath (a share of the height). */
+uniform vec4 uIdle;
+/** Weight shift: a shear that grows from the feet. */
+uniform float uLean;
 out vec2 v_p;
-out vec2 v_uv;
 void main() {
-  vec2 p = mix(uQuad.xy, uQuad.zw, a_uv);
+  vec2 p = mix(uBounds.xy, uBounds.zw, a_uv);
   v_p = p;
-  v_uv = mix(uUv.xy, uUv.zw, a_uv);
+  float h = clamp((uIdle.y - p.y) / max(1.0, uIdle.z), 0.0, 1.4);
+  vec2 q = p;
+  // breathing: the body above the hips stretches a little with the feet held, the head rides on it
+  q.y = uIdle.y - (uIdle.y - p.y) * (1.0 + uIdle.w * smoothstep(0.18, 0.78, h));
+  // and the chest fills out a touch
+  float chest = uIdle.w * 0.5 * exp(-pow((h - 0.6) / 0.17, 2.0));
+  q.x = uIdle.x + (p.x - uIdle.x) * (1.0 + chest);
+  q.x += uLean * (uIdle.y - p.y) * smoothstep(0.0, 1.0, h);
   float c = cos(uAnim.z);
   float s = sin(uAnim.z);
-  vec2 d = p - uAnim.xy;
-  vec2 q = vec2(c * d.x - s * d.y, s * d.x + c * d.y) + uAnim.xy + uMove;
-  vec2 sp = uAff.x * q + uAff.yz;
+  vec2 d = q - uAnim.xy;
+  vec2 r = vec2(c * d.x - s * d.y, s * d.x + c * d.y) + uAnim.xy + uMove;
+  vec2 sp = uAff.x * r + uAff.yz;
   gl_Position = vec4(sp.x / uScreen.x * 2.0 - 1.0, 1.0 - sp.y / uScreen.y * 2.0, 0.0, 1.0);
 }
 `;
 
+/**
+ * An illustrated character, made to sit in the crayon drawing: edges and ink lines
+ * kept crisp however much the picture is enlarged, the paper's tooth showing through
+ * the lighter wax, the drawing's own colour grade, air and light. A change of pose is
+ * redrawn in crayon strokes: the new pose comes in stroke by stroke over the old.
+ */
 const SPRITE_FS = `#version 300 es
 precision highp float;
 in vec2 v_p;
-in vec2 v_uv;
 uniform sampler2D uTex;
-uniform vec4 uUvBounds;
-uniform vec4 uQuad;
+uniform sampler2D uTooth;
+uniform vec4 uQuadA;
+uniform vec4 uUvA;
+uniform vec4 uQuadB;
+uniform vec4 uUvB;
+uniform float uMix;
+uniform float uReveal;
 uniform float uFade;
+uniform float uSoft;
+uniform float uSharp;
+uniform float uSeed;
 uniform float uBoilK;
 uniform float uBoil;
 uniform float uUnitsPerPx;
+uniform float uGrainPx;
 uniform vec4 uHaze;
 uniform vec3 uLightDir;
+/** Colour grade of the drawing: tint, amount; and saturation. */
+uniform vec4 uGrade;
+uniform float uSat;
+uniform vec3 uPaper;
 out vec4 frag;
 ${NOISE}
+
+vec4 pose(vec4 quad, vec4 uvr, vec2 p) {
+  vec2 t = (p - quad.xy) / max(vec2(1e-3), quad.zw - quad.xy);
+  if (t.x < 0.0 || t.y < 0.0 || t.x > 1.0 || t.y > 1.0) return vec4(0.0);
+  vec2 uv = mix(uvr.xy, uvr.zw, t);
+  float bias = uSoft * 3.5;
+  vec4 c = texture(uTex, uv, bias);
+  if (uSharp > 0.001) {
+    // an enlarged picture goes soft: give back some of its bite
+    vec2 ts = 1.0 / vec2(textureSize(uTex, 0));
+    vec4 bl = 0.25 * (texture(uTex, uv + vec2(ts.x, 0.0), bias) + texture(uTex, uv - vec2(ts.x, 0.0), bias) +
+                      texture(uTex, uv + vec2(0.0, ts.y), bias) + texture(uTex, uv - vec2(0.0, ts.y), bias));
+    c = clamp(c + (c - bl) * uSharp, 0.0, 1.0);
+    c.rgb = min(c.rgb, vec3(c.a));
+  }
+  return c;
+}
+
+/** Long crayon strokes laid at a slant, about w units wide: 0..1. */
+float strokes(vec2 p, float seed, float w) {
+  float a = 0.55 + seed * 0.8;
+  float c = cos(a);
+  float s = sin(a);
+  vec2 r = vec2(c * p.x - s * p.y, s * p.x + c * p.y);
+  float n = 0.62 * n2(vec2(r.x / 64.0, r.y / w) + seed * 13.1) + 0.38 * n2(vec2(r.x / 21.0, r.y / (w * 0.48)) + seed * 7.7);
+  return 0.5 + 0.5 * n;
+}
+
+float toothAt(vec2 p) {
+  float lod = log2(max(1e-6, uUnitsPerPx * uGrainPx));
+  float o = floor(lod);
+  float fr = smoothstep(0.0, 1.0, lod - o);
+  float s0 = exp2(o) * 512.0;
+  float a = texture(uTooth, p / s0 + vec2(0.31, 0.77)).r;
+  float b = texture(uTooth, p / (s0 * 2.0) + vec2(0.68, 0.14)).r;
+  return mix(a, b, fr);
+}
+
 void main() {
   if (uFade <= 0.004) discard;
-  // Subtle hand-drawn line boil clamped safely inside this sprite cell
-  vec2 fc = gl_FragCoord.xy / 28.0;
-  vec2 bo = vec2(n2(fc + uBoilK * 7.13), n2(fc + vec2(19.7, 3.1) + uBoilK * 5.77)) * (uBoil * 0.42 * uUnitsPerPx);
-  vec2 quadSpan = max(vec2(1.0), uQuad.zw - uQuad.xy);
-  vec2 uvSpan = max(vec2(1e-5), uUvBounds.zw - uUvBounds.xy);
-  vec2 uv = clamp(v_uv - (bo / quadSpan) * uvSpan, uUvBounds.xy, uUvBounds.zw);
-  vec4 c = texture(uTex, uv);
-  if (c.a < 0.01) discard;
-
-  // Harmonize the illustrated sprite with the drawing's paper tooth and directional light
-  float tooth = n2(v_p * 0.65) * 0.5 + 0.5;
-  vec2 rel = (v_p - 0.5 * (uQuad.xy + uQuad.zw)) / max(1.0, 0.5 * length(quadSpan));
-  float lightGrad = clamp(0.5 - 0.45 * dot(rel, normalize(uLightDir.xy + vec2(1e-4))), 0.0, 1.0);
-  float tone = mix(0.955, 1.03, lightGrad) * mix(0.972, 1.028, tooth);
-  // Gently warm the sprite cream highlights to sit naturally inside the sunlit paper palette
-  c.rgb *= vec3(1.005, 0.996, 0.978) * tone;
-  if (uHaze.a > 0.001) {
-    c.rgb = mix(c.rgb, uHaze.rgb * c.a, uHaze.a);
+  // the lines boil like the rest of the drawing, held poses in turn, in the character's own units
+  vec2 pb = v_p + vec2(n2(v_p * 0.045 + uBoilK * 7.13), n2(v_p * 0.045 + vec2(19.7, 3.1) + uBoilK * 5.77)) * (uBoil * 0.6 * uUnitsPerPx);
+  vec4 c = pose(uQuadA, uUvA, pb);
+  if (uMix > 0.001) {
+    vec4 cb = pose(uQuadB, uUvB, pb);
+    // the new pose is drawn over the old one in broad hatching, from the head down,
+    // with a little plain dissolve so no frame of it looks torn
+    float hy = clamp((v_p.y - uQuadB.y) / max(1.0, uQuadB.w - uQuadB.y), 0.0, 1.0);
+    float v = 0.55 * strokes(v_p, uSeed, 12.0) + 0.45 * hy;
+    float m = uMix * 1.24 - 0.12;
+    float k = smoothstep(v - 0.1, v + 0.04, m);
+    k = mix(k, smoothstep(0.0, 1.0, uMix), 0.3);
+    c = mix(c, cb, k);
   }
-  frag = c * uFade;
+  if (uReveal < 0.999) {
+    float v = strokes(v_p, uSeed + 0.37, 5.0);
+    c *= smoothstep(v - 0.05, v + 0.015, uReveal * 1.12 - 0.06);
+  }
+  if (c.a < 0.004) discard;
+
+  // the edge of the figure stays sharp at any size, and a little ragged, like wax
+  float a = c.a;
+  float th = 0.5 + 0.09 * n2(v_p * 0.42 + uSeed * 31.0);
+  float fw = max(fwidth(a), 0.03);
+  float a2 = smoothstep(th - fw, th + fw, a);
+  vec3 un = c.rgb / max(a, 1e-3);
+
+  // ink lines: dark strokes are kept dark and clean, not smeared grey
+  float lum = dot(un, vec3(0.299, 0.587, 0.114));
+  float fl = max(fwidth(lum), 0.02);
+  float ink = 1.0 - smoothstep(0.26 - fl, 0.34 + fl, lum);
+  un = mix(un, un * 0.82, ink * 0.5);
+
+  // wax on paper: the tooth catches the lighter colour and lets the paper through
+  float tt = toothAt(v_p);
+  float light = smoothstep(0.42, 0.92, lum);
+  un = mix(un, uPaper, (1.0 - smoothstep(0.2, 0.62, tt)) * 0.28 * light);
+  un *= mix(0.955, 1.04, tt);
+
+  // the drawing's grade, as every crayon of it has
+  float L = dot(un, vec3(0.299, 0.587, 0.114));
+  un = L + (un - L) * uSat;
+  float LT = max(1e-3, dot(uGrade.rgb, vec3(0.299, 0.587, 0.114)));
+  un += (uGrade.rgb * (L / LT) - un) * uGrade.a;
+
+  // its light, from the side the drawing is lit from
+  vec2 mid = 0.5 * (uQuadA.xy + uQuadA.zw);
+  vec2 rel = (v_p - mid) / max(1.0, 0.5 * length(uQuadA.zw - uQuadA.xy));
+  float lg = clamp(0.5 - 0.45 * dot(rel, normalize(uLightDir.xy + vec2(1e-4))), 0.0, 1.0);
+  un *= mix(0.95, 1.035, lg);
+  if (uHaze.a > 0.001) {
+    float l2 = dot(un, vec3(0.299, 0.587, 0.114));
+    un = mix(un, vec3(l2), uHaze.a * 0.45);
+    un = mix(un, uHaze.rgb, uHaze.a);
+  }
+  un = clamp(un, 0.0, 1.0);
+  frag = vec4(un * a2, a2) * uFade;
 }
 `;
 
@@ -410,14 +516,33 @@ export interface LayerDraw {
 
 export interface SpriteDraw {
   tex: GLTex;
-  quad: Box;
-  uv: [number, number, number, number];
+  /** The pose shown, and the pose being redrawn over it: where each lands, and its part of the atlas. */
+  quadA: Box;
+  uvA: [number, number, number, number];
+  quadB: Box;
+  uvB: [number, number, number, number];
+  /** How far the change from pose a to pose b has been redrawn (0..1). */
+  mix: number;
+  /** How much of the character has been drawn in (0..1). */
+  reveal: number;
   aff: Affine;
   pivot: Pt;
   angle: number;
   move: Pt;
+  /** Floor point and height in scene units, breath (share of the height) and lean (shear). */
+  foot: Pt;
+  height: number;
+  breath: number;
+  lean: number;
   fade: number;
+  /** Device pixels per atlas pixel: how much the picture is enlarged. */
+  enlarge: number;
   haze?: [number, number, number, number];
+  soft?: number;
+  /** The drawing's grade: tint (0..1), amount and saturation. */
+  grade?: { tint: [number, number, number]; amount: number; sat: number } | null;
+  paper: [number, number, number];
+  seed: number;
 }
 
 export function compile(gl: WebGL2RenderingContext, vs: string, fs: string): WebGLProgram {
@@ -615,6 +740,13 @@ export class GLCompositor {
   private su: Record<string, WebGLUniformLocation | null>;
   private fu: Record<string, WebGLUniformLocation | null>;
   private quad: WebGLVertexArrayObject;
+  private grid: { vao: WebGLVertexArrayObject; count: number };
+  /** Paper tooth for sprites: the stroke engine's when there is one, else made here on first use. */
+  tooth: WebGLTexture | null = null;
+  /** Device pixels per texel of paper tooth. */
+  grainPx = 1.25;
+  /** Pose of the line boil, shared with the stroke engine. */
+  spriteBoilK = 0;
   W = 1;
   H = 1;
   time = 0;
@@ -631,7 +763,8 @@ export class GLCompositor {
     this.spriteProg = compile(gl, SPRITE_VS, SPRITE_FS);
     this.flatProg = compile(gl, FLAT_VS, FLAT_FS);
     this.lu = uniforms(gl, this.layerProg, ['uCrop', 'uAff', 'uScreen', 'uAnim', 'uMove', 'uTex', 'uAux', 'uAuxCrop', 'uHasAux', 'uReveal', 'uFade', 'uTime', 'uBoilK', 'uBoil', 'uUnitsPerPx', 'uWind', 'uFlick', 'uQuad', 'uClamp', 'uLightDir']);
-    this.su = uniforms(gl, this.spriteProg, ['uQuad', 'uUv', 'uUvBounds', 'uAff', 'uScreen', 'uAnim', 'uMove', 'uTex', 'uFade', 'uBoilK', 'uBoil', 'uUnitsPerPx', 'uHaze', 'uLightDir']);
+    this.su = uniforms(gl, this.spriteProg, ['uBounds', 'uAff', 'uScreen', 'uAnim', 'uMove', 'uIdle', 'uLean', 'uTex', 'uTooth', 'uQuadA', 'uUvA', 'uQuadB', 'uUvB', 'uMix', 'uReveal', 'uFade', 'uSoft', 'uSharp', 'uSeed', 'uBoilK', 'uBoil', 'uUnitsPerPx', 'uGrainPx', 'uHaze', 'uLightDir', 'uGrade', 'uSat', 'uPaper']);
+    this.grid = spriteGrid(gl);
     this.fu = uniforms(gl, this.flatProg, ['uAff', 'uScreen', 'uColor']);
     this.filmProg = compile(gl, FILM_VS, FILM_FS);
     this.filmU = uniforms(gl, this.filmProg, ['uScene', 'uSize', 'uFrame', 'uGrain', 'uPx']);
@@ -908,26 +1041,86 @@ export class GLCompositor {
   sprite(d: SpriteDraw): void {
     const gl = this.gl;
     const u = this.su;
+    if (!this.tooth) this.tooth = makeToothTexture(gl);
     gl.useProgram(this.spriteProg);
-    gl.uniform4f(u.uQuad, d.quad.x0, d.quad.y0, d.quad.x1, d.quad.y1);
-    gl.uniform4f(u.uUv, d.uv[0], d.uv[1], d.uv[2], d.uv[3]);
-    gl.uniform4f(u.uUvBounds, Math.min(d.uv[0], d.uv[2]), Math.min(d.uv[1], d.uv[3]), Math.max(d.uv[0], d.uv[2]), Math.max(d.uv[1], d.uv[3]));
+    const a = d.quadA;
+    const b = d.mix > 0.001 ? d.quadB : d.quadA;
+    gl.uniform4f(u.uBounds, Math.min(a.x0, b.x0), Math.min(a.y0, b.y0), Math.max(a.x1, b.x1), Math.max(a.y1, b.y1));
+    gl.uniform4f(u.uQuadA, a.x0, a.y0, a.x1, a.y1);
+    gl.uniform4f(u.uUvA, d.uvA[0], d.uvA[1], d.uvA[2], d.uvA[3]);
+    gl.uniform4f(u.uQuadB, d.quadB.x0, d.quadB.y0, d.quadB.x1, d.quadB.y1);
+    gl.uniform4f(u.uUvB, d.uvB[0], d.uvB[1], d.uvB[2], d.uvB[3]);
+    gl.uniform1f(u.uMix, d.mix);
+    gl.uniform1f(u.uReveal, d.reveal);
     gl.uniform3f(u.uAff, d.aff.s, d.aff.tx, d.aff.ty);
     gl.uniform2f(u.uScreen, this.W, this.H);
     gl.uniform4f(u.uAnim, d.pivot[0], d.pivot[1], d.angle, 0);
     gl.uniform2f(u.uMove, d.move[0], d.move[1]);
+    gl.uniform4f(u.uIdle, d.foot[0], d.foot[1], d.height, d.breath);
+    gl.uniform1f(u.uLean, d.lean);
     gl.uniform1f(u.uFade, d.fade);
-    gl.uniform1f(u.uBoilK, this.boilK);
+    const soft = d.soft ?? 0;
+    gl.uniform1f(u.uSoft, soft);
+    gl.uniform1f(u.uSharp, Math.min(0.9, Math.max(0, (d.enlarge - 1.1) * 0.45)) * (1 - soft));
+    gl.uniform1f(u.uSeed, d.seed);
+    gl.uniform1f(u.uBoilK, this.spriteBoilK);
     gl.uniform1f(u.uBoil, this.boil);
     gl.uniform1f(u.uUnitsPerPx, 1 / d.aff.s);
+    gl.uniform1f(u.uGrainPx, this.grainPx);
     const hz = d.haze;
     gl.uniform4f(u.uHaze, hz ? hz[0] : 0, hz ? hz[1] : 0, hz ? hz[2] : 0, hz ? hz[3] : 0);
     gl.uniform3f(u.uLightDir, this.lightDir[0], this.lightDir[1], this.lightDir[2]);
+    const g = d.grade;
+    gl.uniform4f(u.uGrade, g ? g.tint[0] : 1, g ? g.tint[1] : 1, g ? g.tint[2] : 1, g ? g.amount : 0);
+    gl.uniform1f(u.uSat, g ? g.sat : 1);
+    gl.uniform3f(u.uPaper, d.paper[0], d.paper[1], d.paper[2]);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, d.tex.tex);
     gl.uniform1i(u.uTex, 0);
-    gl.bindVertexArray(this.quad);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.tooth);
+    gl.uniform1i(u.uTooth, 1);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindVertexArray(this.grid.vao);
+    gl.drawArrays(gl.TRIANGLES, 0, this.grid.count);
     gl.bindVertexArray(null);
   }
+
+}
+
+/** A grid of small triangles over the unit square, so a sprite can bend as it breathes. */
+function spriteGrid(gl: WebGL2RenderingContext, nx = 6, ny = 24): { vao: WebGLVertexArrayObject; count: number } {
+  const v: number[] = [];
+  for (let j = 0; j < ny; j++) {
+    for (let i = 0; i < nx; i++) {
+      const x0 = i / nx;
+      const x1 = (i + 1) / nx;
+      const y0 = j / ny;
+      const y1 = (j + 1) / ny;
+      v.push(x0, y0, x1, y0, x0, y1, x1, y0, x1, y1, x0, y1);
+    }
+  }
+  const vao = gl.createVertexArray()!;
+  gl.bindVertexArray(vao);
+  const buf = gl.createBuffer()!;
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  gl.bindVertexArray(null);
+  return { vao, count: v.length / 2 };
+}
+
+/** The paper tooth of the stroke engine, for when the raster engine draws sprites alone. */
+function makeToothTexture(gl: WebGL2RenderingContext): WebGLTexture {
+  const tex = gl.createTexture()!;
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, TOOTH, TOOTH, 0, gl.RGBA, gl.UNSIGNED_BYTE, toothField());
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+  return tex;
 }

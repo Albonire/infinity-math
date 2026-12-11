@@ -12,6 +12,7 @@ import {
   APRON,
   DIAG,
   EDGE,
+  PAD,
   baseAffine,
   bowOffset,
   childAffine,
@@ -20,6 +21,8 @@ import {
   driftFor,
   stepSeconds,
   fixedPoint,
+  lookOffset,
+  narrowness,
   layerAffine,
   parentAffine,
   pixelsPerUnit,
@@ -107,6 +110,40 @@ test('the fixed point stays put on screen while zooming, but for the bow of the 
       assert.ok(Math.hypot(bx, by) <= 0.05 * Math.min(w, h) + 1e-9);
     }
   }
+});
+
+test('narrow screens slide the view toward the people; 16:9 and wider are untouched', () => {
+  assert.equal(narrowness(1600, 900), 0);
+  assert.equal(narrowness(1280, 720), 0);
+  assert.equal(narrowness(2560, 1080), 0);
+  close(narrowness(360, 800), 1, 1e-9);
+  assert.ok(narrowness(390, 844) > 0.95);
+  assert.ok(narrowness(1024, 768) > 0 && narrowness(1024, 768) < 0.2);
+  for (const link of LINKS) {
+    // no speed at either end of the step, so the hand-over does not jolt
+    const d0 = lookOffset(360, 800, 1e-4, link) - lookOffset(360, 800, 0, link);
+    const d1 = lookOffset(360, 800, 1, link) - lookOffset(360, 800, 1 - 1e-4, link);
+    assert.ok(Math.abs(d0) < 1e-3 && Math.abs(d1) < 1e-3);
+  }
+});
+
+test('the narrow-screen framing keeps the view inside the portal it grew from', () => {
+  const sc = pixelsPerUnit(360, 800);
+  const hw = 180 / sc;
+  const hh = 400 / sc;
+  SCENES.forEach((scene, j) => {
+    const L = ERAS[j].look ?? 0;
+    // the drawing itself is painted this far: the view must not reach past it
+    assert.ok(hw + Math.abs(L) <= PAD - 20, `${scene.id}: look ${L} shows past the drawing`);
+    // at the end of the step before, the view sits inside that drawing's portal
+    const i = (j - 1 + SCENES.length) % SCENES.length;
+    const { px, py, k } = LINKS[i];
+    for (let t = 0; t <= 1; t += 1 / 64) {
+      for (const [x, y] of [[-hw + 2 * hw * t, -hh], [-hw + 2 * hw * t, hh], [-hw, -hh + 2 * hh * t], [hw, -hh + 2 * hh * t]]) {
+        assert.ok(inside(SCENES[i].hole, px + (x + L) / k, py + y / k), `${scene.id}: look ${L} would show ${SCENES[i].id} around the portal`);
+      }
+    }
+  });
 });
 
 test('the view never spans more than DIAG units on the diagonal or EDGE on the long side', () => {

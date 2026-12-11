@@ -180,26 +180,8 @@ function draw(p: Painter): void {
   p.glaze(ellipse(-275, 516, 46, 8, 16), C.umber, 0.16);
   p.layer('astro', {
     rho: 1.2,
-    sprite: {
-      src: '/assets/sprites/hoy_astro_10.jpg',
-      cols: 5,
-      rows: 2,
-      anchor: [-275, 520],
-      height: 365,
-      frames: [
-        { index: 0, dur: 0.62 },
-        { index: 1, dur: 0.56 },
-        { index: 2, dur: 0.68 },
-        { index: 3, dur: 0.72 },
-        { index: 4, dur: 0.6 },
-        { index: 6, dur: 0.64 },
-        { index: 7, dur: 0.58 },
-        { index: 8, dur: 0.66 },
-        { index: 9, dur: 0.54 },
-      ],
-      pokeFrame: { index: 3 },
-    },
-    anim: { pivot: [-275, 520], rot: [0.009, 4.4, 0.4], group: 'astro' },
+    sprite: { sheet: 'hoy_astro', anchor: [-275, 520], height: 365, rest: 2, beats: [3, 4, 8], poke: 3 },
+    anim: { pivot: [-275, 520], group: 'astro' },
   });
   p.hot('astro', rect(-380, 150, 210, 380));
   p.layer('near');
@@ -212,23 +194,8 @@ function draw(p: Painter): void {
   p.glaze(ellipse(630, 532, 82, 14, 20), C.indigo, 0.18);
   p.layer('coder', {
     rho: 1.2,
-    sprite: {
-      src: '/assets/sprites/hoy_coder_10.jpg',
-      cols: 5,
-      rows: 2,
-      anchor: [646, 534],
-      height: 368,
-      frames: [
-        { index: 2, flipX: true, dur: 0.68 },
-        { index: 3, flipX: true, dur: 0.72 },
-        { index: 5, flipX: true, dur: 0.64 },
-        { index: 6, flipX: true, dur: 0.62 },
-        { index: 8, flipX: true, dur: 0.7 },
-        { index: 9, flipX: true, dur: 0.62 },
-      ],
-      pokeFrame: { index: 5, flipX: true },
-    },
-    anim: { pivot: [630, 534], rot: [0.008, 4.8, 0.2], group: 'coder' },
+    sprite: { sheet: 'hoy_coder', anchor: [646, 534], height: 368, rest: 9, beats: [5, 2, 3], poke: 5, flip: true, seated: true },
+    anim: { pivot: [630, 534], group: 'coder' },
   });
   p.hot('coder', rect(500, 120, 260, 420));
   p.layer('near');
@@ -236,27 +203,8 @@ function draw(p: Painter): void {
   p.glaze(ellipse(60, 526, 54, 9, 18), C.umber, 0.16);
   p.layer('friend', {
     rho: 1.2,
-    sprite: {
-      src: '/assets/sprites/hoy_friend_10.jpg',
-      cols: 5,
-      rows: 2,
-      anchor: [60, 530],
-      height: 445,
-      frames: [
-        { index: 0, dur: 0.64 },
-        { index: 1, dur: 0.72 },
-        { index: 2, dur: 0.6 },
-        { index: 3, dur: 0.74 },
-        { index: 4, dur: 0.62 },
-        { index: 5, dur: 0.66 },
-        { index: 6, dur: 0.58 },
-        { index: 7, dur: 0.68 },
-        { index: 8, dur: 0.6 },
-        { index: 9, dur: 0.54 },
-      ],
-      pokeFrame: { index: 1 },
-    },
-    anim: { pivot: [60, 530], rot: [0.008, 4.6, 0.5], group: 'friend' },
+    sprite: { sheet: 'hoy_friend', anchor: [60, 530], height: 445, rest: 9, beats: [3, 0, 4], poke: 7 },
+    anim: { pivot: [60, 530], group: 'friend' },
   });
   p.hot('friend', rect(-65, 80, 250, 455));
   p.layer('cat', { rho: 1.2, anim: { pivot: [-40, 600], rot: [0.03, 3.4, 0] } });

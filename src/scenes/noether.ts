@@ -136,24 +136,8 @@ function draw(p: Painter): void {
   p.glaze(ellipse(151, 498, 56, 9, 18), C.umber, 0.18);
   p.layer('noether', {
     rho: 1.2,
-    sprite: {
-      src: '/assets/sprites/noether_10.jpg',
-      cols: 5,
-      rows: 2,
-      anchor: [151, 502],
-      height: 455,
-      frames: [
-        { index: 0, flipX: true, dur: 0.66 },
-        { index: 1, flipX: true, dur: 0.72 },
-        { index: 2, flipX: true, dur: 0.68 },
-        { index: 4, dur: 0.64 },
-        { index: 7, dur: 0.66 },
-        { index: 8, dur: 0.74 },
-        { index: 9, dur: 0.68 },
-      ],
-      pokeFrame: { index: 8 },
-    },
-    anim: { pivot: [151, 502], rot: [0.009, 4.6, 0.1], group: 'noether' },
+    sprite: { sheet: 'noether', anchor: [151, 502], height: 455, rest: 0, beats: [1, 5, 8], poke: 2 },
+    anim: { pivot: [151, 502], group: 'noether' },
   });
   p.hot('noether', rect(26, 40, 250, 470));
 

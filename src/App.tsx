@@ -1,6 +1,7 @@
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react';
 import { ERAS } from './data/eras';
 import { ZoomView } from './render/ZoomView';
+import { CrayonIcon, PaperScrap, ScribbleRing, Underline } from './ui/crayon';
 import { InkFilters, Lettered } from './ui/hand';
 
 /** Wheel distance (in CSS pixels) that moves one drawing. */
@@ -11,6 +12,8 @@ const WHEEL_MAX = 0.35;
 const DRAG_PER_DRAWING = 250;
 /** Quiet time (ms) after which the controls step back while the journey plays. */
 const IDLE_AFTER = 2600;
+/** How long the story sheet takes to be put away: a little longer than .story.leaving (300 ms) in the CSS. */
+const SHEET_OUT = 360;
 
 interface Params {
   era: number;
@@ -58,7 +61,31 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [paused, setPaused] = useState(initial.paused || prefersReducedMotion());
   const [story, setStory] = useState<number | null>(null);
+  // the sheet is put away before it is taken off the page
+  const [leaving, setLeaving] = useState(false);
   const storyOpen = story !== null;
+  const closeStory = useCallback(() => setLeaving(true), []);
+  useEffect(() => {
+    if (!leaving) return;
+    const id = window.setTimeout(
+      () => {
+        setStory(null);
+        setLeaving(false);
+      },
+      prefersReducedMotion() ? 0 : SHEET_OUT
+    );
+    return () => window.clearTimeout(id);
+  }, [leaving]);
+  // the button that opened the sheet gets the focus back when it goes
+  const tagRef = useRef<HTMLButtonElement>(null);
+  const hadStory = useRef(false);
+  useEffect(() => {
+    if (storyOpen) hadStory.current = true;
+    else if (hadStory.current) {
+      hadStory.current = false;
+      tagRef.current?.focus();
+    }
+  }, [storyOpen]);
   // the first drawing has not been seen yet: the title stands on the bare paper meanwhile
   const [opening, setOpening] = useState(true);
   const [idle, setIdle] = useState(false);
@@ -202,11 +229,11 @@ export default function App() {
   useEffect(() => {
     if (!storyOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setStory(null);
+      if (e.key === 'Escape') closeStory();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [storyOpen]);
+  }, [storyOpen, closeStory]);
 
   // keep the URL in step so a drawing can be shared
   useEffect(() => {
@@ -250,6 +277,7 @@ export default function App() {
 
       {loading && !opening && (
         <div className="loading" role="status">
+          <ScribbleRing seed={5} className="loop" />
           dibujando…
         </div>
       )}
@@ -261,7 +289,9 @@ export default function App() {
 
       <footer className="dock">
         <div className="dock-row">
+          <PaperScrap seed={2} ratio={11} height={48} />
           <button
+            ref={tagRef}
             type="button"
             className="tag"
             onClick={() => setStory(era)}
@@ -270,21 +300,30 @@ export default function App() {
           >
             <span className="when">{current.when}</span>
             <Lettered className="title" text={current.title} key={current.id} />
-            <span className="more">Historia</span>
+            <span className="more">
+              Historia
+              <Underline seed={4} />
+            </span>
           </button>
           <div className="controls">
-            <button type="button" onClick={() => viewRef.current?.step(-1)} aria-label="Dibujo anterior">
-              ‹
+            <button type="button" onClick={() => viewRef.current?.step(-1)} aria-label="Dibujo anterior" title="Dibujo anterior">
+              <CrayonIcon name="prev" />
             </button>
-            <button type="button" onClick={togglePause} aria-pressed={paused}>
-              {paused ? 'Seguir' : 'Pausar'}
+            <button type="button" className="play" onClick={togglePause} aria-label={paused ? 'Seguir el viaje' : 'Pausar el viaje'} title={paused ? 'Seguir' : 'Pausar'}>
+              <CrayonIcon name={paused ? 'play' : 'pause'} />
+              <span className="play-label" aria-hidden="true">
+                {paused ? 'Seguir' : 'Pausar'}
+              </span>
             </button>
-            <button type="button" onClick={() => viewRef.current?.step(1)} aria-label="Dibujo siguiente">
-              ›
+            <button type="button" onClick={() => viewRef.current?.step(1)} aria-label="Dibujo siguiente" title="Dibujo siguiente">
+              <CrayonIcon name="next" />
             </button>
           </div>
         </div>
         <nav className="timeline" aria-label="Épocas">
+          <svg className="timeline-line" viewBox="0 0 200 6" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+            <path d="M1 3.2 C 40 2.2, 80 4.1, 120 3 S 180 2.4, 199 3.4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" vectorEffect="non-scaling-stroke" filter="url(#crayon-line)" />
+          </svg>
           {ERAS.map((e, i) => (
             <button
               key={e.id}
@@ -295,29 +334,35 @@ export default function App() {
               aria-current={i === era ? 'step' : undefined}
               title={`${e.when} · ${e.title}`}
               onClick={() => viewRef.current?.goTo(i)}
-            />
+            >
+              {i === era && <ScribbleRing seed={i + 1} key={e.id} />}
+            </button>
           ))}
         </nav>
       </footer>
 
       {story !== null && (
-        <div className="scrim" onClick={() => setStory(null)}>
+        <div className={leaving ? 'scrim leaving' : 'scrim'} onClick={closeStory}>
           <section
-            className="story"
+            className={leaving ? 'story leaving' : 'story'}
             role="dialog"
             aria-modal="true"
             aria-labelledby="story-title"
             onClick={(e) => e.stopPropagation()}
           >
-            <p className="when">{ERAS[story].when}</p>
-            <Lettered as="h2" id="story-title" text={ERAS[story].title} />
-            <p>{ERAS[story].story}</p>
-            <p className="people">
-              <strong>En el dibujo:</strong> {ERAS[story].people}
-            </p>
-            <button type="button" className="close" autoFocus onClick={() => setStory(null)}>
-              Cerrar
-            </button>
+            <PaperScrap seed={story + 7} ratio={1.4} height={400} tooth={3.2} />
+            <div className="story-body">
+              <p className="when">{ERAS[story].when}</p>
+              <Lettered as="h2" id="story-title" text={ERAS[story].title} />
+              <p>{ERAS[story].story}</p>
+              <p className="people">
+                <strong>En el dibujo:</strong> {ERAS[story].people}
+              </p>
+              <button type="button" className="close" autoFocus onClick={closeStory}>
+                <CrayonIcon name="close" size={18} />
+                Cerrar
+              </button>
+            </div>
           </section>
         </div>
       )}

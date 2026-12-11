@@ -195,22 +195,8 @@ function draw(p: Painter): void {
   p.outline(chairSeat, { w: 1.8, p: 0.82 });
   p.layer('newton', {
     rho: 1.2,
-    sprite: {
-      src: '/assets/sprites/newton_10.jpg',
-      cols: 5,
-      rows: 2,
-      anchor: [478, 494],
-      height: 425,
-      frames: [
-        { index: 1, dur: 0.68 },
-        { index: 2, dur: 0.74 },
-        { index: 6, dur: 0.66 },
-        { index: 7, dur: 0.7 },
-        { index: 9, dur: 0.64 },
-      ],
-      pokeFrame: { index: 2 },
-    },
-    anim: { pivot: [478, 494], rot: [0.008, 4.8, 0.15], group: 'newton' },
+    sprite: { sheet: 'newton', anchor: [478, 494], height: 425, rest: 1, beats: [5, 2, 8], poke: 3, seated: true },
+    anim: { pivot: [478, 494], group: 'newton' },
   });
   p.hot('newton', rect(348, 60, 260, 440));
   p.layer('near');

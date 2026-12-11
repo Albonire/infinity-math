@@ -308,27 +308,8 @@ function draw(p: Painter): void {
   p.glaze(ellipse(445, 342, 108, 20, 22), C.umber, 0.2);
   p.layer('liuhui', {
     rho: 1.2,
-    sprite: {
-      src: '/assets/sprites/wei_liuhui_10.jpg',
-      cols: 5,
-      rows: 2,
-      anchor: [445, 345],
-      height: 315,
-      frames: [
-        { index: 0, flipX: true, dur: 0.62 },
-        { index: 1, flipX: true, dur: 0.54 },
-        { index: 2, flipX: true, dur: 0.58 },
-        { index: 3, dur: 0.72 },
-        { index: 4, dur: 0.68 },
-        { index: 5, flipX: true, dur: 0.62 },
-        { index: 6, flipX: true, dur: 0.56 },
-        { index: 7, flipX: true, dur: 0.68 },
-        { index: 8, flipX: true, dur: 0.6 },
-        { index: 9, flipX: true, dur: 0.54 },
-      ],
-      pokeFrame: { index: 3 },
-    },
-    anim: { pivot: [445, 345], rot: [0.008, 4.9, 0.15], group: 'liuhui' },
+    sprite: { sheet: 'wei_liuhui', anchor: [445, 345], height: 315, rest: 6, beats: [3, 5, 7], poke: 7, flip: true, seated: true },
+    anim: { pivot: [445, 345], group: 'liuhui' },
   });
   p.hot('liuhui', rect(315, 25, 260, 325));
   p.layer('near');
@@ -388,23 +369,8 @@ function draw(p: Painter): void {
   p.glaze(ellipse(-450, 376, 48, 9, 16), C.umber, 0.18);
   p.layer('pupil', {
     rho: 1.2,
-    sprite: {
-      src: '/assets/sprites/wei_pupil_10.jpg',
-      cols: 5,
-      rows: 2,
-      anchor: [-450, 380],
-      height: 255,
-      frames: [
-        { index: 0, dur: 0.68 },
-        { index: 1, dur: 0.72 },
-        { index: 2, dur: 0.66 },
-        { index: 7, dur: 0.74 },
-        { index: 8, dur: 0.68 },
-        { index: 9, dur: 0.64 },
-      ],
-      pokeFrame: { index: 9 },
-    },
-    anim: { pivot: [-450, 380], rot: [0.009, 4.3, 0.5], group: 'pupil' },
+    sprite: { sheet: 'wei_pupil', anchor: [-450, 380], height: 255, rest: 0, beats: [1, 4, 9], poke: 6, seated: true },
+    anim: { pivot: [-450, 380], group: 'pupil' },
   });
   p.hot('pupil', rect(-560, 120, 220, 265));
   p.layer('near');

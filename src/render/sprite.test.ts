@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { keyWhiteAndMeasure, pickSpriteFrame, spritePlacement, SpriteSpec } from './sprite';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { POKE_HOLD, SHEETS, SWAP, SpriteSpec, actingAt, actingPose, posePlacement } from './sprite';
+import { PoseMask, healNotches, keyWhiteAndMeasure, registerPoses } from './spriteBake';
 
 function makeSolidBuffer(w: number, h: number, r: number, g: number, b: number, a = 255): Uint8ClampedArray {
   const buf = new Uint8ClampedArray(w * h * 4);
@@ -58,71 +62,108 @@ test('keyWhiteAndMeasure clears exterior white while preserving enclosed ivory c
   assert.ok(Math.abs(cells[0].footU - 0.5) < 0.05);
 });
 
-test('spritePlacement keeps feet anchored identically when arm extends asymmetrically or when flipped', () => {
-  const w = 60;
-  const h = 40;
-  const buf = makeSolidBuffer(w, h, 255, 255, 255, 255);
+const SPEC: SpriteSpec = { sheet: 'euclid_pastel', anchor: [440, 480], height: 470, rest: 1, beats: [0, 3, 5], poke: 3 };
 
-  // Narrow body/feet at x = 25..34, y = 6..35
-  for (let y = 6; y <= 35; y++) {
-    for (let x = 25; x <= 34; x++) {
-      setPx(buf, w, x, y, 60, 45, 35, 255);
+test('actingAt holds the rest pose for long and every gesture for a while, with short redrawn changes between', () => {
+  // walk the clock and measure how long each pose is held
+  const holds: Array<{ pose: number; len: number }> = [];
+  let cur = -1;
+  let since = 0;
+  let changing = 0;
+  let maxChange = 0;
+  for (let t = 0; t < 200; t += 0.05) {
+    const a = actingAt(SPEC, t);
+    if (a.mix > 0 && a.mix < 1) {
+      changing += 0.05;
+      continue;
+    }
+    if (changing > 0) maxChange = Math.max(maxChange, changing);
+    changing = 0;
+    const p = a.mix >= 1 ? a.b : a.a;
+    if (p !== cur) {
+      if (cur >= 0) holds.push({ pose: cur, len: t - since });
+      cur = p;
+      since = t;
     }
   }
-  // Long outstretched arm holding a compass on the left at x = 6..24, y = 14..17
-  for (let y = 14; y <= 17; y++) {
-    for (let x = 6; x <= 24; x++) {
-      setPx(buf, w, x, y, 160, 120, 60, 255);
-    }
+  const inner = holds.slice(1);
+  assert.ok(inner.length >= 10);
+  for (const h of inner) {
+    if (h.pose === SPEC.rest) assert.ok(h.len >= 5.5 && h.len <= 10.6, `rest held ${h.len}`);
+    else assert.ok(h.len >= 3.2 && h.len <= 6.6, `gesture held ${h.len}`);
   }
-
-  const [cell] = keyWhiteAndMeasure(buf, w, h, 1, 1, true);
-  const spec: SpriteSpec = {
-    src: '/assets/sprites/test.jpg',
-    cols: 1,
-    rows: 1,
-    anchor: [440, 480],
-    height: 300,
-    frames: [{ index: 0 }],
-  };
-
-  const normal = spritePlacement(spec, cell, false);
-  const flipped = spritePlacement(spec, cell, true);
-
-  // Both placements must keep the sandal bottom anchored at y = 480 (within small bleed margin)
-  assert.ok(normal.box.y1 >= 480 && normal.box.y1 <= 505);
-  assert.ok(flipped.box.y1 >= 480 && flipped.box.y1 <= 505);
-
-  // Unflipped arm sticks out left (further left of anchor 440), flipped arm sticks out right (further right of 440)
-  assert.ok(440 - normal.box.x0 > normal.box.x1 - 440);
-  assert.ok(flipped.box.x1 - 440 > 440 - flipped.box.x0);
-  // UV u0/u1 swap on flipX
-  assert.ok(normal.uv[0] < normal.uv[2]);
-  assert.ok(flipped.uv[0] > flipped.uv[2]);
+  // gestures always come back to the rest pose in between
+  for (let k = 1; k < inner.length; k++) assert.ok(inner[k].pose === SPEC.rest || inner[k - 1].pose === SPEC.rest);
+  assert.ok(maxChange <= SWAP + 0.06);
 });
 
-test('pickSpriteFrame cycles smoothly by duration and switches to pokeFrame when poked', () => {
-  const spec: SpriteSpec = {
-    src: '/assets/sprites/euclid_sheet.jpg',
-    cols: 4,
-    rows: 2,
-    anchor: [440, 480],
-    height: 470,
-    frames: [
-      { index: 7, flipX: false, dur: 2.0 },
-      { index: 1, flipX: true, dur: 1.5 },
-      { index: 2, flipX: true, dur: 1.0 },
-    ],
-    pokeFrame: { index: 3, flipX: false },
-  };
+test('actingAt is a pure function of the clock and two characters do not start in step', () => {
+  assert.deepEqual(actingAt(SPEC, 12.34), actingAt(SPEC, 12.34));
+  const other = { ...SPEC, anchor: [-300, 470] as [number, number] };
+  let differ = 0;
+  for (let t = 0; t < 60; t += 0.5) if (actingAt(SPEC, t).a !== actingAt(other, t).a) differ++;
+  assert.ok(differ > 0);
+  // a character with no gestures simply holds still
+  const still = { ...SPEC, beats: [] };
+  for (let t = 0; t < 30; t += 1.3) assert.deepEqual(actingAt(still, t), { a: 1, b: 1, mix: 0 });
+});
 
-  assert.equal(pickSpriteFrame(spec, 0.4).index, 7);
-  assert.equal(pickSpriteFrame(spec, 2.2).index, 1);
-  assert.equal(pickSpriteFrame(spec, 3.8).index, 2);
-  assert.equal(pickSpriteFrame(spec, 4.9).index, 7);
-  // Poke overrides idle cycle while fresh, then returns to idle
-  assert.equal(pickSpriteFrame(spec, 2.2, 0.3).index, 3);
-  assert.equal(pickSpriteFrame(spec, 2.2, 2.0).index, 1);
+test('actingPose turns to the poke pose, holds it and goes back', () => {
+  const t = 50;
+  const start = actingPose(SPEC, t, 0);
+  assert.equal(start.b, 3);
+  assert.equal(start.mix, 0);
+  assert.deepEqual(actingPose(SPEC, t, 1.2), { a: 3, b: 3, mix: 0 });
+  const leaving = actingPose(SPEC, t, POKE_HOLD - 0.1);
+  assert.equal(leaving.a, 3);
+  assert.ok(leaving.mix > 0.5);
+  assert.deepEqual(actingPose(SPEC, t, POKE_HOLD + 0.1), actingAt(SPEC, t));
+});
+
+test('posePlacement puts the floor point of every registered pose on the anchor, flipped or not', () => {
+  const sheet = SHEETS[SPEC.sheet];
+  assert.ok(sheet, 'euclid_pastel is baked');
+  for (let k = 0; k < sheet.poses.length; k++) {
+    for (const flip of [false, true]) {
+      const pl = posePlacement({ ...SPEC, flip }, sheet, k);
+      const p = sheet.poses[k];
+      const sc = SPEC.height / sheet.charH;
+      const fx = flip ? pl.box.x1 - p.ox * sc : pl.box.x0 + p.ox * sc;
+      assert.ok(Math.abs(fx - 440) < 1e-6);
+      assert.ok(Math.abs(pl.box.y0 + p.oy * sc - 480) < 1e-6);
+      assert.equal(pl.uv[0] > pl.uv[2], flip);
+    }
+  }
+});
+
+test('every sprite a drawing asks for is baked, and its poses exist', () => {
+  const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../scenes');
+  let n = 0;
+  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.ts'))) {
+    const src = fs.readFileSync(path.join(dir, f), 'utf8');
+    for (const m of src.matchAll(/sprite: \{ sheet: '(\w+)'.*?rest: (\d+), beats: \[([^\]]*)\], poke: (\d+)/g)) {
+      n++;
+      const sheet = SHEETS[m[1]];
+      assert.ok(sheet, `${f}: ${m[1]} is not baked`);
+      const poses = [Number(m[2]), Number(m[4]), ...m[3].split(',').filter(Boolean).map(Number)];
+      for (const k of poses) assert.ok(k >= 0 && k < sheet.poses.length, `${f}: pose ${k} of ${m[1]}`);
+      assert.ok(fs.existsSync(path.resolve(dir, '../../public' + sheet.src)), `${sheet.src} exists`);
+    }
+  }
+  assert.ok(n >= 30);
+});
+
+test('registerPoses lines a shifted copy of a pose back up with it', () => {
+  const w = 40;
+  const h = 60;
+  const mk = (dx: number): PoseMask => {
+    const data = new Uint8Array(w * h);
+    for (let y = 10; y < 58; y++) for (let x = 12 + dx; x < 26 + dx; x++) data[y * w + x] = 1;
+    return { w, h, data, ox: 20, oy: 58, top: 10 };
+  };
+  const { shifts, ref } = registerPoses([mk(0), mk(3), mk(0)]);
+  assert.notEqual(ref, 1);
+  assert.equal(shifts[1][0], -3);
 });
 
 test('keyWhiteAndMeasure shifts cell dividers into clean white gutters so outstretched props are not clipped', () => {
@@ -146,4 +187,27 @@ test('keyWhiteAndMeasure shifts cell dividers into clean white gutters so outstr
   assert.ok(cells[1].u0 <= 0.46, `expected right cell u0 <= 0.46, got ${cells[1].u0}`);
   // Left cell UV must end before the right sprite's arm at 0.46
   assert.ok(cells[0].u1 < 0.45, `expected left cell u1 < 0.45, got ${cells[0].u1}`);
+});
+
+test('healNotches gives back cream cloth in a notch but leaves paper-white gaps open', () => {
+  const W = 60;
+  const H = 60;
+  const rgba = new Uint8ClampedArray(W * H * 4);
+  const set = (x: number, y: number, c: [number, number, number], a: number) => rgba.set([c[0], c[1], c[2], a], (y * W + x) * 4);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) set(x, y, [255, 255, 255], 0);
+  // a solid block, with two notches cut up from its bottom edge, 6 px wide and 10 deep
+  for (let y = 10; y < 50; y++) for (let x = 10; x < 50; x++) set(x, y, [200, 120, 80], 255);
+  for (let y = 40; y < 50; y++) {
+    for (let x = 18; x < 24; x++) set(x, y, [246, 238, 222], 0); // cream robe the key ate
+    for (let x = 34; x < 40; x++) set(x, y, [253, 253, 252], 0); // a true gap of paper
+  }
+  const cell = { u0: 10 / W, v0: 10 / H, u1: 50 / W, v1: 50 / H, w: 40, h: 40, charH: 40, footU: 0.5, footV: 1 };
+  const back = healNotches(rgba, W, H, cell, 8);
+  const alpha = (x: number, y: number) => rgba[(y * W + x) * 4 + 3];
+  assert.equal(back, 60);
+  assert.equal(alpha(20, 45), 255);
+  assert.equal(alpha(36, 45), 0);
+  // nothing outside the block comes back
+  assert.equal(alpha(5, 30), 0);
+  assert.equal(alpha(30, 55), 0);
 });

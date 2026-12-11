@@ -262,23 +262,8 @@ function draw(p: Painter): void {
   p.glaze(ellipse(-285, 434, 82, 14, 20), C.cocoa, 0.22);
   p.layer('descartes', {
     rho: 1.2,
-    sprite: {
-      src: '/assets/sprites/descartes_10.jpg',
-      cols: 5,
-      rows: 2,
-      anchor: [-280, 436],
-      height: 405,
-      frames: [
-        { index: 0, dur: 0.64 },
-        { index: 1, dur: 0.72 },
-        { index: 4, dur: 0.74 },
-        { index: 5, dur: 0.66 },
-        { index: 6, dur: 0.78 },
-        { index: 9, dur: 0.62 },
-      ],
-      pokeFrame: { index: 6 },
-    },
-    anim: { pivot: [-280, 436], rot: [0.008, 5.0, 0.2], group: 'descartes' },
+    sprite: { sheet: 'descartes', anchor: [-280, 436], height: 405, rest: 0, beats: [4, 6, 3], poke: 6, seated: true },
+    anim: { pivot: [-280, 436], group: 'descartes' },
   });
   p.hot('descartes', rect(-410, 20, 260, 420));
   p.layer('near');

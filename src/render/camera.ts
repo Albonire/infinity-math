@@ -44,6 +44,12 @@ export interface Link {
    * one drawing still hands over to the next exactly.
    */
   bow?: [number, number];
+  /**
+   * Where narrow screens centre this drawing at rest and the next one, along x in
+   * each drawing's own units (see Era.look). The view slides from the one to the
+   * other along the step, so the hand-over stays exact.
+   */
+  look?: [number, number];
 }
 
 /** screen = s * x + (tx, ty), in device pixels. */
@@ -105,13 +111,42 @@ export function bowOffset(width: number, height: number, f: number, link: Link):
   return [link.bow[0] * k, link.bow[1] * k];
 }
 
+/** Half the width of the view, in scene units at m = 1. */
+export function halfWidthUnits(width: number, height: number): number {
+  return width / 2 / pixelsPerUnit(width, height);
+}
+
+/** The half width a 16:9 screen sees, which every drawing is composed for. */
+export const WIDE_HALF = halfWidthUnits(1600, 900);
+/** The half width of the narrowest phone planned for (360 x 800, upright). */
+export const NARROW_HALF = halfWidthUnits(360, 800);
+
+/** How much of the narrow-screen framing applies: 0 on 16:9 and wider, 1 on an upright phone. */
+export function narrowness(width: number, height: number): number {
+  return smoothstep(0, 1, (WIDE_HALF - halfWidthUnits(width, height)) / (WIDE_HALF - NARROW_HALF));
+}
+
+/**
+ * The sideways framing for narrow screens at progress f, in screen pixels: the
+ * view is centred on the drawing's look at f = 0 and slides to the next one's by
+ * f = 1, with no speed at either end.
+ */
+export function lookOffset(width: number, height: number, f: number, link: Link): number {
+  if (!link.look) return 0;
+  const p = narrowness(width, height);
+  if (p <= 0) return 0;
+  const e = smoothstep(0, 1, f);
+  return -pixelsPerUnit(width, height) * p * (link.look[0] * (1 - e) + link.look[1] * e);
+}
+
 /** The portal plane of the base drawing at progress f. */
 export function baseAffine(width: number, height: number, f: number, link: Link): Affine {
   const sc = pixelsPerUnit(width, height);
   const m = Math.pow(link.k, f);
   const [qx, qy] = fixedPoint(link);
   const [bx, by] = bowOffset(width, height, f, link);
-  return { s: sc * m, tx: width / 2 + sc * qx * (1 - m) + bx, ty: height / 2 + sc * qy * (1 - m) + by };
+  const lx = lookOffset(width, height, f, link);
+  return { s: sc * m, tx: width / 2 + sc * qx * (1 - m) + bx + lx, ty: height / 2 + sc * qy * (1 - m) + by };
 }
 
 /** The drawing nested in the portal of the drawing placed by `a`. */
@@ -227,7 +262,7 @@ export function driftFor(seconds: number, k: number): number {
 }
 
 /** Everything that rocks, sways or drifts moves this much slower than its nominal period. */
-export const SLOW = 1.45;
+export const SLOW = 1.8;
 
 export interface Pose {
   angle: number;

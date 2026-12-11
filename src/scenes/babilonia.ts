@@ -283,23 +283,8 @@ function draw(p: Painter): void {
   p.glaze(ellipse(-340, 454, 60, 10, 18), C.umber, 0.18);
   p.layer('teacher', {
     rho: 1.2,
-    sprite: {
-      src: '/assets/sprites/babilonia_scribe_10.jpg',
-      cols: 5,
-      rows: 2,
-      anchor: [-340, 458],
-      height: 460,
-      frames: [
-        { index: 1, dur: 0.72 },
-        { index: 2, dur: 0.66 },
-        { index: 5, dur: 0.64 },
-        { index: 6, dur: 0.68 },
-        { index: 7, dur: 0.74 },
-        { index: 8, dur: 0.62 },
-      ],
-      pokeFrame: { index: 1 },
-    },
-    anim: { pivot: [-340, 458], rot: [0.008, 4.9, 0.1], group: 'teacher' },
+    sprite: { sheet: 'babilonia_scribe', anchor: [-340, 458], height: 460, rest: 4, beats: [3, 5, 1], poke: 7 },
+    anim: { pivot: [-340, 458], group: 'teacher' },
   });
   p.hot('teacher', rect(-475, -15, 270, 480));
   p.layer('near');

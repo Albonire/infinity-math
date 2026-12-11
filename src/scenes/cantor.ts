@@ -222,21 +222,8 @@ function draw(p: Painter): void {
   p.layer('near');
   p.layer('cantor', {
     rho: 1.2,
-    sprite: {
-      src: '/assets/sprites/cantor_10.jpg',
-      cols: 5,
-      rows: 2,
-      anchor: [330, 424],
-      height: 410,
-      frames: [
-        { index: 1, dur: 0.72 },
-        { index: 3, dur: 0.76 },
-        { index: 6, dur: 0.68 },
-        { index: 9, dur: 0.64 },
-      ],
-      pokeFrame: { index: 6 },
-    },
-    anim: { pivot: [330, 424], rot: [0.008, 5.1, 0.2], group: 'cantor' },
+    sprite: { sheet: 'cantor', anchor: [330, 424], height: 410, rest: 0, beats: [8, 4, 9], poke: 6, seated: true },
+    anim: { pivot: [330, 424], group: 'cantor' },
   });
   p.hot('cantor', rect(200, 10, 260, 420));
   // the desk in front of him (drawn on its own layer after Cantor so his knees tuck behind it)

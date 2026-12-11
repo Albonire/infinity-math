@@ -25,6 +25,13 @@ export interface Era {
    * other side from one drawing to the next, so the journey snakes.
    */
   bow?: [number, number];
+  /**
+   * Where a narrow (portrait) screen centres the drawing at rest, along x in its
+   * units, so the people in it stay in view. Only screens narrower than 16:9 use
+   * it, in proportion to how much they cut off. It must keep the view inside the
+   * portal of the drawing before (camera.test.ts checks it).
+   */
+  look?: number;
 }
 
 export const ERAS: readonly Era[] = [
@@ -38,6 +45,7 @@ export const ERAS: readonly Era[] = [
     alt: 'Atardecer en el lago Eduardo, visto desde un abrigo de roca con manos pintadas y grupos de muescas en la pared. Un tallador marca un hueso junto al fuego, un niño cuenta con los dedos y un pescador vuelve con su captura; en el lago hay hipopótamos y una canoa, y al fondo humean los volcanes bajo la luna.',
     portal: { x: 60, y: -120 },
     ratio: 6,
+    look: -40,
   },
   {
     id: 'babilonia',
@@ -49,6 +57,7 @@ export const ERAS: readonly Era[] = [
     alt: 'Patio de una escuela de escribas junto al Éufrates, con un zigurat al fondo. Un maestro señala una gran tablilla de arcilla con las filas de Plimpton 322 escritas en cuñas; una aprendiz sostiene la tablilla redonda YBC 7289 y un niño copia signos; hay palmeras y tablillas secándose al sol.',
     portal: { x: 0, y: -140 },
     ratio: 6,
+    look: -80,
   },
   {
     id: 'egipto',
@@ -60,6 +69,7 @@ export const ERAS: readonly Era[] = [
     alt: 'Puerta de un templo a orillas del Nilo, con el sol alado en el dintel y puertas de cedro. En las torres están tallados en jeroglíficos los números del problema 79 del papiro: 7 casas, 49 gatos, 343 ratones y 2401 espigas. El escriba Ahmes escribe sentado; detrás, un cigoñal saca agua del río, y hay palmeras, papiros, panes y un gato.',
     portal: { x: 70, y: -130 },
     ratio: 6,
+    look: -230,
   },
   {
     id: 'alejandria',
@@ -68,9 +78,10 @@ export const ERAS: readonly Era[] = [
     story:
       'En Alejandría, Euclides reunió la geometría de su tiempo en los Elementos: trece libros que parten de definiciones y postulados y lo demuestran todo paso a paso. Allí está la prueba de que hay infinitos números primos. Fue libro de texto durante más de dos mil años.',
     people: 'Euclides y sus estudiantes',
-    alt: 'Patio de columnas en Alejandría; al fondo, el faro todavía en obra, con andamios y una grúa. Sobre una tabla de arena está trazada la primera proposición de los Elementos: un triángulo equilátero construido con dos círculos, con el enunciado en griego. Euclides sostiene un compás y dos estudiantes leen un rollo; en primer plano hay un ábaco de piedras.',
+    alt: 'Patio de columnas en Alejandría; al fondo, el faro todavía en obra, con andamios y una grúa. Sobre una tabla de arena está trazada la primera proposición de los Elementos: un triángulo equilátero construido con dos círculos, con el enunciado en griego. Euclides sostiene un compás, un estudiante lee un rollo y otro más pequeño escucha; en primer plano hay un ábaco de piedras.',
     portal: { x: 0, y: -60 },
     ratio: 6.5,
+    look: 250,
   },
   {
     id: 'siracusa',
@@ -82,6 +93,7 @@ export const ERAS: readonly Era[] = [
     alt: 'Patio junto al puerto de Siracusa, con el templo de Atenea en la isla de Ortigia al fondo. En la arena hay un gran círculo con un hexágono dentro y otro fuera, y la cuenta 3 + 10/71 < π < 3 + 1/7. Arquímedes lo señala con una vara; un niño gira la manivela de un tornillo que sube agua de un canal a una pila; hay barcos en el puerto, un olivo, ánforas y un cesto de higos.',
     portal: { x: 0, y: 40 },
     ratio: 6.5,
+    look: 200,
   },
   {
     id: 'wei',
@@ -93,6 +105,7 @@ export const ERAS: readonly Era[] = [
     alt: 'Pabellón de columnas rojas entre bambúes, con montañas en la niebla. Sobre un pie lacado descansa un espejo redondo de bronce con el dibujo TLV. Liu Hui, sentado a una mesa baja, tiene delante tablillas de bambú atadas con cordel con un círculo y su polígono, una piedra de tinta y un pincel; un alumno forma 3072 con varillas rojas en un tablero, con un hueco en el lugar de las centenas, y al lado hay un haz de varillas rojas y negras. En primer plano humea un incensario en forma de montaña.',
     portal: { x: 0, y: -110 },
     ratio: 6.5,
+    look: 200,
   },
   {
     id: 'india',
@@ -104,6 +117,7 @@ export const ERAS: readonly Era[] = [
     alt: 'Templo de piedra rojiza con una torre curva en el norte de la India. Por la puerta se ve el santuario a oscuras, donde catorce lámparas de aceite forman un cero. Brahmagupta escribe reglas como a + 0 = a ante sus alumnos; hay un baniano, un pavo real, guirnaldas de caléndulas y un kolam dibujado en el suelo.',
     portal: { x: 0, y: -100 },
     ratio: 6,
+    look: -180,
   },
   {
     id: 'copan',
@@ -115,6 +129,7 @@ export const ERAS: readonly Era[] = [
     alt: 'Plaza de Copán con la Escalinata de los Jeroglíficos, una estela tallada y la selva al fondo, con un templo rojo entre los árboles y guacamayas rojas. En el muro de estuco rojo hay pintada una gran concha, el signo del cero. Un escriba pinta números de puntos y barras (0, 1, 5, 13 y 19) en un códice plegado de papel de corteza, con un tintero de caracola, y lo mira un aprendiz; la estela lleva la fecha 9.16.0.0.0 y humea un incensario. En primer plano hay un vaso pintado y una cesta de cacao.',
     portal: { x: 0, y: -120 },
     ratio: 6.5,
+    look: -140,
   },
   {
     id: 'bagdad',
@@ -126,6 +141,7 @@ export const ERAS: readonly Era[] = [
     alt: 'Biblioteca de la Casa de la Sabiduría con arcos apuntados de ladrillo y estuco tallado. El arco central está cerrado por una celosía con una estrella de ocho puntas y por los laterales se ve el Tigris de noche. Al-Juarismi escribe x² + 10x = 39 junto a una balanza, un astrónomo sostiene un astrolabio, un alumno escucha sentado y en primer plano hay una fuente.',
     portal: { x: 0, y: -90 },
     ratio: 6.5,
+    look: 330,
   },
   {
     id: 'pisa',
@@ -137,6 +153,7 @@ export const ERAS: readonly Era[] = [
     alt: 'Puerto de Pisa con la catedral y la torre a medio construir. Un Liber Abaci gigante está abierto sobre un atril: en una página, las nueve cifras indias y el cero; en la otra, el problema de los conejos con su árbol de parejas y la lista 1, 2, 3, 5... 377. Fibonacci lo señala ante un mercader y una niña; hay un corral de conejos, una mesa de cuentas y un gato.',
     portal: { x: 20, y: -80 },
     ratio: 6.5,
+    look: 150,
   },
   {
     id: 'descartes',
@@ -148,6 +165,7 @@ export const ERAS: readonly Era[] = [
     alt: 'Habitación holandesa con suelo de baldosas, azulejos de Delft y un mapa en la pared. Por una ventana emplomada de cristales cuadrados se ven un canal y un molino. Descartes escribe junto a una vela, con La Géométrie abierta por una curva y sus rectas; hay un arcón con mapas enrollados y un globo, y una mosca da vueltas por el techo.',
     portal: { x: 120, y: -150 },
     ratio: 6.5,
+    look: -120,
   },
   {
     id: 'newton',
@@ -156,9 +174,10 @@ export const ERAS: readonly Era[] = [
     story:
       'Con Cambridge cerrada por la peste, el joven Isaac Newton trabajó en la granja de su familia. Allí desarrolló su método de las fluxiones, el cálculo, y empezó a separar la luz blanca en colores con prismas. Leibniz llegó al cálculo por su cuenta hacia 1675 y lo publicó primero, en 1684. Lo de la manzana es una anécdota que Newton contó de mayor.',
     people: 'Isaac Newton',
-    alt: 'Habitación de Newton en Woolsthorpe. La ventana tiene las contraventanas cerradas salvo un agujero redondo; el rayo de sol cruza el cuarto, atraviesa un prisma y pinta los colores en la pared. Newton escribe sentado junto a una vela; por otra ventana se ve el manzano, arde la chimenea, duerme un gato y en primer plano hay lentes, un segundo prisma y una pila de libros.',
+    alt: 'Habitación de Newton en Woolsthorpe. La ventana tiene las contraventanas cerradas salvo un agujero redondo; el rayo de sol cruza el cuarto, atraviesa un prisma y pinta los colores en la pared. Newton, sentado, observa los colores pensativo y a veces señala el prisma; en la mesa arde una vela; por otra ventana se ve el manzano, arde la chimenea, duerme un gato y en primer plano hay lentes, un segundo prisma y una pila de libros.',
     portal: { x: -120, y: -130 },
     ratio: 7,
+    look: 250,
   },
   {
     id: 'euler',
@@ -170,6 +189,7 @@ export const ERAS: readonly Era[] = [
     alt: 'Königsberg desde una terraza: el río Pregel rodea la isla del Kneiphof, con la catedral y la universidad, y siete puentes marcados de la a a la g por los que pasea la gente. En la terraza unos vecinos discuten el problema y sobre un escritorio está el artículo de Euler, con su mapa: las zonas de tierra A, B, C y D, los puentes de la a a la g y su cuenta de puentes por zona.',
     portal: { x: -40, y: -40 },
     ratio: 6.5,
+    look: 180,
   },
   {
     id: 'lovelace',
@@ -181,6 +201,7 @@ export const ERAS: readonly Era[] = [
     alt: 'Salón victoriano con papel pintado. En la pared gira una gran rueda de latón con dientes, y al lado cuelga el retrato de Jacquard tejido en seda con tarjetas perforadas. Ada Lovelace escribe la nota G, con B₇ = −1/30; Babbage gira la manivela de un fragmento de su máquina; hay tarjetas perforadas, un gato y lluvia de Londres en la ventana.',
     portal: { x: 0, y: -100 },
     ratio: 6.5,
+    look: -280,
   },
   {
     id: 'cantor',
@@ -192,6 +213,7 @@ export const ERAS: readonly Era[] = [
     alt: 'Estudio de Cantor en Halle, con papel pintado verde y un espejo ovalado dorado en el que la habitación se repite hacia dentro, como entre dos espejos enfrentados. Cantor dibuja en un cuaderno intervalos encajados, uno dentro de otro, sobre una recta, junto a una pila de números de la revista de Crelle y una lámpara de aceite; por la ventana se ven las cuatro torres de la iglesia del mercado y un reloj de péndulo marca el tiempo.',
     portal: { x: -60, y: -120 },
     ratio: 6.5,
+    look: 200,
   },
   {
     id: 'noether',
@@ -203,6 +225,7 @@ export const ERAS: readonly Era[] = [
     alt: 'Aula de Gotinga con una gran pizarra: a un lado, simetrías (tiempo, traslación, rotación) y al otro lo que conservan (energía, momento, momento angular). Emmy Noether señala con la tiza un cuadrado dibujado con una esfera dentro; sus estudiantes, de espaldas, toman apuntes, y por la ventana se ven las torres de la iglesia de San Juan.',
     portal: { x: -30, y: -120 },
     ratio: 6.5,
+    look: 60,
   },
   {
     id: 'godel',
@@ -225,6 +248,7 @@ export const ERAS: readonly Era[] = [
     alt: 'Barracón de Bletchley Park. A lo ancho de la pared corre una cinta de papel dividida en casillas con ceros y unos, y un cabezal de lectura en el estado q₃ lee la casilla central. A un lado, la Bombe con sus tambores de colores girando y una operadora; Alan Turing toma notas; hay una bicicleta, la taza encadenada al radiador, una Enigma sobre la mesa y ventanas con cinta antiexplosión que dan a la mansión.',
     portal: { x: 0, y: -100 },
     ratio: 6.5,
+    look: 30,
   },
   {
     id: 'mandelbrot',
@@ -236,6 +260,7 @@ export const ERAS: readonly Era[] = [
     alt: 'Laboratorio de IBM en Yorktown Heights, con paredes de piedra. De la pared cuelga un enorme conjunto de Mandelbrot impreso en papel continuo, con la fórmula z → z² + c, y al lado una ampliación de su aguja que muestra una copia diminuta del conjunto. Mandelbrot lo señala junto a un terminal y una unidad de cinta; una niña mira un helecho con una lupa y en la mesa hay un romanesco.',
     portal: { x: 0, y: -80 },
     ratio: 7,
+    look: 120,
   },
   {
     id: 'hoy',
@@ -247,6 +272,7 @@ export const ERAS: readonly Era[] = [
     alt: 'Azotea de noche en una ciudad actual, bajo una luna llena enorme y guirnaldas de luces. Una niña mira la luna por un telescopio y una amiga revisa en un portátil una demostración en Lean; en una pizarra pone «11, 13, 17, 19... ¿infinitos? Euclides: sí». Sobre una manta hay un cuaderno con muescas, como el hueso de Ishango, y una caja de pizza con π.',
     portal: { x: 0, y: -200 },
     ratio: 6,
+    look: -60,
   },
 ];
 
@@ -262,4 +288,10 @@ function defaultBow(e: Era, i: number): [number, number] {
   return [nx * BOW * side, ny * BOW * side * 0.6];
 }
 
-export const LINKS = ERAS.map((e, i) => ({ px: e.portal.x, py: e.portal.y, k: e.ratio, bow: e.bow ?? defaultBow(e, i) }));
+export const LINKS = ERAS.map((e, i) => ({
+  px: e.portal.x,
+  py: e.portal.y,
+  k: e.ratio,
+  bow: e.bow ?? defaultBow(e, i),
+  look: [e.look ?? 0, ERAS[(i + 1) % ERAS.length].look ?? 0] as [number, number],
+}));

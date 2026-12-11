@@ -41,7 +41,7 @@ export interface StrokeDraw {
   veil?: { x: number; y: number; r: number; to: [number, number, number] };
 }
 
-const TOOTH = 512;
+export const TOOTH = 512;
 
 function boxBlur(src: Float32Array, dst: Float32Array, N: number, rb: number): void {
   const tmp = new Float32Array(N * N);
@@ -221,7 +221,7 @@ export class StrokeRenderer {
   private gl: WebGL2RenderingContext;
   private prog: WebGLProgram;
   private u: Record<string, WebGLUniformLocation | null>;
-  private tooth: WebGLTexture;
+  readonly tooth: WebGLTexture;
   time = 0;
   boilK = 0;
   boil = 1;

@@ -181,23 +181,8 @@ function draw(p: Painter): void {
   p.glaze(ellipse(330, 490, 56, 9, 18), C.umber, 0.18);
   p.layer('fibonacci', {
     rho: 1.2,
-    sprite: {
-      src: '/assets/sprites/pisa_fibonacci_10.jpg',
-      cols: 5,
-      rows: 2,
-      anchor: [330, 494],
-      height: 460,
-      frames: [
-        { index: 0, dur: 0.64 },
-        { index: 1, dur: 0.72 },
-        { index: 3, dur: 0.68 },
-        { index: 4, dur: 0.78 },
-        { index: 6, flipX: true, dur: 0.68 },
-        { index: 8, dur: 0.66 },
-      ],
-      pokeFrame: { index: 1 },
-    },
-    anim: { pivot: [330, 494], rot: [0.008, 4.8, 0.15], group: 'fibonacci' },
+    sprite: { sheet: 'pisa_fibonacci', anchor: [330, 494], height: 460, rest: 0, beats: [1, 3, 6], poke: 7 },
+    anim: { pivot: [330, 494], group: 'fibonacci' },
   });
   p.hot('fibonacci', rect(205, 25, 250, 475));
   p.layer('near');

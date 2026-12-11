@@ -242,74 +242,23 @@ function draw(p: Painter): void {
   // Older student holding scroll IX.20 — 10-frame folk-art wax-crayon sprite sheet
   p.layer('st1', {
     rho: 1.2,
-    sprite: {
-      src: '/assets/sprites/alex_student_older_10.jpg',
-      cols: 5,
-      rows: 2,
-      anchor: [-515, 458],
-      height: 432,
-      frames: [
-        { index: 0, dur: 0.66 },
-        { index: 1, dur: 0.6 },
-        { index: 3, dur: 0.72 },
-        { index: 5, dur: 0.64 },
-        { index: 7, dur: 0.68 },
-        { index: 9, dur: 0.58 },
-      ],
-      pokeFrame: { index: 3 },
-    },
-    anim: { pivot: [-515, 458], rot: [0.008, 5.2, 0.3], group: 'st1' },
+    sprite: { sheet: 'alex_student_older', anchor: [-515, 458], height: 432, rest: 0, beats: [2, 7, 3], poke: 3 },
+    anim: { pivot: [-515, 458], group: 'st1' },
   });
   p.hot('st1', rect(-630, 10, 230, 455));
 
   // Child student in coral tunic — 10-frame folk-art wax-crayon sprite sheet
   p.layer('st2', {
     rho: 1.2,
-    sprite: {
-      src: '/assets/sprites/alex_student_young_10.jpg',
-      cols: 5,
-      rows: 2,
-      anchor: [-295, 478],
-      height: 345,
-      frames: [
-        { index: 0, dur: 0.62 },
-        { index: 1, dur: 0.52 },
-        { index: 2, dur: 0.66 },
-        { index: 4, dur: 0.58 },
-        { index: 5, dur: 0.64 },
-        { index: 6, dur: 0.54 },
-        { index: 7, dur: 0.62 },
-        { index: 9, dur: 0.56 },
-      ],
-      pokeFrame: { index: 2 },
-    },
-    anim: { pivot: [-295, 478], rot: [0.011, 4.1, 0.7], group: 'st2' },
+    sprite: { sheet: 'alex_student_young', anchor: [-295, 478], height: 345, rest: 9, beats: [4, 7, 1], poke: 2 },
+    anim: { pivot: [-295, 478], group: 'st2' },
   });
   p.hot('st2', rect(-390, 130, 195, 355));
   // Hand-painted 10-frame thick wax-crayon & dry-brush Euclid sprite sheet
   p.layer('euclid', {
     rho: 1.2,
-    sprite: {
-      src: '/assets/sprites/euclid_pastel_10.jpg',
-      cols: 5,
-      rows: 2,
-      anchor: [465, 458],
-      height: 468,
-      frames: [
-        { index: 0, flipX: true, dur: 0.64 },
-        { index: 1, flipX: true, dur: 0.72 },
-        { index: 2, flipX: true, dur: 0.64 },
-        { index: 3, flipX: true, dur: 0.8 },
-        { index: 4, flipX: true, dur: 0.66 },
-        { index: 5, flipX: true, dur: 0.68 },
-        { index: 6, flipX: true, dur: 0.64 },
-        { index: 7, flipX: true, dur: 0.7 },
-        { index: 8, dur: 0.62 },
-        { index: 9, flipX: true, dur: 0.56 },
-      ],
-      pokeFrame: { index: 3, flipX: true },
-    },
-    anim: { pivot: [465, 458], rot: [0.009, 4.8, 0], group: 'euclid' },
+    sprite: { sheet: 'euclid_pastel', anchor: [465, 458], height: 468, rest: 1, beats: [0, 3, 5], poke: 3, flip: true },
+    anim: { pivot: [465, 458], group: 'euclid' },
   });
   p.hot('euclid', rect(330, -20, 260, 485));
 

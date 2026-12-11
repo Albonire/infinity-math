@@ -80,9 +80,11 @@ void main() {
   float w = float(a_m0.z) / 255.0 * uWind;
   vec2 q = p;
   if (w > 0.0) {
+    // a slow breeze: three quarters of the old pace
+    float wt = uTime * 0.75;
     q += w * 5.0 * vec2(
-      sin(uTime * 0.55 + p.x * 0.006 + p.y * 0.003) + 0.45 * sin(uTime * 1.27 + p.x * 0.013 - p.y * 0.004) + 0.25 * n2(p * 0.004 + uTime * 0.21),
-      0.3 * sin(uTime * 0.8 + p.x * 0.01) + 0.15 * n2(p * 0.005 - uTime * 0.17));
+      sin(wt * 0.55 + p.x * 0.006 + p.y * 0.003) + 0.45 * sin(wt * 1.27 + p.x * 0.013 - p.y * 0.004) + 0.25 * n2(p * 0.004 + wt * 0.21),
+      0.3 * sin(wt * 0.8 + p.x * 0.01) + 0.15 * n2(p * 0.005 - wt * 0.17));
   }
   // line boil: a few held poses in turn, the way a hand-drawn loop is shot on twos
   q += vec2(n2(p * 0.045 + uBoilK * 7.13), n2(p * 0.045 + vec2(19.7, 3.1) + uBoilK * 5.77)) * uBoil * uUnitsPerPx;

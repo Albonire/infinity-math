@@ -152,22 +152,8 @@ function draw(p: Painter): void {
   p.glaze(ellipse(-610, 195, 58, 10, 18), C.indigo, 0.14);
   p.glaze(ellipse(-610, 194, 38, 6, 16), C.umber, 0.16);
   p.layer('sira-boy', {
-    sprite: {
-      src: '/assets/sprites/siracusa_boy_10.jpg',
-      cols: 5,
-      rows: 2,
-      anchor: [-610, 196],
-      height: 265,
-      frames: [
-        { index: 2, dur: 0.56 },
-        { index: 4, dur: 0.62 },
-        { index: 5, dur: 0.58 },
-        { index: 6, dur: 0.64 },
-        { index: 7, dur: 0.6 },
-      ],
-      pokeFrame: { index: 4 },
-    },
-    anim: { pivot: [-610, 196], rot: [0.012, 4.1, 0.4], group: 'sira-boy' },
+    sprite: { sheet: 'siracusa_boy', anchor: [-610, 196], height: 265, rest: 0, beats: [1], poke: 9, gesture: [2.2, 3.2], hold: [3, 5] },
+    anim: { pivot: [-610, 196], group: 'sira-boy' },
   });
   p.hot('sira-boy', rect(-705, -75, 190, 275));
   p.layer('screw');
@@ -235,27 +221,8 @@ function draw(p: Painter): void {
   p.glaze(ellipse(420, 411, 62, 10, 18), C.umber, 0.18);
   p.layer('archimedes', {
     rho: 1.2,
-    sprite: {
-      src: '/assets/sprites/siracusa_archimedes_10.jpg',
-      cols: 5,
-      rows: 2,
-      anchor: [420, 415],
-      height: 455,
-      frames: [
-        { index: 0, flipX: true, dur: 0.64 },
-        { index: 1, flipX: true, dur: 0.72 },
-        { index: 2, flipX: true, dur: 0.78 },
-        { index: 3, flipX: true, dur: 0.68 },
-        { index: 4, flipX: true, dur: 0.66 },
-        { index: 5, flipX: true, dur: 0.64 },
-        { index: 6, flipX: true, dur: 0.62 },
-        { index: 7, flipX: true, dur: 0.72 },
-        { index: 8, flipX: true, dur: 0.64 },
-        { index: 9, flipX: true, dur: 0.56 },
-      ],
-      pokeFrame: { index: 2, flipX: true },
-    },
-    anim: { pivot: [420, 415], rot: [0.009, 4.7, 0.15], group: 'archimedes' },
+    sprite: { sheet: 'siracusa_archimedes', anchor: [420, 415], height: 455, rest: 0, beats: [3, 7, 2], poke: 2, flip: true },
+    anim: { pivot: [420, 415], group: 'archimedes' },
   });
   p.hot('archimedes', rect(285, -60, 270, 480));
 

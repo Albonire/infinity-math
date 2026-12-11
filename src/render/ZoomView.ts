@@ -36,12 +36,12 @@ import type { RenderedAux, SceneMeta, Sizes } from './draw';
 import { GLCompositor, GLTex, Shape } from './gl';
 import type { LayerMesh } from '../engine/stroke/mesh';
 import { GLMesh, StrokeRenderer } from './stroke/renderer';
-import { SpriteSheetCache, pickSpriteFrame, spritePlacement } from './sprite';
+import { POKE_HOLD, SpriteSheetCache, actingPose, idleOf, posePlacement, spriteSeed } from './sprite';
 import type { RenderJob } from './worker';
 
 const COUNT = ERAS.length;
 /** The drift, set so that a step of the usual ratio takes about 22 seconds. */
-const DRIFT = driftFor(22, 6.5);
+const DRIFT = driftFor(28, 6.5);
 /** f at which the tag switches to the next drawing (it fills the screen by then). */
 const SWITCH_AT = 0.8;
 /** Portals open once the camera is this far into a step. */
@@ -305,6 +305,21 @@ export class ZoomView {
     this.sprites.dispose();
     for (const a of this.arrivals) for (const l of a.layers) if ('close' in l.bitmap) l.bitmap.close();
     this.arrivals = [];
+  }
+
+  /** Sets the clock of a frozen view (for strips of frames over time); redraws at once. */
+  setClock(t: number): void {
+    this.time = t;
+    if (this.frozen) this.frozen.t = t;
+    this.pokeGen++;
+  }
+
+  /** Moves a frozen view straight to a depth (for strips of frames through a zoom); redraws at once. */
+  setDepth(z: number): void {
+    if (!this.frozen) return;
+    this.frozen.z = z;
+    this.z = this.target = z;
+    this.pokeGen++;
   }
 
   /** Current position, for the URL and tests. */
@@ -580,7 +595,7 @@ export class ZoomView {
     const b = wrapIndex(base, COUNT);
     const ready = this.has(b, 0) && this.has(wrapIndex(base + 1, COUNT), 0);
     if (!this.paused && ready && this.intro >= 1) this.target += dt * driftSpeed(f, DRIFT, LINKS[b].k);
-    if (this.has(wrapIndex(Math.floor(this.z), COUNT), 0) && this.intro < 1) this.intro = Math.min(1, this.intro + dt * (this.isSoftGL ? 0.9 : 0.24));
+    if (this.has(wrapIndex(Math.floor(this.z), COUNT), 0) && this.intro < 1) this.intro = Math.min(1, this.intro + dt * (this.isSoftGL ? 0.9 : 0.18));
 
     const prevZ = this.z;
     if (this.reducedMotion) {
@@ -613,7 +628,7 @@ export class ZoomView {
       this.eyeAt[0] += (want[0] - this.eyeAt[0]) * ke;
       this.eyeAt[1] += (want[1] - this.eyeAt[1]) * ke;
     }
-    for (const [k, at] of this.pokes) if (this.time - at > POKE_TIME + 0.5) this.pokes.delete(k);
+    for (const [k, at] of this.pokes) if (this.time - at > Math.max(POKE_TIME, POKE_HOLD) + 0.5) this.pokes.delete(k);
 
     const prevBase = Math.floor(prevZ);
     if (Math.floor(this.z) !== prevBase || Math.floor(this.target) !== prevBase) this.schedule();
@@ -664,7 +679,7 @@ export class ZoomView {
 
   private draw(): void {
     this.drawFrame();
-    this.be.end({ frame: Math.floor(this.time * 24), grain: 0.034, px: this.dpr });
+    this.be.end({ frame: Math.floor(this.time * 8), grain: 0.028, px: this.dpr });
   }
 
   private drawFrame(): void {
@@ -685,14 +700,18 @@ export class ZoomView {
     ];
     if (this.sr) {
       this.sr.time = this.time;
-      // the lines boil on twos: three held poses in turn, twelve a second
-      this.sr.boilK = Math.floor(this.time * 12) % 3;
+      // the lines boil on threes: three held poses in turn, eight a second
+      this.sr.boilK = Math.floor(this.time * 8) % 3;
       this.sr.boil = this.reducedMotion ? 0 : 0.7 * this.dpr;
       this.sr.grainPx = 1.25 * this.dpr;
       this.sr.lightDir = lightDir;
     }
     if (this.isGL) {
-      (be as GLCompositor).lightDir = lightDir;
+      const gb = be as GLCompositor;
+      gb.lightDir = lightDir;
+      gb.spriteBoilK = Math.floor(this.time * 8) % 3;
+      gb.grainPx = 1.25 * this.dpr;
+      if (this.sr) gb.tooth = this.sr.tooth;
     }
     be.begin(W, H, S.paper, this.film);
     if (!S.meta || !S.lods.has(0)) return;
@@ -766,26 +785,50 @@ export class ZoomView {
     if (fade <= 0.01) return;
 
     if (spec.sprite) {
-      const sheet = this.sprites.get(spec.sprite);
-      if (!sheet.ready || !sheet.tex || !sheet.cells.length) return;
+      const sp = spec.sprite;
+      const sheet = this.sprites.get(sp);
+      if (!sheet.ready || !sheet.tex || !sheet.info) return;
       const aff = this.affOf(i, spec.rho, X, m, depth);
       const pose = this.poseOf(i, spec, aff, depth);
       if (pose.show <= 0.01) return;
+      // a character rushing past the lens goes out of focus and away before its picture breaks up
+      const grow = sc / m;
+      const pass = 1 - smoothstep(2.4, 4.0, grow);
+      if (pass <= 0.01) return;
       const pokeAt = this.pokes.get(`${i}|${spec.anim?.group ?? spec.name}`);
-      const pokedAge = pokeAt !== undefined ? this.time - pokeAt : undefined;
-      const frame = pickSpriteFrame(spec.sprite, this.time, pokedAge);
-      const cell = sheet.cells[frame.index] ?? sheet.cells[0];
-      const placed = spritePlacement(spec.sprite, cell, !!frame.flipX);
+      const act = actingPose(sp, this.time, pokeAt !== undefined ? this.time - pokeAt : undefined);
+      const A = posePlacement(sp, sheet.info, act.a);
+      const B = posePlacement(sp, sheet.info, act.b);
+      const idle = idleOf(sp);
+      const still = this.reducedMotion;
+      const tt = this.time;
+      const breath = still ? 0 : idle.breath[1] * (0.5 + 0.5 * Math.sin((Math.PI * 2 * tt) / idle.breath[0] + idle.phase * 6.283));
+      const lean = still ? 0 : idle.lean[1] * Math.sin((Math.PI * 2 * tt) / idle.lean[0] + idle.phase * 3.1);
+      const g = S.meta!.atmos.grade;
+      const soft = Math.max(this.softOf(spec.rho, grow, depth), still ? 0 : 0.85 * smoothstep(1.35, 2.8, grow));
       this.be.sprite({
         tex: sheet.tex,
-        quad: placed.box,
-        uv: placed.uv,
+        quadA: A.box,
+        uvA: A.uv,
+        quadB: B.box,
+        uvB: B.uv,
+        mix: act.a === act.b ? 0 : act.mix,
+        reveal,
         aff,
-        pivot: spec.anim?.pivot ?? spec.sprite.anchor,
+        pivot: spec.anim?.pivot ?? sp.anchor,
         angle: pose.angle,
         move: pose.move,
-        fade: fade * pose.show * reveal,
+        foot: sp.anchor,
+        height: sp.height,
+        breath,
+        lean,
+        fade: fade * pose.show * pass,
+        enlarge: (aff.s * sp.height) / Math.max(1, sheet.info.charH),
         haze: this.hazeOf(i, spec.rho, f, depth),
+        soft,
+        grade: g ? { tint: rgb(g.tint), amount: g.amount, sat: g.sat } : null,
+        paper: S.paper,
+        seed: spriteSeed(sp),
       });
       return;
     }

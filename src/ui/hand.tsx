@@ -58,6 +58,14 @@ export function InkFilters() {
           <feColorMatrix in="grain" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1.6 1.55" result="mask" />
           <feComposite in="SourceGraphic" in2="mask" operator="in" />
         </filter>
+        {/* crayon lines for the interface: a slightly shaky edge, then the paper's tooth eats into the wax */}
+        <filter id="crayon-line" x="-10%" y="-10%" width="120%" height="120%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="11" result="shake" />
+          <feDisplacementMap in="SourceGraphic" in2="shake" scale="1.4" xChannelSelector="R" yChannelSelector="G" result="shaken" />
+          <feTurbulence type="fractalNoise" baseFrequency="1.6 0.7" numOctaves="2" seed="4" result="grain" />
+          <feColorMatrix in="grain" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1.5 1.6" result="mask" />
+          <feComposite in="shaken" in2="mask" operator="in" />
+        </filter>
       </defs>
     </svg>
   );
