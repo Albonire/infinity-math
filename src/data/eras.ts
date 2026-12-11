@@ -68,7 +68,7 @@ export const ERAS: readonly Era[] = [
     story:
       'En Alejandría, Euclides reunió la geometría de su tiempo en los Elementos: trece libros que parten de definiciones y postulados y lo demuestran todo paso a paso. Allí está la prueba de que hay infinitos números primos. Fue libro de texto durante más de dos mil años.',
     people: 'Euclides y sus estudiantes',
-    alt: 'Patio de columnas en Alejandría; al fondo, el faro todavía en obra, con andamios y una grúa. Sobre una tabla de arena está trazada la primera proposición de los Elementos: un triángulo equilátero construido con dos círculos, con el enunciado en griego. Euclides sostiene un compás y dos estudiantes leen un rollo; en primer plano hay un ábaco de piedras.',
+    alt: 'Patio de columnas en Alejandría; al fondo, el faro todavía en obra, con andamios y una grúa. Sobre una tabla de arena está trazada la primera proposición de los Elementos: un triángulo equilátero construido con dos círculos, con el enunciado en griego. Euclides sostiene un compás, un estudiante lee un rollo y otro más pequeño escucha; en primer plano hay un ábaco de piedras.',
     portal: { x: 0, y: -60 },
     ratio: 6.5,
   },
@@ -156,7 +156,7 @@ export const ERAS: readonly Era[] = [
     story:
       'Con Cambridge cerrada por la peste, el joven Isaac Newton trabajó en la granja de su familia. Allí desarrolló su método de las fluxiones, el cálculo, y empezó a separar la luz blanca en colores con prismas. Leibniz llegó al cálculo por su cuenta hacia 1675 y lo publicó primero, en 1684. Lo de la manzana es una anécdota que Newton contó de mayor.',
     people: 'Isaac Newton',
-    alt: 'Habitación de Newton en Woolsthorpe. La ventana tiene las contraventanas cerradas salvo un agujero redondo; el rayo de sol cruza el cuarto, atraviesa un prisma y pinta los colores en la pared. Newton escribe sentado junto a una vela; por otra ventana se ve el manzano, arde la chimenea, duerme un gato y en primer plano hay lentes, un segundo prisma y una pila de libros.',
+    alt: 'Habitación de Newton en Woolsthorpe. La ventana tiene las contraventanas cerradas salvo un agujero redondo; el rayo de sol cruza el cuarto, atraviesa un prisma y pinta los colores en la pared. Newton, sentado, observa los colores pensativo y a veces señala el prisma; en la mesa arde una vela; por otra ventana se ve el manzano, arde la chimenea, duerme un gato y en primer plano hay lentes, un segundo prisma y una pila de libros.',
     portal: { x: -120, y: -130 },
     ratio: 7,
   },
