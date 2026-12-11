@@ -240,13 +240,13 @@ vec4 pose(vec4 quad, vec4 uvr, vec2 p) {
   return c;
 }
 
-/** Long thin crayon strokes laid at a slant: 0..1. */
-float strokes(vec2 p, float seed) {
+/** Long crayon strokes laid at a slant, about w units wide: 0..1. */
+float strokes(vec2 p, float seed, float w) {
   float a = 0.55 + seed * 0.8;
   float c = cos(a);
   float s = sin(a);
   vec2 r = vec2(c * p.x - s * p.y, s * p.x + c * p.y);
-  float n = 0.62 * n2(vec2(r.x / 64.0, r.y / 5.0) + seed * 13.1) + 0.38 * n2(vec2(r.x / 21.0, r.y / 2.4) + seed * 7.7);
+  float n = 0.62 * n2(vec2(r.x / 64.0, r.y / w) + seed * 13.1) + 0.38 * n2(vec2(r.x / 21.0, r.y / (w * 0.48)) + seed * 7.7);
   return 0.5 + 0.5 * n;
 }
 
@@ -267,14 +267,17 @@ void main() {
   vec4 c = pose(uQuadA, uUvA, pb);
   if (uMix > 0.001) {
     vec4 cb = pose(uQuadB, uUvB, pb);
+    // the new pose is drawn over the old one in broad hatching, from the head down,
+    // with a little plain dissolve so no frame of it looks torn
     float hy = clamp((v_p.y - uQuadB.y) / max(1.0, uQuadB.w - uQuadB.y), 0.0, 1.0);
-    float v = 0.8 * strokes(v_p, uSeed) + 0.2 * hy;
-    float m = uMix * 1.14 - 0.07;
-    float k = smoothstep(v - 0.05, v + 0.015, m);
+    float v = 0.55 * strokes(v_p, uSeed, 12.0) + 0.45 * hy;
+    float m = uMix * 1.24 - 0.12;
+    float k = smoothstep(v - 0.1, v + 0.04, m);
+    k = mix(k, smoothstep(0.0, 1.0, uMix), 0.3);
     c = mix(c, cb, k);
   }
   if (uReveal < 0.999) {
-    float v = strokes(v_p, uSeed + 0.37);
+    float v = strokes(v_p, uSeed + 0.37, 5.0);
     c *= smoothstep(v - 0.05, v + 0.015, uReveal * 1.12 - 0.06);
   }
   if (c.a < 0.004) discard;
