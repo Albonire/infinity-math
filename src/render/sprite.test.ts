@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { POKE_HOLD, SHEETS, SWAP, SpriteSpec, actingAt, actingPose, posePlacement } from './sprite';
-import { PoseMask, keyWhiteAndMeasure, registerPoses } from './spriteBake';
+import { PoseMask, healNotches, keyWhiteAndMeasure, registerPoses } from './spriteBake';
 
 function makeSolidBuffer(w: number, h: number, r: number, g: number, b: number, a = 255): Uint8ClampedArray {
   const buf = new Uint8ClampedArray(w * h * 4);
@@ -187,4 +187,27 @@ test('keyWhiteAndMeasure shifts cell dividers into clean white gutters so outstr
   assert.ok(cells[1].u0 <= 0.46, `expected right cell u0 <= 0.46, got ${cells[1].u0}`);
   // Left cell UV must end before the right sprite's arm at 0.46
   assert.ok(cells[0].u1 < 0.45, `expected left cell u1 < 0.45, got ${cells[0].u1}`);
+});
+
+test('healNotches gives back cream cloth in a notch but leaves paper-white gaps open', () => {
+  const W = 60;
+  const H = 60;
+  const rgba = new Uint8ClampedArray(W * H * 4);
+  const set = (x: number, y: number, c: [number, number, number], a: number) => rgba.set([c[0], c[1], c[2], a], (y * W + x) * 4);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) set(x, y, [255, 255, 255], 0);
+  // a solid block, with two notches cut up from its bottom edge, 6 px wide and 10 deep
+  for (let y = 10; y < 50; y++) for (let x = 10; x < 50; x++) set(x, y, [200, 120, 80], 255);
+  for (let y = 40; y < 50; y++) {
+    for (let x = 18; x < 24; x++) set(x, y, [246, 238, 222], 0); // cream robe the key ate
+    for (let x = 34; x < 40; x++) set(x, y, [253, 253, 252], 0); // a true gap of paper
+  }
+  const cell = { u0: 10 / W, v0: 10 / H, u1: 50 / W, v1: 50 / H, w: 40, h: 40, charH: 40, footU: 0.5, footV: 1 };
+  const back = healNotches(rgba, W, H, cell, 8);
+  const alpha = (x: number, y: number) => rgba[(y * W + x) * 4 + 3];
+  assert.equal(back, 60);
+  assert.equal(alpha(20, 45), 255);
+  assert.equal(alpha(36, 45), 0);
+  // nothing outside the block comes back
+  assert.equal(alpha(5, 30), 0);
+  assert.equal(alpha(30, 55), 0);
 });
