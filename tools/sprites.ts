@@ -14,7 +14,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { keyWhiteAndMeasure, poseMask, registerPoses } from '../src/render/spriteBake';
+import { healNotches, keyWhiteAndMeasure, poseMask, registerPoses } from '../src/render/spriteBake';
 import type { SheetInfo } from '../src/render/sprite';
 
 const require = createRequire(import.meta.url);
@@ -63,6 +63,7 @@ const manifest: Record<string, SheetInfo> = fs.existsSync(manifestFile) ? JSON.p
     }, url);
     const rgba = new Uint8ClampedArray(Buffer.from(b64, 'base64'));
     const cells = keyWhiteAndMeasure(rgba, w, h, COLS, ROWS, true);
+    const healed = cells.reduce((n, c) => n + healNotches(rgba, w, h, c, 8), 0);
     const masks = cells.map((c) => poseMask(rgba, w, h, c, STEP));
     const { ref, shifts } = registerPoses(masks);
 
@@ -137,7 +138,7 @@ const manifest: Record<string, SheetInfo> = fs.existsSync(manifestFile) ? JSON.p
     }
     manifest[name] = info;
     const kb = fs.statSync(path.join(root, 'public', info.src)).size / 1024;
-    console.log(`${name}: ${aw}x${ah}, ref pose ${ref}, ${kb.toFixed(0)} KB, shifts ${shifts.map((s) => s.join(',')).join(' ')}`);
+    console.log(`${name}: ${aw}x${ah}, ref pose ${ref}, ${kb.toFixed(0)} KB, healed ${healed} px, shifts ${shifts.map((s) => s.join(',')).join(' ')}`);
   }
   await browser.close();
   const sorted = Object.fromEntries(Object.keys(manifest).sort().map((k) => [k, manifest[k]]));

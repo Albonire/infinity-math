@@ -426,3 +426,61 @@ export function registerPoses(masks: PoseMask[]): { ref: number; shifts: Array<[
   });
   return { ref, shifts };
 }
+
+/**
+ * Gives back cloth the white key ate. The key floods in from the border through
+ * any gap in an outline, and on pale clothing (a cream robe, a white hem) it
+ * takes the near-white highlights with it, leaving notches in the figure. A
+ * morphological closing of the silhouette finds the notches narrower than
+ * 2r + 1 pixels; inside them, a pixel comes back unless it is pure paper white,
+ * so true gaps (between fingers, the legs of a compass) stay open. Returns how
+ * many pixels came back.
+ */
+export function healNotches(rgba: Uint8ClampedArray, W: number, H: number, cell: MeasuredCell, r = 5): number {
+  const x0 = Math.max(0, Math.round(cell.u0 * W) - r);
+  const y0 = Math.max(0, Math.round(cell.v0 * H) - r);
+  const x1 = Math.min(W, Math.round(cell.u1 * W) + r);
+  const y1 = Math.min(H, Math.round(cell.v1 * H) + r);
+  const w = x1 - x0;
+  const h = y1 - y0;
+  if (w <= 2 * r || h <= 2 * r) return 0;
+  const solid = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) solid[y * w + x] = rgba[((y0 + y) * W + x0 + x) * 4 + 3] > 127 ? 1 : 0;
+  // square structuring element, separable: max then min along each axis
+  const pass = (src: Uint8Array, grow: boolean): Uint8Array => {
+    const tmp = new Uint8Array(w * h);
+    const out = new Uint8Array(w * h);
+    const pick = grow ? 1 : 0;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        let v = 1 - pick;
+        for (let k = Math.max(0, x - r); k <= Math.min(w - 1, x + r); k++) if (src[y * w + k] === pick) { v = pick; break; }
+        tmp[y * w + x] = v;
+      }
+    }
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        let v = 1 - pick;
+        for (let k = Math.max(0, y - r); k <= Math.min(h - 1, y + r); k++) if (tmp[k * w + x] === pick) { v = pick; break; }
+        out[y * w + x] = v;
+      }
+    }
+    return out;
+  };
+  const closed = pass(pass(solid, true), false);
+  let back = 0;
+  for (let i = 0; i < w * h; i++) {
+    if (!closed[i] || solid[i]) continue;
+    const x = i % w;
+    const y = (i - x) / w;
+    const off = ((y0 + y) * W + x0 + x) * 4;
+    const R = rgba[off];
+    const G = rgba[off + 1];
+    const B = rgba[off + 2];
+    const chroma = Math.max(R, G, B) - Math.min(R, G, B);
+    if (Math.min(R, G, B) >= 247 && chroma <= 6) continue;
+    rgba[off + 3] = 255;
+    back++;
+  }
+  return back;
+}
