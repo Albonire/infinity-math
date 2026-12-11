@@ -289,31 +289,30 @@ function draw(p: Painter): void {
   const seatShape = rect(-480, 380, 220, 44);
   p.fill(seatShape, C.ochre, { w: 6, p: 1, passes: 1 });
   p.outline(seatShape, { w: 1.8, p: 0.8 });
-  person(p, {
-    x: -360,
-    y: 510,
-    h: 440,
-    pose: 'sit',
-    seat: 380,
-    facing: 1,
-    skin: C.skin3,
-    outfit: 'skirt',
-    color: C.ivory,
-    belt: C.lapis,
-    hair: 'bob',
-    hairColor: C.charcoal,
-    sleeves: 'none',
-    necklace: C.lapis,
-    hands: { l: [-220, 375], r: [-150, 340] },
-    arm: { layer: 'ahmes-arm', rot: [0.05, 1.7, 0] },
-    seed: 'ahmes',
+  p.glaze(ellipse(-345, 494, 80, 14, 18), C.umber, 0.2);
+  p.layer('ahmes', {
+    rho: 1.2,
+    sprite: {
+      src: '/assets/sprites/egipto_ahmes_10.jpg',
+      cols: 5,
+      rows: 2,
+      anchor: [-365, 494],
+      height: 395,
+      frames: [
+        { index: 0, dur: 0.62 },
+        { index: 1, dur: 0.6 },
+        { index: 2, dur: 0.64 },
+        { index: 4, dur: 0.74 },
+        { index: 8, dur: 0.68 },
+        { index: 9, dur: 0.76 },
+      ],
+      pokeFrame: { index: 9 },
+    },
+    anim: { pivot: [-365, 494], rot: [0.008, 4.8, 0.25], group: 'ahmes' },
   });
-  scroll(p, -120, 380, 300, 110, { color: C.cream, lines: ['1/2 + 1/4', '(8/9 · d)²', 'π ≈ 3,16'], ink: 'sepia', rot: 0.05 });
-  // the reed brush held like a pen, its tip on the papyrus, a bead of ink at the tip
-  p.layer('ahmes-arm');
-  p.wax([[-170, 300], [-150, 340], [-137, 368]], C.wheat, { w: 5, p: 1, hand: 0 });
-  p.spot(-136, 370, 3.2, C.charcoal);
+  p.hot('ahmes', rect(-495, 90, 265, 415));
   p.layer('near');
+  scroll(p, -65, 385, 290, 104, { color: C.cream, lines: ['1/2 + 1/4', '(8/9 · d)²', 'π ≈ 3,16'], ink: 'sepia', rot: 0.04 });
   const pal = rect(-610, 450, 110, 34);
   p.fill(pal, C.ivory, { w: 5, p: 1, passes: 1 });
   p.spot(-580, 467, 10, C.charcoal);

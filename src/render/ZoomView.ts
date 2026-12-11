@@ -36,6 +36,7 @@ import type { RenderedAux, SceneMeta, Sizes } from './draw';
 import { GLCompositor, GLTex, Shape } from './gl';
 import type { LayerMesh } from '../engine/stroke/mesh';
 import { GLMesh, StrokeRenderer } from './stroke/renderer';
+import { SpriteSheetCache, pickSpriteFrame, spritePlacement } from './sprite';
 import type { RenderJob } from './worker';
 
 const COUNT = ERAS.length;
@@ -95,6 +96,7 @@ function rgb(hex: string): [number, number, number] {
 export class ZoomView {
   private canvas: HTMLCanvasElement;
   private be: Backend;
+  private sprites: SpriteSheetCache<GLTex>;
   private isGL: boolean;
   private cb: Callbacks;
   private scenes: SceneState[];
@@ -183,6 +185,13 @@ export class ZoomView {
       this.isGL = false;
     }
     this.be = be;
+    this.sprites = new SpriteSheetCache<GLTex>(
+      (cv) => this.be.texture(cv, { x0: 0, y0: 0, x1: 1, y1: 1 }),
+      (tex) => this.be.free(tex),
+      () => {
+        this.uploads++;
+      }
+    );
     if (this.isGL) {
       canvas.addEventListener('webglcontextlost', this.onLost);
       canvas.addEventListener('webglcontextrestored', this.onRestored);
@@ -246,7 +255,19 @@ export class ZoomView {
   /** True once the drawing in view and the one inside its portal are both ready to show. */
   ready(): boolean {
     const base = Math.floor(this.z);
-    return this.has(wrapIndex(base, COUNT), 0) && this.has(wrapIndex(base + 1, COUNT), 0) && this.arrivals.length === 0;
+    const i0 = wrapIndex(base, COUNT);
+    const i1 = wrapIndex(base + 1, COUNT);
+    if (!this.has(i0, 0) || !this.has(i1, 0) || this.arrivals.length !== 0) return false;
+    for (const idx of [i0, i1]) {
+      const meta = this.scenes[idx].meta;
+      if (!meta) continue;
+      for (const l of meta.layers) {
+        if (!l.sprite) continue;
+        const entry = this.sprites.get(l.sprite);
+        if (!entry.ready && !entry.failed) return false;
+      }
+    }
+    return true;
   }
 
   /** Where the pointer is over the canvas, from -1 to 1 on each axis (0 when it leaves). */
@@ -281,6 +302,7 @@ export class ZoomView {
     this.canvas.removeEventListener('webglcontextrestored', this.onRestored);
     for (const s of this.slots) s.worker?.terminate();
     for (let i = 0; i < COUNT; i++) this.release(i, null);
+    this.sprites.dispose();
     for (const a of this.arrivals) for (const l of a.layers) if ('close' in l.bitmap) l.bitmap.close();
     this.arrivals = [];
   }
@@ -464,6 +486,7 @@ export class ZoomView {
           const r0 = 0.26 + (0.38 * Math.max(0, k)) / n;
           return l.draw ?? [r0, r0 + 0.2];
         });
+        for (const l of a.meta.layers) if (l.sprite) this.sprites.get(l.sprite);
       }
       const wanted = new Set(this.wanted().map(([i, l]) => this.key(i, l)));
       if (!wanted.has(this.key(a.index, a.lod)) || s.lods.has(a.lod)) {
@@ -472,6 +495,7 @@ export class ZoomView {
       }
       if (a.meshes && this.sr) {
         for (const m of a.meshes) {
+          if (m.mesh.nv <= 0) continue;
           const gm = this.sr.mesh(m.mesh);
           this.be.bytes += gm.bytes;
           s.meshes.set(m.layer, gm);
@@ -525,6 +549,7 @@ export class ZoomView {
     }
     this.lost = false;
     for (const s of this.scenes) if (s.meta && s.meta.hole.length >= 3) s.shape = this.be.shape(s.meta.hole);
+    this.sprites.reuploadAll((cv) => this.be.texture(cv, { x0: 0, y0: 0, x1: 1, y1: 1 }));
     this.schedule();
   };
 
@@ -652,20 +677,22 @@ export class ZoomView {
     be.time = this.time;
     be.boilK = this.time * 0.12;
     be.boil = this.reducedMotion ? 0 : 0.85 * this.dpr;
+    const [alx, aly] = S.meta?.atmos.light ?? [-0.55, -0.75];
+    const lightDir: [number, number, number] = [
+      alx * 0.56 + this.look[0] * 0.2,
+      aly * 0.56 + this.look[1] * 0.16,
+      0.82,
+    ];
     if (this.sr) {
       this.sr.time = this.time;
       // the lines boil on twos: three held poses in turn, twelve a second
       this.sr.boilK = Math.floor(this.time * 12) % 3;
       this.sr.boil = this.reducedMotion ? 0 : 0.7 * this.dpr;
       this.sr.grainPx = 1.25 * this.dpr;
-      this.sr.lightDir = [-0.36 + this.look[0] * 0.22, -0.42 + this.look[1] * 0.18, 0.84];
+      this.sr.lightDir = lightDir;
     }
     if (this.isGL) {
-      (be as GLCompositor).lightDir = [
-        -0.36 + this.look[0] * 0.22,
-        -0.42 + this.look[1] * 0.18,
-        0.84,
-      ];
+      (be as GLCompositor).lightDir = lightDir;
     }
     be.begin(W, H, S.paper, this.film);
     if (!S.meta || !S.lods.has(0)) return;
@@ -737,6 +764,31 @@ export class ZoomView {
     if (sc > 6) fade *= 1 - smoothstep(6, 12, sc);
     if (spec.rho > 1 && !spec.hold) fade *= 1 - smoothstep(0.86, 0.99, f);
     if (fade <= 0.01) return;
+
+    if (spec.sprite) {
+      const sheet = this.sprites.get(spec.sprite);
+      if (!sheet.ready || !sheet.tex || !sheet.cells.length) return;
+      const aff = this.affOf(i, spec.rho, X, m, depth);
+      const pose = this.poseOf(i, spec, aff, depth);
+      if (pose.show <= 0.01) return;
+      const pokeAt = this.pokes.get(`${i}|${spec.anim?.group ?? spec.name}`);
+      const pokedAge = pokeAt !== undefined ? this.time - pokeAt : undefined;
+      const frame = pickSpriteFrame(spec.sprite, this.time, pokedAge);
+      const cell = sheet.cells[frame.index] ?? sheet.cells[0];
+      const placed = spritePlacement(spec.sprite, cell, !!frame.flipX);
+      this.be.sprite({
+        tex: sheet.tex,
+        quad: placed.box,
+        uv: placed.uv,
+        aff,
+        pivot: spec.anim?.pivot ?? spec.sprite.anchor,
+        angle: pose.angle,
+        move: pose.move,
+        fade: fade * pose.show * reveal,
+        haze: this.hazeOf(i, spec.rho, f, depth),
+      });
+      return;
+    }
 
     if (this.sr) {
       const mesh = S.meshes.get(li);

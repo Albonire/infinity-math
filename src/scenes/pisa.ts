@@ -177,24 +177,30 @@ function draw(p: Painter): void {
 
   // ---------------------------------------------------------------- Fibonacci, a merchant and a child
   p.layer('near', { rho: 1.2 });
-  person(p, {
-    x: 330,
-    y: 500,
-    h: 460,
-    facing: -1,
-    skin: C.skin1,
-    outfit: 'robe',
-    color: C.cobalt,
-    trim: C.marigold,
-    belt: C.marigold,
-    hat: 'cap',
-    hatColor: C.red,
-    hair: 'short',
-    hairColor: C.umber,
-    hands: { l: [220, 0], r: [400, 280] },
-    arm: { layer: 'fibonacci-arm', rot: [0.05, 2.4, 0] },
-    seed: 'fibonacci',
+  p.glaze(ellipse(330, 492, 86, 15, 22), C.indigo, 0.16);
+  p.glaze(ellipse(330, 490, 56, 9, 18), C.umber, 0.18);
+  p.layer('fibonacci', {
+    rho: 1.2,
+    sprite: {
+      src: '/assets/sprites/pisa_fibonacci_10.jpg',
+      cols: 5,
+      rows: 2,
+      anchor: [330, 494],
+      height: 460,
+      frames: [
+        { index: 0, dur: 0.64 },
+        { index: 1, dur: 0.72 },
+        { index: 3, dur: 0.68 },
+        { index: 4, dur: 0.78 },
+        { index: 6, flipX: true, dur: 0.68 },
+        { index: 8, dur: 0.66 },
+      ],
+      pokeFrame: { index: 1 },
+    },
+    anim: { pivot: [330, 494], rot: [0.008, 4.8, 0.15], group: 'fibonacci' },
   });
+  p.hot('fibonacci', rect(205, 25, 250, 475));
+  p.layer('near');
   person(p, {
     x: 560,
     y: 500,
@@ -258,4 +264,10 @@ function draw(p: Painter): void {
   tally(p, 660, 140, 22, { ink: 'dark' });
 }
 
-export const pisa: SceneDef = { id: ID, hole: PAGE, draw };
+export const pisa: SceneDef = {
+  id: ID,
+  hole: PAGE,
+  draw,
+  paper: '#f5e8ce',
+  atmos: { haze: '#eddcc0', light: [-0.68, -0.73], grade: { tint: '#d49a5c', amount: 0.07, sat: 0.89 } },
+};

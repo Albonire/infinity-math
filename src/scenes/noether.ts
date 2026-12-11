@@ -4,7 +4,6 @@ import { Painter } from '../engine/painter';
 import { rng } from '../engine/rng';
 import { floor, groundShadow, house, woodGrain } from '../kit/build';
 import { cloud, sky, tree } from '../kit/nature';
-import { person } from '../kit/people';
 import { book } from '../kit/props';
 import { motes } from '../kit/life';
 import { SceneDef, portalOf } from './types';
@@ -133,25 +132,30 @@ function draw(p: Painter): void {
   groundShadow(p, 330, 504, 140, 12);
   p.outline(lectern, { w: 2, p: 0.8 });
   book(p, 330, 220, 200, 90, { cover: C.brick, left: ['Invariante', 'Variations-'], right: ['probleme', '1918'], size: 20 });
-  person(p, {
-    x: 200,
-    y: 500,
-    h: 450,
-    facing: -1,
-    skin: C.skin1,
-    outfit: 'dress',
-    color: C.indigo,
-    trim: C.ivory,
-    hair: 'bun',
-    hairColor: C.umber,
-    glasses: true,
-    mouth: 'open',
-    hands: { l: [70, 20], r: [270, 230] },
-    arm: { layer: 'noether-arm', rot: [0.06, 2.2, 0] },
-    seed: 'noether',
+  p.glaze(ellipse(151, 500, 86, 15, 22), C.indigo, 0.16);
+  p.glaze(ellipse(151, 498, 56, 9, 18), C.umber, 0.18);
+  p.layer('noether', {
+    rho: 1.2,
+    sprite: {
+      src: '/assets/sprites/noether_10.jpg',
+      cols: 5,
+      rows: 2,
+      anchor: [151, 502],
+      height: 455,
+      frames: [
+        { index: 0, flipX: true, dur: 0.66 },
+        { index: 1, flipX: true, dur: 0.72 },
+        { index: 2, flipX: true, dur: 0.68 },
+        { index: 4, dur: 0.64 },
+        { index: 7, dur: 0.66 },
+        { index: 8, dur: 0.74 },
+        { index: 9, dur: 0.68 },
+      ],
+      pokeFrame: { index: 8 },
+    },
+    anim: { pivot: [151, 502], rot: [0.009, 4.6, 0.1], group: 'noether' },
   });
-  p.layer('noether-arm');
-  p.wax([[70, 20], [52, -8]], CHALK, { w: 7, p: 1, hand: 0 });
+  p.hot('noether', rect(26, 40, 250, 470));
 
   // ---------------------------------------------------------------- students, seen from behind
   motes(p, 'chalk', { x0: -520, x1: 480, y0: 120, y1: 300 }, 28, { rho: 1.15, color: C.ivory, size: 2 });
@@ -223,11 +227,16 @@ function draw(p: Painter): void {
     p.outline(rect(x - 88, 640, 36, 24), { w: 1.2, p: 0.7 });
   }
   void shade;
-  void person;
 
   // the snail and the five notches that turn up in every drawing
   snail(p, -200, 112, 14, { f: 1 });
   tally(p, 330, 40, 30, { ink: C.ivory });
 }
 
-export const noether: SceneDef = { id: ID, hole: SQUARE, draw };
+export const noether: SceneDef = {
+  id: ID,
+  hole: SQUARE,
+  draw,
+  paper: '#efe7d5',
+  atmos: { haze: '#e2dfd2', light: [0.76, -0.65], grade: { tint: '#a69878', amount: 0.08, sat: 0.86 } },
+};

@@ -4,7 +4,6 @@ import { Painter } from '../engine/painter';
 import { rng } from '../engine/rng';
 import { cloud, sky } from '../kit/nature';
 import { curtain, floor, groundShadow, rug, turnedLeg, woodGrain } from '../kit/build';
-import { person } from '../kit/people';
 import { motes } from '../kit/life';
 import { snail, tally } from '../kit/motif';
 import { SceneDef, portalOf } from './types';
@@ -221,27 +220,27 @@ function draw(p: Painter): void {
   p.layer('near', { rho: 1.2 });
   motes(p, 'window-dust', { x0: WX0 - 200, x1: WX1, y0: -300, y1: 100 }, 18, { rho: 1.15, color: C.ivory, size: 2 });
   p.layer('near');
-  person(p, {
-    x: 330,
-    y: 420,
-    h: 420,
-    pose: 'sit',
-    seat: 300,
-    facing: -1,
-    skin: C.skin1,
-    outfit: 'suit',
-    color: C.charcoal,
-    second: C.slate,
-    trim: C.ivory,
-    hair: 'short',
-    hairColor: C.cocoa,
-    beard: 'full',
-    beardColor: C.cocoa,
-    hands: { l: [190, 236], r: [236, 230] },
-    arm: { layer: 'cantor-arm', rot: [0.04, 2.3, 0.4] },
-    seed: 'cantor',
+  p.layer('cantor', {
+    rho: 1.2,
+    sprite: {
+      src: '/assets/sprites/cantor_10.jpg',
+      cols: 5,
+      rows: 2,
+      anchor: [330, 424],
+      height: 410,
+      frames: [
+        { index: 1, dur: 0.72 },
+        { index: 3, dur: 0.76 },
+        { index: 6, dur: 0.68 },
+        { index: 9, dur: 0.64 },
+      ],
+      pokeFrame: { index: 6 },
+    },
+    anim: { pivot: [330, 424], rot: [0.008, 5.1, 0.2], group: 'cantor' },
   });
-  // the desk in front of him
+  p.hot('cantor', rect(200, 10, 260, 420));
+  // the desk in front of him (drawn on its own layer after Cantor so his knees tuck behind it)
+  p.layer('near-desk', { rho: 1.2 });
   const dTop: Pt[] = [[-60, 236], [470, 236], [490, 262], [-80, 262]];
   groundShadow(p, 200, 420, 300, 14);
   for (const lx of [-50, 450]) p.fill(turnedLeg(lx, 262, 420, 14), C.cocoa, { w: 4, p: 1, passes: 1 });
@@ -288,9 +287,6 @@ function draw(p: Painter): void {
   p.fill(shadeL, C.leaf, { w: 4, p: 1, passes: 1 });
   p.glaze(shadeL, C.forest, 0.3);
   p.outline(shadeL, { w: 1.4, p: 0.85 });
-  p.layer('cantor-arm');
-  p.wax([[236, 230], [252, 200]], C.charcoal, { w: 3, p: 1, hand: 0 });
-  p.layer('near');
   tally(p, 420, 292, 14, { ink: C.cream });
   snail(p, 400, 236, 13, { f: -1, rho: 1.2 });
 
@@ -325,4 +321,10 @@ function draw(p: Painter): void {
   for (const fx of [ax - 140, ax + 130]) p.fill(turnedLeg(fx, ay - 60, ay, 10), C.cocoa, { w: 3, p: 1, passes: 1 });
 }
 
-export const cantor: SceneDef = { id: ID, hole: HOLE, draw };
+export const cantor: SceneDef = {
+  id: ID,
+  hole: HOLE,
+  draw,
+  paper: '#ede9df',
+  atmos: { haze: '#cfd8e6', light: [-0.78, -0.62], grade: { tint: '#8d9cb8', amount: 0.08, sat: 0.86 } },
+};

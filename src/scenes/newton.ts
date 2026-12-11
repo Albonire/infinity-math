@@ -4,7 +4,7 @@ import { Painter } from '../engine/painter';
 import { lerp, rng } from '../engine/rng';
 import { archShape, curtain, floor, shelf, table } from '../kit/build';
 import { cloud, grassTufts, land, sky, tree } from '../kit/nature';
-import { cat, person } from '../kit/people';
+import { cat } from '../kit/people';
 import { book, candle, candleHalo, prism } from '../kit/props';
 import { motes } from '../kit/life';
 import { SceneDef, portalOf } from './types';
@@ -174,45 +174,45 @@ function draw(p: Painter): void {
 
   // ---------------------------------------------------------------- Newton at his desk with the prism
   p.layer('candle-glow', { rho: 1.2 });
-  candleHalo(p, 380, 240, 60);
+  candleHalo(p, 295, 240, 60);
   p.layer('near', { rho: 1.2 });
   table(p, 180, 470, 520, 230, C.umber);
   prism(p, prismAt[0], prismAt[1], 90);
   book(p, 0, 230, 240, 120, { cover: C.forest, left: ['fluxiones', '1666'], right: ['y = x²', 'pendiente: 2x'], size: 26 });
   p.layer('candle', { rho: 1.2 });
-  candle(p, 380, 240, 60, { halo: false });
+  candle(p, 295, 240, 60, { halo: false });
   p.layer('near');
   // Newton's high-back wooden study chair
-  p.glaze(ellipse(492, 494, 72, 16, 18), C.indigo, 0.22);
-  p.wax([[534, 178], [542, 490]], C.bark, { w: 11, p: 1, hand: 0.15 });
-  p.wax([[446, 360], [438, 490]], shade(C.bark, -0.1), { w: 10, p: 1, hand: 0.15 });
-  p.wax([[442, 434], [538, 434]], shade(C.bark, -0.15), { w: 7, p: 0.95, hand: 0.15 });
+  p.glaze(ellipse(508, 494, 72, 16, 18), C.indigo, 0.22);
+  p.wax([[550, 178], [558, 490]], C.bark, { w: 11, p: 1, hand: 0.15 });
+  p.wax([[462, 360], [454, 490]], shade(C.bark, -0.1), { w: 10, p: 1, hand: 0.15 });
+  p.wax([[458, 434], [554, 434]], shade(C.bark, -0.15), { w: 7, p: 0.95, hand: 0.15 });
   for (const ry of [212, 258, 304]) {
-    p.wax([[506, ry], [538, ry]], C.umber, { w: 9, p: 1, hand: 0.15 });
+    p.wax([[522, ry], [554, ry]], C.umber, { w: 9, p: 1, hand: 0.15 });
   }
-  const chairSeat = rect(434, 344, 114, 18);
+  const chairSeat = rect(450, 344, 114, 18);
   p.fill(chairSeat, C.umber, { w: 6, p: 1, passes: 1 });
   p.outline(chairSeat, { w: 1.8, p: 0.82 });
-  person(p, {
-    x: 480,
-    y: 490,
-    h: 450,
-    pose: 'sit',
-    seat: 350,
-    facing: -1,
-    skin: C.skin1,
-    outfit: 'coat',
-    color: C.indigo,
-    second: C.ivory,
-    hair: 'long',
-    hairColor: C.umber,
-    shoes: C.cocoa,
-    hands: { l: [240, 220], r: [320, 250] },
-    arm: { layer: 'newton-arm', rot: [0.05, 2.8, 0] },
-    seed: 'newton',
+  p.layer('newton', {
+    rho: 1.2,
+    sprite: {
+      src: '/assets/sprites/newton_10.jpg',
+      cols: 5,
+      rows: 2,
+      anchor: [478, 494],
+      height: 425,
+      frames: [
+        { index: 1, dur: 0.68 },
+        { index: 2, dur: 0.74 },
+        { index: 6, dur: 0.66 },
+        { index: 7, dur: 0.7 },
+        { index: 9, dur: 0.64 },
+      ],
+      pokeFrame: { index: 2 },
+    },
+    anim: { pivot: [478, 494], rot: [0.008, 4.8, 0.15], group: 'newton' },
   });
-  p.layer('newton-arm');
-  p.wax([[240, 220], [200, 170]], C.ivory, { w: 4, p: 1, hand: 0 });
+  p.hot('newton', rect(348, 60, 260, 440));
   p.layer('near');
   p.layer('cat', { rho: 1.2, anim: { pivot: [-420, 500], rot: [0.03, 3.2, 0] } });
   cat(p, -420, 500, 90, C.charcoal, 1);
@@ -284,4 +284,10 @@ function draw(p: Painter): void {
   tally(p, 300, 80, 22, { ink: 'dark' });
 }
 
-export const newton: SceneDef = { id: ID, hole: WINDOW, draw };
+export const newton: SceneDef = {
+  id: ID,
+  hole: WINDOW,
+  draw,
+  paper: '#eadec4',
+  atmos: { haze: '#dcd3bc', light: [-0.84, -0.54], grade: { tint: '#b58d58', amount: 0.1, sat: 0.88 } },
+};

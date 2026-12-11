@@ -30,9 +30,9 @@ export function Lettered({ text, className, as: Tag = 'span', id }: { text: stri
             const i = n++;
             const r = (k: number) => rand(seed + i * 13.37 + k);
             const style = {
-              '--rot': `${((r(1) - 0.5) * 7).toFixed(2)}deg`,
-              '--dy': `${((r(2) - 0.5) * 0.09).toFixed(3)}em`,
-              '--sc': (0.94 + r(3) * 0.12).toFixed(3),
+              '--rot': `${((r(1) - 0.5) * 1.9).toFixed(2)}deg`,
+              '--dy': `${((r(2) - 0.5) * 0.036).toFixed(3)}em`,
+              '--sc': (0.97 + r(3) * 0.06).toFixed(3),
               '--i': i,
             } as CSSProperties;
             return (

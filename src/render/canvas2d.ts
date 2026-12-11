@@ -6,7 +6,7 @@
 import type { Pt } from '../engine/geom';
 import type { Box } from '../engine/painter';
 import type { Affine } from './camera';
-import type { GLTex, LayerDraw, Shape } from './gl';
+import type { GLTex, LayerDraw, Shape, SpriteDraw } from './gl';
 
 interface Tex2D {
   img: CanvasImageSource & { close?: () => void };
@@ -157,6 +157,38 @@ export class Canvas2DCompositor {
           ctx.drawImage(t.img, sx, sy, sw, sh, dx0, dy0, dx1 - dx0, dy1 - dy0);
         }
       }
+    }
+    ctx.restore();
+  }
+
+  sprite(d: SpriteDraw): void {
+    const t = d.tex as unknown as Tex2D;
+    if (!t.img || d.fade <= 0.003) return;
+    const { ctx } = this;
+    const iw = (t.img as { width: number }).width;
+    const ih = (t.img as { height: number }).height;
+    const flipX = d.uv[0] > d.uv[2];
+    const u0 = Math.min(d.uv[0], d.uv[2]);
+    const u1 = Math.max(d.uv[0], d.uv[2]);
+    const v0 = Math.min(d.uv[1], d.uv[3]);
+    const v1 = Math.max(d.uv[1], d.uv[3]);
+    const qw = d.quad.x1 - d.quad.x0;
+    const qh = d.quad.y1 - d.quad.y0;
+    ctx.save();
+    ctx.setTransform(d.aff.s, 0, 0, d.aff.s, d.aff.tx, d.aff.ty);
+    ctx.translate(d.move[0], d.move[1]);
+    if (d.angle) {
+      ctx.translate(d.pivot[0], d.pivot[1]);
+      ctx.rotate(d.angle);
+      ctx.translate(-d.pivot[0], -d.pivot[1]);
+    }
+    ctx.globalAlpha = d.fade;
+    if (flipX) {
+      ctx.translate(d.quad.x0 + qw, d.quad.y0);
+      ctx.scale(-1, 1);
+      ctx.drawImage(t.img, u0 * iw, v0 * ih, (u1 - u0) * iw, (v1 - v0) * ih, 0, 0, qw, qh);
+    } else {
+      ctx.drawImage(t.img, u0 * iw, v0 * ih, (u1 - u0) * iw, (v1 - v0) * ih, d.quad.x0, d.quad.y0, qw, qh);
     }
     ctx.restore();
   }

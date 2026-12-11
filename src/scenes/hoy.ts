@@ -4,7 +4,7 @@ import { Painter } from '../engine/painter';
 import { TAU, rng } from '../engine/rng';
 import { groundShadow, mug, stool, table } from '../kit/build';
 import { cloud, sky, stars } from '../kit/nature';
-import { cat, person } from '../kit/people';
+import { cat } from '../kit/people';
 import { blackboard, fairyLights, laptop, potPlant } from '../kit/props';
 import { fireflies, steam } from '../kit/life';
 import { SceneDef, clearRadius, portalOf } from './types';
@@ -175,63 +175,90 @@ function draw(p: Painter): void {
 
   // ---------------------------------------------------------------- the maths club
   p.layer('near', { rho: 1.2 });
-  const eyepiece = telescope(p, -170, 470, [P.x, P.y]);
-  person(p, {
-    x: -270,
-    y: 520,
-    h: 360,
-    child: true,
-    facing: 1,
-    skin: C.skin3,
-    outfit: 'shirt',
-    color: C.marigold,
-    second: C.indigo,
-    hat: 'headscarf',
-    hatColor: C.teal,
-    hands: { l: [eyepiece[0] - 20, eyepiece[1] + 40], r: [eyepiece[0] + 10, eyepiece[1] + 30] },
-    seed: 'astro',
+  telescope(p, -170, 470, [P.x, P.y]);
+  p.glaze(ellipse(-275, 518, 72, 13, 20), C.indigo, 0.22);
+  p.glaze(ellipse(-275, 516, 46, 8, 16), C.umber, 0.16);
+  p.layer('astro', {
+    rho: 1.2,
+    sprite: {
+      src: '/assets/sprites/hoy_astro_10.jpg',
+      cols: 5,
+      rows: 2,
+      anchor: [-275, 520],
+      height: 365,
+      frames: [
+        { index: 0, dur: 0.62 },
+        { index: 1, dur: 0.56 },
+        { index: 2, dur: 0.68 },
+        { index: 3, dur: 0.72 },
+        { index: 4, dur: 0.6 },
+        { index: 6, dur: 0.64 },
+        { index: 7, dur: 0.58 },
+        { index: 8, dur: 0.66 },
+        { index: 9, dur: 0.54 },
+      ],
+      pokeFrame: { index: 3 },
+    },
+    anim: { pivot: [-275, 520], rot: [0.009, 4.4, 0.4], group: 'astro' },
   });
+  p.hot('astro', rect(-380, 150, 210, 380));
+  p.layer('near');
   table(p, 360, 520, 460, 180, C.ivory);
   laptop(p, 388, 350, 300, ['theorem infinitos_primos (n : ℕ) :', '    ∃ p, n ≤ p ∧ p.Prime :=', '  Nat.exists_infinite_primes n', '-- sin errores']);
   // a steaming red mug on the left of the desk, clear of the coder's arm
   mug(p, 178, 340, 40, 38, C.red, C.cocoa);
   steam(p, 'coffee', 178, 296, 54, { rho: 1.2 });
   stool(p, 640, 530, 88, 128, C.charcoal);
-  person(p, {
-    x: 640,
-    y: 530,
-    h: 440,
-    pose: 'sit',
-    seat: 400,
-    facing: -1,
-    skin: C.skin2,
-    outfit: 'shirt',
-    color: C.cerulean,
-    second: C.charcoal,
-    hair: 'long',
-    hairColor: C.cocoa,
-    glasses: true,
-    hands: { l: [450, 365], r: [510, 368] },
-    arm: { layer: 'coder-arm', rot: [0.03, 0.9, 0] },
-    seed: 'coder',
+  p.glaze(ellipse(630, 532, 82, 14, 20), C.indigo, 0.18);
+  p.layer('coder', {
+    rho: 1.2,
+    sprite: {
+      src: '/assets/sprites/hoy_coder_10.jpg',
+      cols: 5,
+      rows: 2,
+      anchor: [646, 534],
+      height: 368,
+      frames: [
+        { index: 2, flipX: true, dur: 0.68 },
+        { index: 3, flipX: true, dur: 0.72 },
+        { index: 5, flipX: true, dur: 0.64 },
+        { index: 6, flipX: true, dur: 0.62 },
+        { index: 8, flipX: true, dur: 0.7 },
+        { index: 9, flipX: true, dur: 0.62 },
+      ],
+      pokeFrame: { index: 5, flipX: true },
+    },
+    anim: { pivot: [630, 534], rot: [0.008, 4.8, 0.2], group: 'coder' },
   });
+  p.hot('coder', rect(500, 120, 260, 420));
   p.layer('near');
-  person(p, {
-    x: 60,
-    y: 530,
-    h: 450,
-    facing: 1,
-    skin: C.skin5,
-    outfit: 'shirt',
-    color: C.forest,
-    second: C.indigo,
-    hair: 'curly',
-    hairColor: C.charcoal,
-    mouth: 'open',
-    hands: { l: [20, 350], r: [150, 170] },
-    arm: { layer: 'friend-arm', rot: [0.07, 2.4, 0.5] },
-    seed: 'friend',
+  p.glaze(ellipse(60, 528, 84, 15, 22), C.indigo, 0.22);
+  p.glaze(ellipse(60, 526, 54, 9, 18), C.umber, 0.16);
+  p.layer('friend', {
+    rho: 1.2,
+    sprite: {
+      src: '/assets/sprites/hoy_friend_10.jpg',
+      cols: 5,
+      rows: 2,
+      anchor: [60, 530],
+      height: 445,
+      frames: [
+        { index: 0, dur: 0.64 },
+        { index: 1, dur: 0.72 },
+        { index: 2, dur: 0.6 },
+        { index: 3, dur: 0.74 },
+        { index: 4, dur: 0.62 },
+        { index: 5, dur: 0.66 },
+        { index: 6, dur: 0.58 },
+        { index: 7, dur: 0.68 },
+        { index: 8, dur: 0.6 },
+        { index: 9, dur: 0.54 },
+      ],
+      pokeFrame: { index: 1 },
+    },
+    anim: { pivot: [60, 530], rot: [0.008, 4.6, 0.5], group: 'friend' },
   });
+  p.hot('friend', rect(-65, 80, 250, 455));
   p.layer('cat', { rho: 1.2, anim: { pivot: [-40, 600], rot: [0.03, 3.4, 0] } });
   cat(p, -40, 600, 70, C.charcoal, 1);
 
@@ -287,4 +314,10 @@ function draw(p: Painter): void {
   tally(p, -300, 140, 22, { ink: 'dark' });
 }
 
-export const hoy: SceneDef = { id: ID, hole: MOON, draw };
+export const hoy: SceneDef = {
+  id: ID,
+  hole: MOON,
+  draw,
+  paper: '#e4e2e8',
+  atmos: { haze: '#4b537a', light: [0.48, -0.88], grade: { tint: '#7078a8', amount: 0.09, sat: 0.88 } },
+};

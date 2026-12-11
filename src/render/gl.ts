@@ -152,6 +152,70 @@ void main() {
 }
 `;
 
+const SPRITE_VS = `#version 300 es
+precision highp float;
+layout(location=0) in vec2 a_uv;
+uniform vec4 uQuad;
+uniform vec4 uUv;
+uniform vec3 uAff;
+uniform vec2 uScreen;
+uniform vec4 uAnim;
+uniform vec2 uMove;
+out vec2 v_p;
+out vec2 v_uv;
+void main() {
+  vec2 p = mix(uQuad.xy, uQuad.zw, a_uv);
+  v_p = p;
+  v_uv = mix(uUv.xy, uUv.zw, a_uv);
+  float c = cos(uAnim.z);
+  float s = sin(uAnim.z);
+  vec2 d = p - uAnim.xy;
+  vec2 q = vec2(c * d.x - s * d.y, s * d.x + c * d.y) + uAnim.xy + uMove;
+  vec2 sp = uAff.x * q + uAff.yz;
+  gl_Position = vec4(sp.x / uScreen.x * 2.0 - 1.0, 1.0 - sp.y / uScreen.y * 2.0, 0.0, 1.0);
+}
+`;
+
+const SPRITE_FS = `#version 300 es
+precision highp float;
+in vec2 v_p;
+in vec2 v_uv;
+uniform sampler2D uTex;
+uniform vec4 uUvBounds;
+uniform vec4 uQuad;
+uniform float uFade;
+uniform float uBoilK;
+uniform float uBoil;
+uniform float uUnitsPerPx;
+uniform vec4 uHaze;
+uniform vec3 uLightDir;
+out vec4 frag;
+${NOISE}
+void main() {
+  if (uFade <= 0.004) discard;
+  // Subtle hand-drawn line boil clamped safely inside this sprite cell
+  vec2 fc = gl_FragCoord.xy / 28.0;
+  vec2 bo = vec2(n2(fc + uBoilK * 7.13), n2(fc + vec2(19.7, 3.1) + uBoilK * 5.77)) * (uBoil * 0.42 * uUnitsPerPx);
+  vec2 quadSpan = max(vec2(1.0), uQuad.zw - uQuad.xy);
+  vec2 uvSpan = max(vec2(1e-5), uUvBounds.zw - uUvBounds.xy);
+  vec2 uv = clamp(v_uv - (bo / quadSpan) * uvSpan, uUvBounds.xy, uUvBounds.zw);
+  vec4 c = texture(uTex, uv);
+  if (c.a < 0.01) discard;
+
+  // Harmonize the illustrated sprite with the drawing's paper tooth and directional light
+  float tooth = n2(v_p * 0.65) * 0.5 + 0.5;
+  vec2 rel = (v_p - 0.5 * (uQuad.xy + uQuad.zw)) / max(1.0, 0.5 * length(quadSpan));
+  float lightGrad = clamp(0.5 - 0.45 * dot(rel, normalize(uLightDir.xy + vec2(1e-4))), 0.0, 1.0);
+  float tone = mix(0.955, 1.03, lightGrad) * mix(0.972, 1.028, tooth);
+  // Gently warm the sprite cream highlights to sit naturally inside the sunlit paper palette
+  c.rgb *= vec3(1.005, 0.996, 0.978) * tone;
+  if (uHaze.a > 0.001) {
+    c.rgb = mix(c.rgb, uHaze.rgb * c.a, uHaze.a);
+  }
+  frag = c * uFade;
+}
+`;
+
 const FLAT_VS = `#version 300 es
 precision highp float;
 layout(location=0) in vec2 a_p;
@@ -282,6 +346,15 @@ void main() {
   float v = smoothstep(0.44, 1.12, length(q) / max(1.0, uSize.x / uSize.y) * 1.24);
   c *= mix(vec3(1.0), vec3(0.86, 0.80, 0.74), v);
 
+  // Static cold-press cotton-paper cellulose fibers (gives bare paper and skies tactile tooth)
+  vec2 pp = gl_FragCoord.xy / max(1.0, uPx);
+  float fiberA = vnoise(mat2(0.96, 0.28, -0.28, 0.96) * pp * vec2(0.08, 0.48), 11u);
+  float fiberB = vnoise(mat2(0.32, -0.95, 0.95, 0.32) * pp * vec2(0.09, 0.52), 29u);
+  float dimple = vnoise(pp * 0.24, 53u);
+  float paperTooth = (fiberA * 0.36 + fiberB * 0.36 + dimple * 0.28) - 0.5;
+  float paperWeight = smoothstep(0.18, 0.88, l);
+  c += vec3(1.0, 0.94, 0.82) * paperTooth * (0.028 * paperWeight);
+
   // Two-scale angled PCG 35mm film grain (never grid-aligned), strongest in midtones
   if (uGrain > 0.0001) {
     uint fi = uint(uFrame);
@@ -333,6 +406,18 @@ export interface LayerDraw {
    * pixels are stretched out to it (a drawing seen through a portal wider than it).
    */
   extend?: Box;
+}
+
+export interface SpriteDraw {
+  tex: GLTex;
+  quad: Box;
+  uv: [number, number, number, number];
+  aff: Affine;
+  pivot: Pt;
+  angle: number;
+  move: Pt;
+  fade: number;
+  haze?: [number, number, number, number];
 }
 
 export function compile(gl: WebGL2RenderingContext, vs: string, fs: string): WebGLProgram {
@@ -512,6 +597,7 @@ export function triangulate(poly: Pt[]): number[] {
 export class GLCompositor {
   readonly gl: WebGL2RenderingContext;
   private layerProg: WebGLProgram;
+  private spriteProg: WebGLProgram;
   private flatProg: WebGLProgram;
   private filmProg: WebGLProgram;
   private filmU: Record<string, WebGLUniformLocation | null>;
@@ -526,6 +612,7 @@ export class GLCompositor {
   private fbH = 0;
   private emptyVao: WebGLVertexArrayObject;
   private lu: Record<string, WebGLUniformLocation | null>;
+  private su: Record<string, WebGLUniformLocation | null>;
   private fu: Record<string, WebGLUniformLocation | null>;
   private quad: WebGLVertexArrayObject;
   W = 1;
@@ -541,8 +628,10 @@ export class GLCompositor {
     if (!gl) throw new Error('no webgl2');
     this.gl = gl;
     this.layerProg = compile(gl, LAYER_VS, LAYER_FS);
+    this.spriteProg = compile(gl, SPRITE_VS, SPRITE_FS);
     this.flatProg = compile(gl, FLAT_VS, FLAT_FS);
     this.lu = uniforms(gl, this.layerProg, ['uCrop', 'uAff', 'uScreen', 'uAnim', 'uMove', 'uTex', 'uAux', 'uAuxCrop', 'uHasAux', 'uReveal', 'uFade', 'uTime', 'uBoilK', 'uBoil', 'uUnitsPerPx', 'uWind', 'uFlick', 'uQuad', 'uClamp', 'uLightDir']);
+    this.su = uniforms(gl, this.spriteProg, ['uQuad', 'uUv', 'uUvBounds', 'uAff', 'uScreen', 'uAnim', 'uMove', 'uTex', 'uFade', 'uBoilK', 'uBoil', 'uUnitsPerPx', 'uHaze', 'uLightDir']);
     this.fu = uniforms(gl, this.flatProg, ['uAff', 'uScreen', 'uColor']);
     this.filmProg = compile(gl, FILM_VS, FILM_FS);
     this.filmU = uniforms(gl, this.filmProg, ['uScene', 'uSize', 'uFrame', 'uGrain', 'uPx']);
@@ -811,6 +900,32 @@ export class GLCompositor {
       gl.uniform1f(u.uHasAux, 0);
     }
     gl.uniform1i(u.uAux, 1);
+    gl.bindVertexArray(this.quad);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.bindVertexArray(null);
+  }
+
+  sprite(d: SpriteDraw): void {
+    const gl = this.gl;
+    const u = this.su;
+    gl.useProgram(this.spriteProg);
+    gl.uniform4f(u.uQuad, d.quad.x0, d.quad.y0, d.quad.x1, d.quad.y1);
+    gl.uniform4f(u.uUv, d.uv[0], d.uv[1], d.uv[2], d.uv[3]);
+    gl.uniform4f(u.uUvBounds, Math.min(d.uv[0], d.uv[2]), Math.min(d.uv[1], d.uv[3]), Math.max(d.uv[0], d.uv[2]), Math.max(d.uv[1], d.uv[3]));
+    gl.uniform3f(u.uAff, d.aff.s, d.aff.tx, d.aff.ty);
+    gl.uniform2f(u.uScreen, this.W, this.H);
+    gl.uniform4f(u.uAnim, d.pivot[0], d.pivot[1], d.angle, 0);
+    gl.uniform2f(u.uMove, d.move[0], d.move[1]);
+    gl.uniform1f(u.uFade, d.fade);
+    gl.uniform1f(u.uBoilK, this.boilK);
+    gl.uniform1f(u.uBoil, this.boil);
+    gl.uniform1f(u.uUnitsPerPx, 1 / d.aff.s);
+    const hz = d.haze;
+    gl.uniform4f(u.uHaze, hz ? hz[0] : 0, hz ? hz[1] : 0, hz ? hz[2] : 0, hz ? hz[3] : 0);
+    gl.uniform3f(u.uLightDir, this.lightDir[0], this.lightDir[1], this.lightDir[2]);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, d.tex.tex);
+    gl.uniform1i(u.uTex, 0);
     gl.bindVertexArray(this.quad);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     gl.bindVertexArray(null);

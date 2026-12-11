@@ -4,7 +4,6 @@ import { Painter } from '../engine/painter';
 import { TAU, rng } from '../engine/rng';
 import { birds, ridge, sky } from '../kit/nature';
 import { groundShadow, woodGrain } from '../kit/build';
-import { person } from '../kit/people';
 import { butterfly, steam } from '../kit/life';
 import { snail, tally } from '../kit/motif';
 import { SceneDef, portalOf } from './types';
@@ -306,28 +305,33 @@ function draw(p: Painter): void {
   p.fill(mat, C.wheat, { w: 5, p: 1, angle: 0, cross: true });
   for (let k = 1; k < 8; k++) p.pen([[150 + k * 51, 230], [110 + k * 62, 360]], { ink: shade(C.wheat, -0.35), w: 1.1, p: 0.5, dots: false });
   p.outline(mat, { ink: 'sepia', w: 1.6, p: 0.8 });
-  person(p, {
-    x: 400,
-    y: 340,
-    h: 400,
-    pose: 'sit',
-    seat: 312,
-    facing: -1,
-    skin: C.skin2,
-    outfit: 'robe',
-    color: C.indigo,
-    trim: C.ivory,
-    belt: C.vermilion,
-    hair: 'bun',
-    hairColor: C.charcoal,
-    hat: 'guan',
-    hatColor: C.charcoal,
-    beard: 'short',
-    beardColor: C.charcoal,
-    hands: { l: [236, 214], r: [300, 204] },
-    arm: { layer: 'liuhui-arm', rot: [0.05, 2.4, 0.2] },
-    seed: 'liuhui',
+  p.glaze(ellipse(445, 342, 108, 20, 22), C.umber, 0.2);
+  p.layer('liuhui', {
+    rho: 1.2,
+    sprite: {
+      src: '/assets/sprites/wei_liuhui_10.jpg',
+      cols: 5,
+      rows: 2,
+      anchor: [445, 345],
+      height: 315,
+      frames: [
+        { index: 0, flipX: true, dur: 0.62 },
+        { index: 1, flipX: true, dur: 0.54 },
+        { index: 2, flipX: true, dur: 0.58 },
+        { index: 3, dur: 0.72 },
+        { index: 4, dur: 0.68 },
+        { index: 5, flipX: true, dur: 0.62 },
+        { index: 6, flipX: true, dur: 0.56 },
+        { index: 7, flipX: true, dur: 0.68 },
+        { index: 8, flipX: true, dur: 0.6 },
+        { index: 9, flipX: true, dur: 0.54 },
+      ],
+      pokeFrame: { index: 3 },
+    },
+    anim: { pivot: [445, 345], rot: [0.008, 4.9, 0.15], group: 'liuhui' },
   });
+  p.hot('liuhui', rect(315, 25, 260, 325));
+  p.layer('near');
   // the low table, with the bamboo slips, the ink stone and the brush
   const top: Pt[] = [[40, 196], [360, 196], [380, 220], [20, 220]];
   groundShadow(p, 200, 290, 190, 12);
@@ -355,10 +359,6 @@ function draw(p: Painter): void {
   const stone = ellipse(320, 190, 30, 10, 16);
   p.fill(stone, C.charcoal, { w: 3, p: 1, passes: 1 });
   p.fill(ellipse(314, 189, 14, 5, 10), C.midnight, { w: 2, p: 1, passes: 1 });
-  p.layer('liuhui-arm');
-  p.wax([[300, 200], [272, 154]], C.bark, { w: 5, p: 1, hand: 0 });
-  p.wax([[274, 158], [266, 144]], C.charcoal, { w: 7, p: 1, hand: 0 });
-  p.layer('near');
 
   // ---------------------------------------------------------------- the pupil at the counting board
   const board: Pt[] = [[-350, 210], [-10, 210], [20, 330], [-380, 330]];
@@ -384,28 +384,29 @@ function draw(p: Painter): void {
   });
   // spare rods, red and black, in a bundle beside the board
   for (let k = 0; k < 8; k++) p.wax([[40 + k * 4, 290 - k], [100 + k * 5, 314 - k]], k < 4 ? C.vermilion : C.charcoal, { w: 6, p: 1, hand: 0 });
-  person(p, {
-    x: -450,
-    y: 380,
-    h: 300,
-    child: true,
-    pose: 'sit',
-    seat: 352,
-    facing: 1,
-    skin: C.skin2,
-    outfit: 'robe',
-    color: C.teal,
-    trim: C.ivory,
-    belt: C.umber,
-    hair: 'bun',
-    hairColor: C.charcoal,
-    mouth: 'open',
-    hands: { l: [-340, 260], r: [-310, 278] },
-    arm: { layer: 'pupil-arm', rot: [0.08, 1.9, 0.6] },
-    seed: 'wei-pupil',
+  p.glaze(ellipse(-450, 378, 78, 15, 20), C.indigo, 0.16);
+  p.glaze(ellipse(-450, 376, 48, 9, 16), C.umber, 0.18);
+  p.layer('pupil', {
+    rho: 1.2,
+    sprite: {
+      src: '/assets/sprites/wei_pupil_10.jpg',
+      cols: 5,
+      rows: 2,
+      anchor: [-450, 380],
+      height: 255,
+      frames: [
+        { index: 0, dur: 0.68 },
+        { index: 1, dur: 0.72 },
+        { index: 2, dur: 0.66 },
+        { index: 7, dur: 0.74 },
+        { index: 8, dur: 0.68 },
+        { index: 9, dur: 0.64 },
+      ],
+      pokeFrame: { index: 9 },
+    },
+    anim: { pivot: [-450, 380], rot: [0.009, 4.3, 0.5], group: 'pupil' },
   });
-  p.layer('pupil-arm');
-  p.wax([[-310, 278], [-274, 262]], C.vermilion, { w: 6, p: 1, hand: 0 });
+  p.hot('pupil', rect(-560, 120, 220, 265));
   p.layer('near');
   snail(p, -250, 30, 15, { f: 1 });
 
@@ -457,4 +458,10 @@ function draw(p: Painter): void {
   });
 }
 
-export const wei: SceneDef = { id: ID, hole: HOLE, draw };
+export const wei: SceneDef = {
+  id: ID,
+  hole: HOLE,
+  draw,
+  paper: '#eef0e4',
+  atmos: { haze: '#dce4de', light: [-0.42, -0.9], grade: { tint: '#8ca69c', amount: 0.08, sat: 0.82 } },
+};

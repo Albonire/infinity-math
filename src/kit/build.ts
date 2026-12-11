@@ -91,18 +91,26 @@ export function column(p: Painter, x: number, yBase: number, h: number, w: numbe
     [x + w * 0.44, yBase - h * 0.9],
     [x + w * 0.5, yBase - h * 0.06],
   ];
-  p.fill(shaft, color, { w: 10, angle: 88, p: 1 });
+  const lSign = p.lightDir[0] <= 0 ? -1 : 1;
+  p.fill(shaft, color, { w: 10, angle: 88, p: 1, lit: 0.52 });
   p.clip(shaft, () => {
-    p.glaze(rect(x - w * 0.5, yBase - h * 0.9, w * 0.32, h * 0.85), shade(color, 0.2), 0.38);
-    const shBand: Pt[] = [
-      [x + w * 0.14, yBase - h * 0.06],
-      [x + w * 0.13, yBase - h * 0.9],
-      [x + w * 0.44, yBase - h * 0.9],
-      [x + w * 0.5, yBase - h * 0.06],
-    ];
+    p.glaze(rect(lSign < 0 ? x - w * 0.5 : x + w * 0.18, yBase - h * 0.9, w * 0.32, h * 0.85), shade(color, 0.2), 0.38);
+    const shBand: Pt[] = lSign < 0
+      ? [
+          [x + w * 0.14, yBase - h * 0.06],
+          [x + w * 0.13, yBase - h * 0.9],
+          [x + w * 0.44, yBase - h * 0.9],
+          [x + w * 0.5, yBase - h * 0.06],
+        ]
+      : [
+          [x - w * 0.5, yBase - h * 0.06],
+          [x - w * 0.44, yBase - h * 0.9],
+          [x - w * 0.13, yBase - h * 0.9],
+          [x - w * 0.14, yBase - h * 0.06],
+        ];
     p.fill(shBand, shade(color, -0.18), { w: 8, angle: 88, p: 0.82, passes: 1, under: 0.32 });
     p.glaze(shBand, C.indigo, 0.11);
-    if (w >= 26) p.hatch(shBand, { angle: 58, gap: Math.max(7, w * 0.22), ink: shade(color, -0.42), w: 1.05, p: 0.28, len: 24 });
+    if (w >= 26) p.hatch(shBand, { angle: lSign < 0 ? 58 : 122, gap: Math.max(7, w * 0.22), ink: shade(color, -0.42), w: 1.05, p: 0.28, len: 24 });
   });
   for (let i = 1; i < 5; i++) {
     const t = i / 5 - 0.5;
@@ -266,11 +274,12 @@ export function house(
   const wall = rect(x - w / 2, y - h, w, h);
   const wallC = o.wall ?? C.cream;
   groundShadow(p, x + w * 0.04, y + 3, w * 0.56, Math.max(5, w * 0.06));
-  p.fill(wall, wallC, { w: 10, angle: 75, p: 0.95 });
-  // Shaded far wall + sunlit left edge + deep eave shadow with diagonal ink hatching
-  const wallSh = rect(x + w * 0.18, y - h, w * 0.32, h);
+  const lSign = p.lightDir[0] <= 0 ? -1 : 1;
+  p.fill(wall, wallC, { w: 10, angle: 75, p: 0.95, lit: 0.4 });
+  // Shaded far wall + sunlit key edge + deep eave shadow with diagonal ink hatching
+  const wallSh = rect(lSign < 0 ? x + w * 0.18 : x - w / 2, y - h, w * 0.32, h);
   p.fill(wallSh, shade(wallC, -0.13), { w: 8, p: 0.65, passes: 1, under: 0.24 });
-  p.glaze(rect(x - w / 2, y - h, w * 0.18, h), C.ivory, 0.16);
+  p.glaze(rect(lSign < 0 ? x - w / 2 : x + w * 0.32, y - h, w * 0.18, h), C.ivory, 0.16);
   const eave = rect(x - w / 2, y - h, w, Math.max(8, h * 0.095));
   p.glaze(eave, C.indigo, 0.2);
   if (big) p.hatch(eave, { angle: 55, gap: 7.5, ink: 'dark', w: 1.0, p: 0.26 });
@@ -324,12 +333,18 @@ export function house(
     }
     p.outline(roof, { w: 2, p: 0.8 });
   } else {
-    p.fill(roof, roofC, { w: 9, angle: 30, p: 1, cross: true });
+    p.fill(roof, roofC, { w: 9, angle: 30, p: 1, cross: true, lit: 0.38 });
     if (kind === 'gable' || kind === 'hip') {
-      // shade on the far slope, then courses of tiles parallel to the eaves
-      const apexX = kind === 'gable' ? x : x + w * 0.25;
+      // shade on the slope away from the light, then courses of tiles parallel to the eaves
+      const apexX = kind === 'gable' ? x : lSign < 0 ? x + w * 0.25 : x - w * 0.25;
       p.clip(roof, () => {
-        p.glaze([[apexX, y - h - w * 0.6], [x + w * 0.7, y - h - w * 0.6], [x + w * 0.7, y - h + 2], [apexX + w * 0.02, y - h + 2]], C.indigo, 0.14);
+        p.glaze(
+          lSign < 0
+            ? [[apexX, y - h - w * 0.6], [x + w * 0.7, y - h - w * 0.6], [x + w * 0.7, y - h + 2], [apexX + w * 0.02, y - h + 2]]
+            : [[x - w * 0.7, y - h - w * 0.6], [apexX, y - h - w * 0.6], [apexX - w * 0.02, y - h + 2], [x - w * 0.7, y - h + 2]],
+          C.indigo,
+          0.14
+        );
         const rows = clamp(Math.round((w * 0.5) / (big ? 11 : 9)), 3, 9);
         const sc = big ? 13 : 10;
         for (let r = 1; r <= rows; r++) {
@@ -459,7 +474,7 @@ export function table(p: Painter, x: number, y: number, w: number, h: number, co
   p.pen([[x - w * 0.45, y - h * 0.8], [x + w * 0.45, y - h * 0.8]], { ink: shade(color, -0.4), w: 1.3, p: 0.6, dots: false, wobble: 0.2 });
   p.outline(apron, { w: 1.5, p: 0.7 });
   // the top: upper face in light, front edge in shade
-  p.fill(top, color, { w: 7, angle: 5, p: 1 });
+  p.fill(top, color, { w: 7, angle: 5, p: 1, lit: 0.35 });
   p.fill(rect(x - w / 2, y - h + h * 0.07, w, h * 0.05), shade(color, -0.14), { w: 4, p: 0.9, passes: 1 });
   p.glaze(rect(x - w / 2 + 2, y - h + 2, w - 4, Math.max(4, h * 0.035)), shade(color, 0.24), 0.4);
   woodGrain(p, rect(x - w / 2, y - h, w, h * 0.07), color, { vertical: false, n: 2, seed: R() });
@@ -524,7 +539,7 @@ export function shelf(p: Painter, x: number, y: number, w: number, h: number, ro
   const R = rng(seed, x, y);
   groundShadow(p, x, y + 4, w * 0.56, 10);
   const frame = rect(x - w / 2, y - h, w, h);
-  p.fill(frame, C.umber, { w: 9, angle: 85, p: 1 });
+  p.fill(frame, C.umber, { w: 9, angle: 85, p: 1, lit: 0.32 });
   for (const s of [-1, 1]) {
     const post = rect(s < 0 ? x - w / 2 : x + w / 2 - 9, y - h, 9, h);
     p.glaze(post, s < 0 ? shade(C.umber, 0.3) : C.night, s < 0 ? 0.35 : 0.2);

@@ -54,9 +54,10 @@ export function sceneMeta(index: number, sizes: Sizes, makeCanvas: MakeCanvas): 
   const scene = SCENES[index];
   const dry = new RasterPainter(makeCanvas, { dry: true });
   scene.draw(dry);
-  const layers = dry.layers.filter((l) => l.box && l.count > 0);
+  const layers = dry.layers.filter((l) => l.box && (l.count > 0 || !!l.sprite));
   const link = LINKS[index];
   const plans = layers.map((l) => {
+    if (l.sprite) return [];
     // spinning layers rotate their whole box, so plan the circle around the pivot
     let box = l.box;
     if (box && l.anim?.spin) {
@@ -93,6 +94,7 @@ export function renderLevel(meta: SceneMeta, lod: number, makeCanvas: MakeCanvas
   const counts = new Map(meta.layers.map((l) => [l.name, l.count]));
   const byName = new Map<string, { li: number; plan: LodPlan }>();
   meta.layers.forEach((l, li) => {
+    if (l.sprite) return;
     const plan = meta.plans[li].find((p) => p.lod === lod);
     if (plan) byName.set(l.name, { li, plan });
   });

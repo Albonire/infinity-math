@@ -85,11 +85,13 @@ export function person(p: Painter, o: PersonOpts): PersonInfo {
   } else {
     hipY = y - 4.6 * u;
   }
-  // Soft warm ground contact shadow anchors every person naturally to the floor/earth
-  const shX = pose === 'sit' ? hipX + f * 1.1 * u : hipX;
-  const shRx = pose === 'sit' ? 2.1 * u : pose === 'walk' ? 2.0 * u : 1.65 * u;
-  p.glaze(ellipse(shX, y + 0.08 * u, shRx, 0.34 * u, 20), C.indigo, 0.16);
-  p.glaze(ellipse(shX, y + 0.04 * u, shRx * 0.68, 0.2 * u, 16), C.cocoa, 0.14);
+  // Soft ground contact shadow cast away from the drawing's light direction
+  const [lx] = p.lightDir;
+  const lean = -lx;
+  const shX = (pose === 'sit' ? hipX + f * 1.1 * u : hipX) + lean * 0.55 * u;
+  const shRx = (pose === 'sit' ? 2.1 * u : pose === 'walk' ? 2.0 * u : 1.65 * u) * (1 + 0.24 * Math.abs(lean));
+  p.glaze(ellipse(shX, y + 0.08 * u, shRx, 0.34 * u, 20), C.indigo, 0.17);
+  p.glaze(ellipse(shX - lean * 0.22 * u, y + 0.04 * u, shRx * 0.66, 0.2 * u, 16), C.cocoa, 0.14);
   const torsoLen = child ? 2.6 * u : 3.2 * u;
   const waistY = hipY - torsoLen * 0.32;
   const shoulderY = hipY - torsoLen;
@@ -153,7 +155,7 @@ export function person(p: Painter, o: PersonOpts): PersonInfo {
       });
       p.outline(sleeve, clothInk);
     } else {
-      p.fill(shape, sleeveColor, { w: 6, p: 0.95, angle: 50, seed: side });
+      p.fill(shape, sleeveColor, { w: 6, p: 0.95, angle: 50, seed: side, lit: 0.4 });
       p.clip(shape, () => {
         // Cool shadow underside + warm sunlit rim along the upper edge (last-lantern cel-crayon modeling)
         const shStrip = thicken(upper, widths.map((ww) => ww * 0.48)).map(([a, b]) => [a - f * 0.1 * u, b + 0.15 * u] as Pt);
@@ -312,7 +314,7 @@ export function person(p: Painter, o: PersonOpts): PersonInfo {
       true,
       2
     );
-    p.fill(drape, color, { w: 6, p: 0.95, angle: 35, cross: true });
+    p.fill(drape, color, { w: 6, p: 0.95, angle: 35, cross: true, lit: 0.45 });
     // Sculpted diagonal cloth shading and sunlit rib inside the toga
     p.clip(drape, () => {
       const shadowFold = drape.map(([dx, dy]) => [lerp(dx, hipX - f * flare * 1.05, 0.42), dy + 0.12 * u] as Pt);
@@ -356,7 +358,7 @@ export function person(p: Painter, o: PersonOpts): PersonInfo {
       p.pen(smooth([a0, a1, a2], false, 2), { ...clothInk, w: ink.w * 0.52, p: 0.42, dots: false });
     }
   } else {
-    p.fill(body, color, { w: 7, p: 0.95, angle: 65, cross: true });
+    p.fill(body, color, { w: 7, p: 0.95, angle: 65, cross: true, lit: 0.45 });
     // Rich 90s animated-feature lighting: cool indigo-tinted shadow side + warm sunlit rim + directional ink shadow hatching
     p.clip(body, () => {
       const side = body.map(([bx, by]) => [lerp(bx, hipX - f * flare * 1.08, 0.46), by] as Pt);
@@ -527,7 +529,7 @@ export function person(p: Painter, o: PersonOpts): PersonInfo {
     true,
     2
   );
-  p.fill(head, skin, { w: 5, p: 1, angle: 40, under: 0.9 });
+  p.fill(head, skin, { w: 5, p: 1, angle: 40, under: 0.9, lit: 0.32 });
   p.clip(head, () => {
     // 90s animated-feature warm-key / cool-shadow facial modeling
     const shadowSide: Pt[] = [

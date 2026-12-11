@@ -170,8 +170,10 @@ float waxCover(float th, float low, float A, out float film) {
 }
 
 vec3 waxColor(vec3 col, float t0, float film) {
-  vec3 packed = col * (1.0 + (t0 - 0.5) * 0.09);
-  vec3 thin = mix(col, PAPER_COL, 0.22);
+  float lum = dot(col, vec3(0.299, 0.587, 0.114));
+  vec3 rich = mix(vec3(lum), col, 1.08);
+  vec3 packed = rich * (1.0 + (t0 - 0.5) * 0.11);
+  vec3 thin = mix(col, PAPER_COL, 0.24);
   return mix(thin, packed, film);
 }
 
@@ -412,6 +414,9 @@ vec4 fillTool() {
   // modelled by the drawing's light: k runs from the side facing it (0) to the far side (1)
   float lit = float(v_m1.w) / 255.0;
   float sh = lit > 0.0 ? k : 0.5;
+  // organic hand-pressure mottling across broad crayon fills so large surfaces never feel flat
+  float macro = n2(v_p * 0.011 + vec2(seed * 3.17, seed * 1.73));
+  pr *= 1.0 + macro * 0.11;
   if (lit > 0.0) {
     pr *= mix(1.0, 0.62 + 0.78 * sh, lit);
     under *= mix(1.0, 0.72 + 0.5 * sh, lit);
@@ -423,13 +428,13 @@ vec4 fillTool() {
   if (under > 0.0) {
     vec3 tc;
     float film;
-    float gr = grain(v_p, 0.86, seed + 91.0, tc, film);
+    float gr = grain(v_p, 0.86 + macro * 0.08, seed + 91.0, tc, film);
     if (single && !radial) {
-      acc = over(acc, v_colA.rgb, under * 0.44);
-      acc = over(acc, waxColor(v_colA.rgb, tc.y, film), min(1.0, under * 0.76) * gr);
+      acc = over(acc, v_colA.rgb, under * 0.42);
+      acc = over(acc, waxColor(v_colA.rgb, tc.y, film), min(1.0, under * 0.78) * gr);
     } else {
-      acc = over(acc, mixc, under * (radial ? 0.92 : 0.72));
-      acc = over(acc, waxColor(mixc, tc.y, film), min(1.0, under * 0.38) * gr);
+      acc = over(acc, mixc, under * (radial ? 0.92 : 0.70));
+      acc = over(acc, waxColor(mixc, tc.y, film), min(1.0, under * 0.42) * gr);
     }
   }
   for (int i = 0; i < 4; i++) {
@@ -438,10 +443,11 @@ vec4 fillTool() {
     acc = hatchPass(acc, i, cross && i == passes, seed, base, lw, gap, dl, k, pr, vary, radial, skip);
   }
   if (lit > 0.0 && !cross && !radial && passes < 3) {
-    // the side away from the light gets a cross pass, and the shadow is cooler
+    // the side away from the light gets a cross pass and cooler shadow; the lit side warms gently
     float w = lit * smoothstep(0.55, 0.95, sh);
     if (w > 0.01) acc = hatchPass(acc, passes, true, seed, base, lw, gap, dl, k, pr * w * 1.15, vary, radial, 0.06);
-    acc.rgb *= mix(vec3(1.0), vec3(0.86, 0.87, 0.95), lit * smoothstep(0.45, 1.0, sh));
+    acc.rgb *= mix(vec3(1.0), vec3(0.85, 0.87, 0.96), lit * smoothstep(0.45, 1.0, sh));
+    acc.rgb *= mix(vec3(1.0), vec3(1.045, 1.022, 0.968), lit * smoothstep(0.42, 0.0, sh));
   }
   float a = v_colA.a;
   return acc * a;

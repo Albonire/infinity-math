@@ -358,23 +358,31 @@ function draw(p: Painter): void {
   const rail = rect(-820, 454, 1640, 16);
   p.fill(rail, C.ivory, { w: 6, p: 1, passes: 1 });
   p.outline(rail, { w: 1.8, p: 0.8 });
-  person(p, {
-    x: 620,
-    y: 580,
-    h: 430,
-    facing: -1,
-    skin: C.skin1,
-    outfit: 'coat',
-    color: C.red,
-    second: C.cream,
-    hair: 'wig',
-    hairColor: C.ivory,
-    hat: 'tricorne',
-    hatColor: C.charcoal,
-    hands: { l: [520, 330], r: [670, 430] },
-    arm: { layer: 'pointer-arm', rot: [0.05, 2.4, 0] },
-    seed: 'citizen1',
+  p.glaze(ellipse(615, 576, 86, 15, 22), C.indigo, 0.16);
+  p.glaze(ellipse(615, 574, 56, 9, 18), C.umber, 0.18);
+  p.layer('citizen1', {
+    rho: 1.2,
+    sprite: {
+      src: '/assets/sprites/euler_citizen_10.jpg',
+      cols: 5,
+      rows: 2,
+      anchor: [615, 578],
+      height: 425,
+      frames: [
+        { index: 0, flipX: true, dur: 0.62 },
+        { index: 1, flipX: true, dur: 0.72 },
+        { index: 2, flipX: true, dur: 0.68 },
+        { index: 3, flipX: true, dur: 0.78 },
+        { index: 5, flipX: true, dur: 0.64 },
+        { index: 6, flipX: true, dur: 0.68 },
+        { index: 7, flipX: true, dur: 0.64 },
+      ],
+      pokeFrame: { index: 3, flipX: true },
+    },
+    anim: { pivot: [615, 578], rot: [0.008, 4.7, 0.2], group: 'citizen1' },
   });
+  p.hot('citizen1', rect(490, 145, 250, 440));
+  p.layer('near');
   person(p, { x: 770, y: 590, h: 400, facing: -1, skin: C.skin2, outfit: 'dress', color: C.teal, trim: C.ivory, hair: 'bun', hairColor: C.umber, hands: { l: [700, 430], r: [820, 430] }, seed: 'citizen2' });
   person(p, {
     x: -320,
@@ -445,4 +453,10 @@ function draw(p: Painter): void {
   tally(p, -80, 130, 20, { ink: 'dark' });
 }
 
-export const euler: SceneDef = { id: ID, hole: KNEIPHOF, draw };
+export const euler: SceneDef = {
+  id: ID,
+  hole: KNEIPHOF,
+  draw,
+  paper: '#efe9d8',
+  atmos: { haze: '#d8e0e4', light: [-0.66, -0.75], grade: { tint: '#a89a82', amount: 0.07, sat: 0.88 } },
+};

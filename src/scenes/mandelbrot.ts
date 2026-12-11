@@ -4,7 +4,6 @@ import { Box, Painter } from '../engine/painter';
 import { TAU, lerp, rng } from '../engine/rng';
 import { floor, table } from '../kit/build';
 import { birds, cloud, fern, land, ridge, sky, tree } from '../kit/nature';
-import { person } from '../kit/people';
 import { potPlant } from '../kit/props';
 import { butterfly } from '../kit/life';
 import { SceneDef, portalOf } from './types';
@@ -243,55 +242,60 @@ function draw(p: Painter): void {
     coil.push([lerp(640, 690, t) + Math.cos(t * TAU * 6) * 4, lerp(412, 396, t) + Math.sin(t * TAU * 6) * 4]);
   }
   p.pen(coil, { ink: C.charcoal, w: 1.6, p: 0.85, dots: false });
-  const mb = person(p, {
-    x: 270,
-    y: 560,
-    h: 470,
-    facing: -1,
-    skin: C.skin1,
-    outfit: 'suit',
-    color: C.slate,
-    second: C.charcoal,
-    trim: C.cobalt,
-    hair: 'bald',
-    hairColor: C.ash,
-    glasses: true,
-    mouth: 'smile',
-    hands: { l: [170, 20], r: [300, 330] },
-    arm: { layer: 'mandelbrot-arm', rot: [0.05, 2.6, 0] },
-    seed: 'mandelbrot',
+  p.glaze(ellipse(270, 558, 92, 16, 22), C.indigo, 0.16);
+  p.glaze(ellipse(270, 556, 62, 10, 18), C.umber, 0.18);
+  p.layer('mandelbrot', {
+    rho: 1.2,
+    sprite: {
+      src: '/assets/sprites/mandelbrot_10.jpg',
+      cols: 5,
+      rows: 2,
+      anchor: [270, 560],
+      height: 465,
+      frames: [
+        { index: 2, dur: 0.72 },
+        { index: 4, dur: 0.66 },
+        { index: 7, dur: 0.74 },
+        { index: 8, dur: 0.68 },
+      ],
+      pokeFrame: { index: 2 },
+    },
+    anim: { pivot: [270, 560], rot: [0.008, 4.7, 0.15], group: 'mandelbrot' },
   });
-  p.layer('mandelbrot-arm');
-  const [hx, hy] = mb.hands.l;
-  p.wax([[hx, hy], [hx - 70, hy - 60]], C.bark, { w: 5, p: 1, hand: 0 });
+  p.hot('mandelbrot', rect(140, 85, 260, 480));
   p.layer('near');
   // the child and the fern
   potPlant(p, -340, 560, 90, C.leaf);
   fern(p, -340, 470, 230, 1, C.leaf, 'fernA');
   fern(p, -340, 470, 190, -1, C.grass, 'fernB');
   fern(p, -340, 470, 150, 0.3, C.moss, 'fernC');
-  const kid = person(p, {
-    x: -560,
-    y: 560,
-    h: 330,
-    child: true,
-    facing: 1,
-    skin: C.skin4,
-    outfit: 'shirt',
-    color: C.coral,
-    second: C.cobalt,
-    hair: 'curly',
-    hairColor: C.cocoa,
-    mouth: 'open',
-    hands: { l: [-470, 360], r: [-430, 320] },
-    arm: { layer: 'kid-arm', rot: [0.06, 3, 1] },
-    seed: 'kid',
+  p.glaze(ellipse(-550, 558, 72, 13, 20), C.indigo, 0.16);
+  p.glaze(ellipse(-550, 556, 46, 8, 16), C.umber, 0.18);
+  p.layer('kid', {
+    rho: 1.2,
+    sprite: {
+      src: '/assets/sprites/mandelbrot_kid_10.jpg',
+      cols: 5,
+      rows: 2,
+      anchor: [-550, 560],
+      height: 335,
+      frames: [
+        { index: 0, dur: 0.64 },
+        { index: 1, dur: 0.68 },
+        { index: 2, dur: 0.58 },
+        { index: 3, dur: 0.62 },
+        { index: 4, dur: 0.7 },
+        { index: 5, dur: 0.66 },
+        { index: 6, dur: 0.6 },
+        { index: 7, dur: 0.74 },
+        { index: 8, dur: 0.62 },
+        { index: 9, dur: 0.56 },
+      ],
+      pokeFrame: { index: 7 },
+    },
+    anim: { pivot: [-550, 560], rot: [0.01, 4.2, 0.6], group: 'kid' },
   });
-  p.layer('kid-arm');
-  const [kx, ky] = kid.hands.r;
-  p.wax([[kx, ky], [kx + 22, ky - 30]], C.cocoa, { w: 9, p: 1, hand: 0 });
-  p.glaze(circle(kx + 40, ky - 56, 30, 20), C.mist, 0.4);
-  p.outline(circle(kx + 40, ky - 56, 34, 20), { ink: 'dark', w: 5, p: 0.9 });
+  p.hot('kid', rect(-660, 220, 220, 350));
 
   // ---------------------------------------------------------------- foreground: printer paper spilling, a romanesco
   butterfly(p, 'butterfly', -170, 290, 18, { rho: 1.25, color: C.marigold, range: [120, 70] });
@@ -375,4 +379,10 @@ function draw(p: Painter): void {
   tally(p, -600, 150, 24, { ink: 'dark' });
 }
 
-export const mandelbrot: SceneDef = { id: ID, hole: CARDIOID, draw };
+export const mandelbrot: SceneDef = {
+  id: ID,
+  hole: CARDIOID,
+  draw,
+  paper: '#edece4',
+  atmos: { haze: '#d4e0e6', light: [-0.58, -0.81], grade: { tint: '#8ca2b8', amount: 0.07, sat: 0.9 } },
+};

@@ -474,69 +474,92 @@ function draw(p: Painter): void {
     p.glaze(ellipse(-275, 405, 95, 24, 16), C.umber, 0.24);
   });
   p.outline(seat, { w: 2, p: 0.8 });
-  person(p, {
-    x: -280,
-    y: 470,
-    h: 430,
-    pose: 'sit',
-    seat: 350,
-    facing: 1,
-    skin: C.skin4,
-    outfit: 'wrap',
-    color: C.terracotta,
-    trim: C.marigold,
-    hair: 'curly',
-    hairColor: C.cocoa,
-    necklace: C.ivory,
-    hands: { l: [-165, 300], r: [-105, 282] },
-    arm: { layer: 'carver-arm', rot: [0.05, 1.3, 0] },
-    seed: 'carver',
+  p.glaze(ellipse(-295, 418, 92, 16, 18), C.cocoa, 0.22);
+  p.layer('carver', {
+    rho: 1.2,
+    sprite: {
+      src: '/assets/sprites/ishango_carver_10.jpg',
+      cols: 5,
+      rows: 2,
+      anchor: [-295, 422],
+      height: 315,
+      frames: [
+        { index: 1, dur: 0.62 },
+        { index: 2, dur: 0.56 },
+        { index: 3, dur: 0.64 },
+        { index: 4, dur: 0.78 },
+        { index: 5, dur: 0.66 },
+        { index: 6, dur: 0.58 },
+        { index: 7, dur: 0.7 },
+        { index: 8, dur: 0.62 },
+        { index: 9, dur: 0.54 },
+      ],
+      pokeFrame: { index: 4 },
+    },
+    anim: { pivot: [-295, 422], rot: [0.008, 4.6, 0.2], group: 'carver' },
   });
-  // the bone she is carving, in the hand that moves
-  p.layer('carver-arm');
-  ishangoBone(p, -120, 290, 170, -0.3);
+  p.hot('carver', rect(-420, 95, 250, 340));
   p.layer('near');
-  person(p, {
-    x: 60,
-    y: 480,
-    h: 300,
-    child: true,
-    facing: -1,
-    skin: C.skin4,
-    outfit: 'wrap',
-    color: C.marigold,
-    hair: 'crop',
-    hairColor: C.cocoa,
-    mouth: 'open',
-    hands: { l: [-20, 270], r: [110, 235] },
-    arm: { layer: 'child-arm', rot: [0.12, 0.9, 0.3] },
-    seed: 'child',
+  p.glaze(ellipse(60, 478, 66, 12, 18), C.cocoa, 0.22);
+  p.glaze(ellipse(60, 476, 42, 7, 16), C.umber, 0.18);
+  p.layer('child', {
+    rho: 1.2,
+    sprite: {
+      src: '/assets/sprites/ishango_child_10.jpg',
+      cols: 5,
+      rows: 2,
+      anchor: [60, 480],
+      height: 305,
+      frames: [
+        { index: 0, flipX: true, dur: 0.64 },
+        { index: 1, flipX: true, dur: 0.68 },
+        { index: 3, dur: 0.62 },
+        { index: 4, dur: 0.6 },
+        { index: 5, flipX: true, dur: 0.66 },
+        { index: 7, dur: 0.64 },
+        { index: 8, dur: 0.6 },
+        { index: 9, flipX: true, dur: 0.58 },
+      ],
+      pokeFrame: { index: 1, flipX: true },
+    },
+    anim: { pivot: [60, 480], rot: [0.011, 3.8, 0.3], group: 'child' },
   });
-  // counting on her fingers
-  p.layer('child-arm');
-  for (let i = 0; i < 3; i++) p.pen([[110 + (i - 1) * 8, 228], [110 + (i - 1) * 10, 202]], { ink: 'sepia', w: 3, p: 0.9, dots: false, wobble: 0 });
+  p.hot('child', rect(-45, 170, 210, 320));
   p.layer('near');
-  person(p, {
-    x: 430,
-    y: 490,
-    h: 440,
-    facing: -1,
-    skin: C.skin5,
-    outfit: 'wrap',
-    color: C.olive,
-    trim: C.ochre,
-    hair: 'short',
-    hairColor: C.cocoa,
-    beard: 'short',
-    hands: { l: [340, 170], r: [520, 195] },
-    seed: 'fisher',
+  p.glaze(ellipse(430, 490, 90, 15, 20), C.cocoa, 0.22);
+  p.glaze(ellipse(430, 488, 56, 9, 16), C.umber, 0.18);
+  // Extension of the pole behind the fisherman's shoulder holding the dangling catch
+  p.wax([[515, 166], [655, 154]], C.bark, { w: 6, p: 1 });
+  p.layer('fisher', {
+    rho: 1.2,
+    sprite: {
+      src: '/assets/sprites/ishango_fisher_10.jpg',
+      cols: 5,
+      rows: 2,
+      anchor: [430, 492],
+      height: 440,
+      frames: [
+        { index: 0, flipX: true, dur: 0.64 },
+        { index: 1, flipX: true, dur: 0.68 },
+        { index: 2, flipX: true, dur: 0.62 },
+        { index: 3, flipX: true, dur: 0.7 },
+        { index: 4, flipX: true, dur: 0.6 },
+        { index: 5, flipX: true, dur: 0.66 },
+        { index: 6, flipX: true, dur: 0.62 },
+        { index: 7, flipX: true, dur: 0.68 },
+        { index: 8, flipX: true, dur: 0.6 },
+        { index: 9, flipX: true, dur: 0.58 },
+      ],
+      pokeFrame: { index: 0, flipX: true },
+    },
+    anim: { pivot: [430, 492], rot: [0.008, 4.9, 0.25], group: 'fisher' },
   });
-  p.wax([[280, 150], [650, 210]], C.bark, { w: 9, p: 1 });
-  p.layer('catch', { rho: 1.2, anim: { pivot: [600, 200], rot: [0.08, 2.6, 0] } });
+  p.hot('fisher', rect(305, 45, 250, 455));
+  p.layer('catch', { rho: 1.2, anim: { pivot: [600, 160], rot: [0.08, 2.6, 0] } });
   for (let i = 0; i < 4; i++) {
     const fx = 560 + i * 26;
-    const fish = ellipse(fx, 245 + i * 5, 11, 34, 12);
-    p.pen([[fx, 200 + i * 4], [fx, 212 + i * 5]], { ink: 'sepia', w: 1.6, p: 0.8, dots: false });
+    const fish = ellipse(fx, 214 - i * 2, 11, 34, 12);
+    p.pen([[fx, 162 - i * 2], [fx, 182 - i * 2]], { ink: 'sepia', w: 1.6, p: 0.8, dots: false });
     p.fill(fish, i % 2 ? C.cerulean : C.slate, { w: 4, p: 1, passes: 1 });
     p.outline(fish, { w: 1.5, p: 0.8 });
   }

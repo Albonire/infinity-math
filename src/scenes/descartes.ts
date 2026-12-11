@@ -4,7 +4,6 @@ import { Painter } from '../engine/painter';
 import { rng } from '../engine/rng';
 import { cloud, sky } from '../kit/nature';
 import { curtain, groundShadow, stool, table, woodGrain } from '../kit/build';
-import { person } from '../kit/people';
 import { book, candle, candleHalo, globeStand } from '../kit/props';
 import { snail, tally } from '../kit/motif';
 import { SceneDef, portalOf } from './types';
@@ -260,25 +259,28 @@ function draw(p: Painter): void {
   stool(p, -310, 430, 130, 150, C.bark);
   const top = table(p, -30, 420, 400, 190, C.bark, C.rust);
   void top;
-  person(p, {
-    x: -310,
-    y: 430,
-    h: 430,
-    pose: 'sit',
-    seat: 300,
-    facing: 1,
-    skin: C.skin1,
-    outfit: 'coat',
-    color: C.charcoal,
-    trim: C.ivory,
-    hair: 'long',
-    hairColor: C.cocoa,
-    beard: 'moustache',
-    beardColor: C.cocoa,
-    hands: { l: [-140, 210], r: [-60, 200] },
-    arm: { layer: 'descartes-arm', rot: [0.04, 2.2, 0.2] },
-    seed: 'descartes',
+  p.glaze(ellipse(-285, 434, 82, 14, 20), C.cocoa, 0.22);
+  p.layer('descartes', {
+    rho: 1.2,
+    sprite: {
+      src: '/assets/sprites/descartes_10.jpg',
+      cols: 5,
+      rows: 2,
+      anchor: [-280, 436],
+      height: 405,
+      frames: [
+        { index: 0, dur: 0.64 },
+        { index: 1, dur: 0.72 },
+        { index: 4, dur: 0.74 },
+        { index: 5, dur: 0.66 },
+        { index: 6, dur: 0.78 },
+        { index: 9, dur: 0.62 },
+      ],
+      pokeFrame: { index: 6 },
+    },
+    anim: { pivot: [-280, 436], rot: [0.008, 5.0, 0.2], group: 'descartes' },
   });
+  p.hot('descartes', rect(-410, 20, 260, 420));
   p.layer('near');
   // La Géométrie, open at a curve with its lines
   const bx = -10;
@@ -298,11 +300,6 @@ function draw(p: Painter): void {
   p.fill(ellipse(-180, 214, 16, 6, 12), C.charcoal, { w: 2, p: 1, passes: 1 });
   p.fill(rect(-194, 196, 28, 18), C.charcoal, { w: 2, p: 1, passes: 1 });
   candle(p, 120, 230, 60, { halo: false });
-  p.layer('descartes-arm');
-  const quill = spline([[-60, 200], [-40, 150], [-18, 112]], 4);
-  p.pen(quill, { ink: C.bark, w: 1.6, p: 0.9, dots: false });
-  p.fill(smooth([[-50, 170], [-40, 140], [-12, 104], [-26, 138]], true, 2), C.ivory, { w: 2, p: 1, passes: 1 });
-  p.layer('near');
 
   // the chest on the right with maps rolled on it, and the globe
   const cx = 270;
@@ -344,4 +341,10 @@ function draw(p: Painter): void {
   p.outline(chair, { w: 2, p: 0.85 });
 }
 
-export const descartes: SceneDef = { id: ID, hole: HOLE, draw };
+export const descartes: SceneDef = {
+  id: ID,
+  hole: HOLE,
+  draw,
+  paper: '#ece8db',
+  atmos: { haze: '#d6e1e6', light: [-0.82, -0.57], grade: { tint: '#8fa3b0', amount: 0.08, sat: 0.86 } },
+};

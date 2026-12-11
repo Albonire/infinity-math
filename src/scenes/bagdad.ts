@@ -250,28 +250,30 @@ function draw(p: Painter): void {
   p.layer('balance', { rho: 1.2, anim: { pivot: [470, 230], rot: [0.04, 3.5, 0] } });
   balance(p, 470, 300, 160, 0.0, 'x² + 10x', '39');
   p.layer('near');
-  stool(p, 620, 500, 120, 150, C.umber);
-  person(p, {
-    x: 640,
-    y: 500,
-    h: 430,
-    pose: 'sit',
-    seat: 350,
-    facing: -1,
-    skin: C.skin3,
-    outfit: 'robe',
-    color: C.ivory,
-    trim: C.teal,
-    hat: 'turban',
-    hatColor: C.teal,
-    beard: 'full',
-    beardColor: C.charcoal,
-    hands: { l: [300, 255], r: [420, 290] },
-    arm: { layer: 'khwarizmi-arm', rot: [0.04, 2.1, 0.3] },
-    seed: 'khwarizmi',
+  stool(p, 595, 500, 120, 150, C.umber);
+  p.glaze(ellipse(590, 502, 82, 14, 20), C.indigo, 0.18);
+  p.layer('khwarizmi', {
+    rho: 1.2,
+    sprite: {
+      src: '/assets/sprites/bagdad_khwarizmi_10.jpg',
+      cols: 5,
+      rows: 2,
+      anchor: [590, 504],
+      height: 410,
+      frames: [
+        { index: 0, dur: 0.62 },
+        { index: 2, dur: 0.66 },
+        { index: 3, dur: 0.8 },
+        { index: 4, dur: 0.66 },
+        { index: 6, dur: 0.62 },
+        { index: 7, dur: 0.68 },
+        { index: 8, dur: 0.7 },
+      ],
+      pokeFrame: { index: 3 },
+    },
+    anim: { pivot: [590, 504], rot: [0.008, 4.9, 0.3], group: 'khwarizmi' },
   });
-  p.layer('khwarizmi-arm');
-  p.wax([[300, 255], [262, 210]], C.bark, { w: 5, p: 1, hand: 0 });
+  p.hot('khwarizmi', rect(460, 85, 260, 425));
 
   // ---------------------------------------------------------------- foreground: the fountain
   // dust turning in the lamplight under the hanging lanterns
@@ -301,4 +303,10 @@ function draw(p: Painter): void {
   tally(p, 300, -40, 24, { ink: 'dark' });
 }
 
-export const bagdad: SceneDef = { id: ID, hole: ARCH, draw };
+export const bagdad: SceneDef = {
+  id: ID,
+  hole: ARCH,
+  draw,
+  paper: '#e8d8ba',
+  atmos: { haze: '#3b4166', light: [0.15, -0.95], grade: { tint: '#c88446', amount: 0.11, sat: 0.88 } },
+};

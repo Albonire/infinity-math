@@ -4,7 +4,6 @@ import { Painter } from '../engine/painter';
 import { TAU, rng } from '../engine/rng';
 import { floor, house, mug, padlock, radiator } from '../kit/build';
 import { cloud, sky, tree } from '../kit/nature';
-import { person } from '../kit/people';
 import { book } from '../kit/props';
 import { motes, steam, sunflowerHead } from '../kit/life';
 import { SceneDef, portalOf } from './types';
@@ -232,50 +231,57 @@ function draw(p: Painter): void {
 
   // a Wren checks the drums
   p.layer('near');
-  person(p, {
-    x: -250,
-    y: 520,
-    h: 420,
-    facing: -1,
-    skin: C.skin2,
-    outfit: 'suit',
-    color: C.midnight,
-    second: C.midnight,
-    trim: C.ivory,
-    hair: 'bob',
-    hairColor: C.umber,
-    mouth: 'flat',
-    hands: { l: [-400, 170], r: [-300, 290] },
-    arm: { layer: 'wren-arm', rot: [0.05, 2.6, 0.4] },
-    seed: 'wren',
+  p.glaze(ellipse(-255, 518, 80, 14, 20), C.indigo, 0.16);
+  p.glaze(ellipse(-255, 516, 52, 8, 16), C.umber, 0.18);
+  p.layer('wren', {
+    rho: 1.2,
+    sprite: {
+      src: '/assets/sprites/turing_wren_10.jpg',
+      cols: 5,
+      rows: 2,
+      anchor: [-255, 520],
+      height: 430,
+      frames: [
+        { index: 0, flipX: true, dur: 0.72 },
+        { index: 3, flipX: true, dur: 0.68 },
+        { index: 4, flipX: true, dur: 0.66 },
+        { index: 5, flipX: true, dur: 0.74 },
+        { index: 7, flipX: true, dur: 0.64 },
+        { index: 8, dur: 0.62 },
+        { index: 9, flipX: true, dur: 0.6 },
+      ],
+      pokeFrame: { index: 5, flipX: true },
+    },
+    anim: { pivot: [-255, 520], rot: [0.008, 4.7, 0.35], group: 'wren' },
   });
-  // Alan Turing, notebook in hand, at the tape
-  const turing = person(p, {
-    x: 300,
-    y: 520,
-    h: 460,
-    facing: -1,
-    skin: C.skin1,
-    outfit: 'suit',
-    color: C.olive,
-    second: C.umber,
-    trim: C.brick,
-    hair: 'short',
-    hairColor: C.cocoa,
-    mouth: 'smile',
-    hands: { l: [196, 10], r: [330, 250] },
-    arm: { layer: 'turing-arm', rot: [0.05, 2.4, 0] },
-    seed: 'turing',
-  });
-  p.layer('turing-arm');
-  const [hx, hy] = turing.hands.l;
-  p.wax([[hx + 2, hy + 6], [hx - 22, hy - 34]], C.ochre, { w: 6, p: 1, hand: 0 });
-  p.wax([[hx - 22, hy - 34], [hx - 27, hy - 42]], C.charcoal, { w: 4, p: 1, hand: 0 });
+  p.hot('wren', rect(-375, 85, 240, 440));
   p.layer('near');
-  const nb: Pt[] = [[290, 220], [380, 210], [392, 300], [302, 310]];
-  p.fill(nb, C.ivory, { w: 4, p: 1, passes: 1 });
-  p.outline(nb, { ink: 'sepia', w: 1.6, p: 0.8 });
-  for (let k = 0; k < 4; k++) p.pen([[300, 236 + k * 18], [380, 228 + k * 18]], { ink: 'blue', w: 1.2, p: 0.5, dots: false });
+  // Alan Turing, notebook in hand, at the tape
+  p.glaze(ellipse(305, 516, 86, 15, 22), C.indigo, 0.16);
+  p.glaze(ellipse(305, 514, 56, 9, 18), C.umber, 0.18);
+  p.layer('turing', {
+    rho: 1.2,
+    sprite: {
+      src: '/assets/sprites/turing_10.jpg',
+      cols: 5,
+      rows: 2,
+      anchor: [305, 518],
+      height: 460,
+      frames: [
+        { index: 0, flipX: true, dur: 0.68 },
+        { index: 1, flipX: true, dur: 0.74 },
+        { index: 4, flipX: true, dur: 0.66 },
+        { index: 5, flipX: true, dur: 0.72 },
+        { index: 6, flipX: true, dur: 0.64 },
+        { index: 8, flipX: true, dur: 0.68 },
+        { index: 9, flipX: true, dur: 0.62 },
+      ],
+      pokeFrame: { index: 1, flipX: true },
+    },
+    anim: { pivot: [305, 518], rot: [0.008, 4.9, 0.2], group: 'turing' },
+  });
+  p.hot('turing', rect(180, 50, 250, 475));
+  p.layer('near');
   // his bicycle against the radiator
   const bx = 640;
   for (const wx of [bx - 100, bx + 120]) {
@@ -329,4 +335,10 @@ function draw(p: Painter): void {
   tally(p, 250, 170, 22, { ink: C.cream });
 }
 
-export const turing: SceneDef = { id: ID, hole: CELL, draw };
+export const turing: SceneDef = {
+  id: ID,
+  hole: CELL,
+  draw,
+  paper: '#e5e2d5',
+  atmos: { haze: '#c7d0d6', light: [-0.52, -0.85], grade: { tint: '#7f93a3', amount: 0.1, sat: 0.82 } },
+};

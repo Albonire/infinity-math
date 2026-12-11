@@ -4,7 +4,6 @@ import { Painter } from '../engine/painter';
 import { TAU, rng } from '../engine/rng';
 import { birds, cloud, grassTufts, pebbles, sky, tree, water } from '../kit/nature';
 import { column, groundShadow } from '../kit/build';
-import { person } from '../kit/people';
 import { ship } from '../kit/props';
 import { snail, tally } from '../kit/motif';
 import { SceneDef, portalOf } from './types';
@@ -150,23 +149,27 @@ function draw(p: Painter): void {
   p.wax([[-350, 150], [-200, 168], [-120, 200]], C.aqua, { w: 9, p: 0.8, hand: 0.3 });
   p.outline(trough, { w: 1.6, p: 0.8 });
   // a boy behind the screw, at its crank
-  person(p, {
-    x: -610,
-    y: 196,
-    h: 270,
-    child: true,
-    facing: 1,
-    skin: C.skin2,
-    outfit: 'tunic',
-    color: C.terracotta,
-    belt: C.umber,
-    hair: 'curly',
-    hairColor: C.cocoa,
-    mouth: 'open',
-    hands: { l: [-556, 82], r: [-536, 78] },
-    arm: { layer: 'boy-arm', rot: [0.12, 1.6, 0] },
-    seed: 'sira-boy',
+  p.glaze(ellipse(-610, 195, 58, 10, 18), C.indigo, 0.14);
+  p.glaze(ellipse(-610, 194, 38, 6, 16), C.umber, 0.16);
+  p.layer('sira-boy', {
+    sprite: {
+      src: '/assets/sprites/siracusa_boy_10.jpg',
+      cols: 5,
+      rows: 2,
+      anchor: [-610, 196],
+      height: 265,
+      frames: [
+        { index: 2, dur: 0.56 },
+        { index: 4, dur: 0.62 },
+        { index: 5, dur: 0.58 },
+        { index: 6, dur: 0.64 },
+        { index: 7, dur: 0.6 },
+      ],
+      pokeFrame: { index: 4 },
+    },
+    anim: { pivot: [-610, 196], rot: [0.012, 4.1, 0.4], group: 'sira-boy' },
   });
+  p.hot('sira-boy', rect(-705, -75, 190, 275));
   p.layer('screw');
   // the screw itself, on two trestles
   for (const [tx, ty] of [[-708, 332], [-600, 215]] as const) {
@@ -227,31 +230,36 @@ function draw(p: Painter): void {
     });
     p.outline(amph, { w: 1.7, p: 0.8 });
   }
-  const arch = person(p, {
-    x: 400,
-    y: 380,
-    h: 470,
-    facing: -1,
-    skin: C.skin2,
-    outfit: 'toga',
-    color: C.ivory,
-    trim: C.cobalt,
-    hair: 'bald',
-    hairColor: C.ash,
-    beard: 'full',
-    beardColor: C.ash,
-    mouth: 'open',
-    hands: { l: [250, 150], r: [470, 250] },
-    arm: { layer: 'archimedes-arm', rot: [0.04, 3, 0] },
-    seed: 'archimedes',
+  snail(p, -330, 4, 16, { f: 1 });
+  p.glaze(ellipse(420, 413, 94, 16, 22), C.indigo, 0.16);
+  p.glaze(ellipse(420, 411, 62, 10, 18), C.umber, 0.18);
+  p.layer('archimedes', {
+    rho: 1.2,
+    sprite: {
+      src: '/assets/sprites/siracusa_archimedes_10.jpg',
+      cols: 5,
+      rows: 2,
+      anchor: [420, 415],
+      height: 455,
+      frames: [
+        { index: 0, flipX: true, dur: 0.64 },
+        { index: 1, flipX: true, dur: 0.72 },
+        { index: 2, flipX: true, dur: 0.78 },
+        { index: 3, flipX: true, dur: 0.68 },
+        { index: 4, flipX: true, dur: 0.66 },
+        { index: 5, flipX: true, dur: 0.64 },
+        { index: 6, flipX: true, dur: 0.62 },
+        { index: 7, flipX: true, dur: 0.72 },
+        { index: 8, flipX: true, dur: 0.64 },
+        { index: 9, flipX: true, dur: 0.56 },
+      ],
+      pokeFrame: { index: 2, flipX: true },
+    },
+    anim: { pivot: [420, 415], rot: [0.009, 4.7, 0.15], group: 'archimedes' },
   });
-  // his stick, its point resting on the circle's rim
-  p.layer('archimedes-arm');
-  p.wax([[268, 120], [P.x + RX * 0.9, P.y + RY * 0.25]], C.bark, { w: 6, p: 1, hand: 0.1 });
-  void arch;
+  p.hot('archimedes', rect(285, -60, 270, 480));
 
   // ---------------------------------------------------------------- foreground
-  snail(p, -330, 4, 16, { f: 1 });
   p.layer('fore', { rho: 1.42 });
   grassTufts(p, { x0: -800, x1: 800, y0: 600, y1: 800 }, 40, [C.olive, C.moss, C.wheat], 'sira-grass');
   // a basket of figs
@@ -269,4 +277,10 @@ function draw(p: Painter): void {
   });
 }
 
-export const siracusa: SceneDef = { id: ID, hole: CIRCLE, draw };
+export const siracusa: SceneDef = {
+  id: ID,
+  hole: CIRCLE,
+  draw,
+  paper: '#f3e6cc',
+  atmos: { haze: '#e4e8e2', light: [-0.62, -0.78], grade: { tint: '#d99e60', amount: 0.07, sat: 0.9 } },
+};

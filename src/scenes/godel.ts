@@ -269,4 +269,10 @@ function draw(p: Painter): void {
   p.wax([[-240, 332], [-230, 320]], C.charcoal, { w: 6, p: 1, hand: 0 });
 }
 
-export const godel: SceneDef = { id: ID, hole: HOLE, draw };
+export const godel: SceneDef = {
+  id: ID,
+  hole: HOLE,
+  draw,
+  paper: '#f0e4cc',
+  atmos: { haze: '#e6dac2', light: [-0.75, -0.66], grade: { tint: '#c49664', amount: 0.09, sat: 0.86 } },
+};

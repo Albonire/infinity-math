@@ -4,7 +4,6 @@ import { Painter } from '../engine/painter';
 import { TAU, rng } from '../engine/rng';
 import { cloud, ridge, sky, tree } from '../kit/nature';
 import { groundShadow } from '../kit/build';
-import { person } from '../kit/people';
 import { butterfly, steam } from '../kit/life';
 import { snail, tally } from '../kit/motif';
 import { SceneDef, portalOf } from './types';
@@ -277,52 +276,55 @@ function draw(p: Painter): void {
   const redPot = ellipse(160, 300, 20, 8, 12);
   p.fill(redPot, C.red, { w: 2, p: 1, passes: 1 });
   p.outline(redPot, { ink: 'sepia', w: 1.2, p: 0.8 });
-  person(p, {
-    x: -360,
-    y: 360,
-    h: 380,
-    pose: 'sit',
-    seat: 334,
-    facing: 1,
-    skin: C.skin4,
-    outfit: 'wrap',
-    color: C.ivory,
-    trim: C.red,
-    belt: C.teal,
-    hair: 'long',
-    hairColor: C.charcoal,
-    hat: 'plume',
-    hatColor: C.ivory,
-    necklace: C.mint,
-    hands: { l: [-250, 270], r: [-150, 250] },
-    arm: { layer: 'scribe-arm', rot: [0.05, 2.2, 0.1] },
-    seed: 'scribe',
+  p.glaze(ellipse(-375, 366, 108, 18, 22), C.cocoa, 0.22);
+  p.layer('scribe', {
+    rho: 1.2,
+    sprite: {
+      src: '/assets/sprites/copan_scribe_10.jpg',
+      cols: 5,
+      rows: 2,
+      anchor: [-375, 368],
+      height: 345,
+      frames: [
+        { index: 0, dur: 0.6 },
+        { index: 1, dur: 0.64 },
+        { index: 2, dur: 0.68 },
+        { index: 3, dur: 0.72 },
+        { index: 4, dur: 0.62 },
+        { index: 6, dur: 0.66 },
+        { index: 7, dur: 0.58 },
+        { index: 8, flipX: true, dur: 0.64 },
+        { index: 9, dur: 0.56 },
+      ],
+      pokeFrame: { index: 3 },
+    },
+    anim: { pivot: [-375, 368], rot: [0.008, 4.8, 0.1], group: 'scribe' },
   });
-  p.layer('scribe-arm');
-  p.wax([[-150, 250], [-128, 226]], C.bark, { w: 4, p: 1, hand: 0 });
-  p.wax([[-130, 228], [-124, 222]], C.charcoal, { w: 5, p: 1, hand: 0 });
+  p.hot('scribe', rect(-510, 15, 275, 360));
   p.layer('near2');
-  person(p, {
-    x: 230,
-    y: 370,
-    h: 290,
-    child: true,
-    pose: 'sit',
-    seat: 346,
-    facing: -1,
-    skin: C.skin4,
-    outfit: 'wrap',
-    color: C.wheat,
-    trim: C.teal,
-    hair: 'long',
-    hairColor: C.charcoal,
-    hat: 'band',
-    hatColor: C.red,
-    mouth: 'open',
-    hands: { l: [160, 290], r: [130, 270] },
-    arm: { layer: 'apprentice-arm', rot: [0.06, 2.6, 0.4] },
-    seed: 'apprentice',
+  p.glaze(ellipse(230, 368, 76, 15, 20), C.cocoa, 0.2);
+  p.glaze(ellipse(230, 366, 48, 9, 16), C.umber, 0.16);
+  p.layer('apprentice', {
+    rho: 1.22,
+    sprite: {
+      src: '/assets/sprites/copan_apprentice_10.jpg',
+      cols: 5,
+      rows: 2,
+      anchor: [230, 370],
+      height: 245,
+      frames: [
+        { index: 0, flipX: true, dur: 0.68 },
+        { index: 1, flipX: true, dur: 0.72 },
+        { index: 2, flipX: true, dur: 0.66 },
+        { index: 5, flipX: true, dur: 0.64 },
+        { index: 7, flipX: true, dur: 0.66 },
+        { index: 9, dur: 0.7 },
+      ],
+      pokeFrame: { index: 9 },
+    },
+    anim: { pivot: [230, 370], rot: [0.009, 4.1, 0.3], group: 'apprentice' },
   });
+  p.hot('apprentice', rect(120, 120, 220, 255));
 
   // ---------------------------------------------------------------- foreground
   p.layer('fore', { rho: 1.38 });
@@ -374,4 +376,10 @@ function arc3(x: number, y: number, r: number, i: number): Pt[] {
   });
 }
 
-export const copan: SceneDef = { id: ID, hole: HOLE, draw };
+export const copan: SceneDef = {
+  id: ID,
+  hole: HOLE,
+  draw,
+  paper: '#ebe7d4',
+  atmos: { haze: '#cde0d2', light: [-0.48, -0.88], grade: { tint: '#79a882', amount: 0.07, sat: 0.9 } },
+};

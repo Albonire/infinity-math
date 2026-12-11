@@ -13,7 +13,7 @@
   --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82 0.34' numOctaves='3' seed='3'/%3E%3CfeColorMatrix values='0 0 0 0 0.44 0 0 0 0 0.34 0 0 0 0 0.22 0 0 0 0.19 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
   --scribble: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='12' viewBox='0 0 240 12'%3E%3Cpath d='M3 7 C 40 3, 70 10, 110 6 S 190 3, 236 7' fill='none' stroke='%23b83b24' stroke-width='3.2' stroke-linecap='round' opacity='0.85'/%3E%3Cpath d='M12 9 C 60 6, 120 11, 228 5' fill='none' stroke='%23d4892a' stroke-width='1.5' stroke-linecap='round' opacity='0.55'/%3E%3C/svg%3E");
   --hand: 'Patrick Hand', 'Comic Sans MS', system-ui, sans-serif;
-  --title: 'Caveat', 'Patrick Hand', cursive;
+  --title: 'Shantell Sans', 'Patrick Hand', system-ui, sans-serif;
 }
 
 * {
@@ -95,10 +95,11 @@ body,
 
 .lettered .glyph {
   display: inline-block;
+  font-style: normal;
   transform: translateY(var(--dy)) rotate(var(--rot)) scale(var(--sc));
   transform-origin: 50% 80%;
-  animation: write-in 700ms cubic-bezier(0.22, 0.8, 0.3, 1) both;
-  animation-delay: calc(var(--i) * 42ms + 60ms);
+  animation: write-in 620ms cubic-bezier(0.22, 0.8, 0.3, 1) both;
+  animation-delay: calc(var(--i) * 34ms + 50ms);
 }
 
 @keyframes write-in {
@@ -144,9 +145,11 @@ body,
 .brand h1 {
   margin: 0;
   font-family: var(--title);
+  font-style: normal;
   font-weight: 700;
-  font-size: clamp(18px, 1.7vw, 22px);
-  line-height: 1;
+  font-size: clamp(17px, 1.55vw, 21px);
+  letter-spacing: -0.015em;
+  line-height: 1.05;
   color: var(--ink);
 }
 
@@ -210,18 +213,23 @@ body,
 .dock-row {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 3px 6px 3px 4px;
-  border-radius: 999px;
-  background: rgba(250, 245, 232, 0.72);
-  box-shadow: 0 1px 0 rgba(52, 41, 64, 0.1), 0 4px 14px rgba(24, 22, 44, 0.08);
+  gap: 8px;
+  padding: 5px 8px 5px 6px;
+  border-radius: 11px 8px 10px 9px / 8px 11px 9px 10px;
+  background-color: rgba(251, 246, 234, 0.88);
+  background-image: var(--grain);
+  background-size: 180px 180px;
+  border: 1.5px solid rgba(52, 41, 64, 0.28);
+  box-shadow: 2px 3px 0 rgba(52, 41, 64, 0.13), 0 8px 22px rgba(20, 26, 56, 0.12);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
-  transition: background-color 900ms ease, box-shadow 900ms ease;
+  transition: background-color 900ms ease, border-color 900ms ease, box-shadow 900ms ease;
 }
 
 .quiet .dock-row {
-  background: rgba(250, 245, 232, 0);
+  background-color: rgba(251, 246, 234, 0);
+  background-image: none;
+  border-color: transparent;
   box-shadow: none;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
@@ -243,32 +251,36 @@ button:focus-visible {
 .tag {
   display: flex;
   align-items: baseline;
-  gap: 8px;
-  padding: 3px 10px;
-  border-radius: 999px;
+  gap: 9px;
+  padding: 4px 11px;
+  border-radius: 8px 6px 7px 6px / 6px 8px 6px 7px;
   text-align: left;
   min-width: 0;
   text-shadow:
     0 0 3px rgba(250, 245, 232, 0.95),
     0 0 9px rgba(250, 245, 232, 0.85);
+  transition: background-color 180ms ease;
 }
 
 .tag:hover {
-  background: rgba(255, 252, 243, 0.7);
+  background: rgba(184, 59, 36, 0.08);
 }
 
 .tag .when {
-  font-size: 13px;
-  letter-spacing: 0.02em;
+  font-family: var(--hand);
+  font-size: 13.5px;
+  letter-spacing: 0.025em;
   color: var(--accent);
   white-space: nowrap;
 }
 
 .tag .title {
   font-family: var(--title);
+  font-style: normal;
   font-weight: 700;
-  font-size: clamp(17px, 1.6vw, 20px);
-  line-height: 1.05;
+  font-size: clamp(15px, 1.38vw, 18px);
+  letter-spacing: -0.015em;
+  line-height: 1.15;
   color: var(--ink);
   white-space: nowrap;
   overflow: hidden;
@@ -276,31 +288,41 @@ button:focus-visible {
 }
 
 .tag .more {
-  font-size: 13px;
+  font-family: var(--title);
+  font-style: normal;
+  font-weight: 600;
+  font-size: 12px;
+  letter-spacing: 0.01em;
   color: var(--accent);
-  text-decoration: underline;
-  text-decoration-thickness: 1.5px;
-  text-underline-offset: 3px;
+  padding: 1px 0;
+  border-bottom: 1.5px solid rgba(184, 59, 36, 0.55);
   white-space: nowrap;
 }
 
 .controls {
   display: flex;
-  gap: 2px;
+  align-items: center;
+  gap: 3px;
+  padding-left: 6px;
+  border-left: 1.5px dashed rgba(52, 41, 64, 0.22);
 }
 
 .controls button {
   min-width: 34px;
-  min-height: 34px;
+  min-height: 32px;
   padding: 2px 9px;
-  border-radius: 999px;
-  font-size: 15px;
+  border-radius: 7px 5px 6px 5px / 5px 7px 5px 6px;
+  font-family: var(--title);
+  font-style: normal;
+  font-weight: 600;
+  font-size: 13px;
   line-height: 1;
   color: var(--ink);
+  transition: background-color 160ms ease, transform 120ms ease;
 }
 
 .controls button:hover {
-  background: rgba(52, 41, 64, 0.08);
+  background: rgba(52, 41, 64, 0.09);
 }
 
 .controls button:active {
@@ -367,81 +389,103 @@ button:focus-visible {
 /* the story is read on a whole, opaque sheet of warm paper */
 .story {
   position: relative;
-  width: min(540px, 100%);
+  width: min(550px, 100%);
   max-height: calc(100% - 32px);
   overflow: auto;
-  padding: 22px 26px 20px;
+  padding: 28px 30px 24px;
   font-size: 18px;
-  line-height: 1.5;
+  line-height: 1.55;
   color: var(--ink);
   background-color: #fbf6ea;
   background-image: var(--grain);
   background-size: 180px 180px;
-  border: 1.5px solid rgba(52, 41, 64, 0.35);
+  border: 1.5px solid rgba(52, 41, 64, 0.42);
   border-radius: 14px 10px 13px 9px / 10px 13px 9px 14px;
-  box-shadow: 3px 5px 0 rgba(58, 44, 76, 0.14), 0 20px 40px rgba(20, 26, 56, 0.24);
-  animation: sheet-in 460ms cubic-bezier(0.2, 0.8, 0.25, 1) both;
+  box-shadow:
+    inset 0 0 0 5px #fbf6ea,
+    inset 0 0 0 6px rgba(52, 41, 64, 0.14),
+    4px 6px 0 rgba(58, 44, 76, 0.16),
+    0 24px 48px rgba(20, 26, 56, 0.28);
+  animation: sheet-in 420ms cubic-bezier(0.2, 0.8, 0.25, 1) both;
 }
 
 @keyframes sheet-in {
   from {
     opacity: 0;
-    transform: translateY(14px) rotate(-1deg);
+    transform: translateY(14px) scale(0.985);
   }
   to {
     opacity: 1;
-    transform: rotate(-0.25deg);
+    transform: none;
   }
 }
 
 .story .when {
-  margin: 0;
-  font-size: 15px;
-  letter-spacing: 0.03em;
+  margin: 0 0 4px;
+  font-family: var(--title);
+  font-style: normal;
+  font-weight: 600;
+  font-size: 12.5px;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--accent);
 }
 
 .story h2 {
-  margin: 2px 0 12px;
+  margin: 0 0 14px;
   padding-bottom: 14px;
-  background: var(--scribble) no-repeat left bottom / min(240px, 70%) 12px;
+  background: var(--scribble) no-repeat left bottom / min(240px, 72%) 12px;
   font-family: var(--title);
+  font-style: normal;
   font-weight: 700;
-  font-size: 34px;
-  line-height: 1.05;
+  font-size: clamp(24px, 2.5vw, 30px);
+  letter-spacing: -0.02em;
+  line-height: 1.15;
   color: var(--ink);
 }
 
 .story p {
-  margin: 0 0 12px;
+  margin: 0 0 13px;
 }
 
 .story .people {
-  padding-top: 10px;
-  border-top: 2px dashed rgba(58, 44, 76, 0.22);
+  padding-top: 12px;
+  border-top: 1.5px dashed rgba(58, 44, 76, 0.24);
   font-size: 16.5px;
   color: var(--ink-soft);
 }
 
 .story .people strong {
+  font-family: var(--title);
+  font-style: normal;
+  font-weight: 600;
+  font-size: 14.5px;
   color: var(--ink);
 }
 
 .story .close {
-  margin-top: 6px;
-  padding: 6px 20px;
+  margin-top: 8px;
+  padding: 7px 22px;
   background: var(--paper);
   border: 1.5px solid var(--line);
-  border-radius: 12px 7px 11px 8px / 8px 11px 7px 12px;
-  font-size: 16px;
+  border-radius: 9px 6px 8px 6px / 6px 8px 6px 9px;
+  box-shadow: 2px 2px 0 rgba(52, 41, 64, 0.16);
+  font-family: var(--title);
+  font-style: normal;
+  font-weight: 600;
+  font-size: 14.5px;
   color: var(--ink);
+  transition: background-color 160ms ease, color 160ms ease, transform 120ms ease;
 }
 
 .story .close:hover {
   background: var(--accent);
   border-color: #8f2a20;
   color: #fffdf7;
+}
+
+.story .close:active {
+  transform: translateY(1px);
 }
 
 @media (max-width: 560px) {

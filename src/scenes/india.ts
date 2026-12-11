@@ -287,28 +287,31 @@ function draw(p: Painter): void {
   const rug: Pt[] = [[-470, 430], [-230, 425], [-210, 505], [-500, 510]];
   p.fill(rug, C.vermilion, { w: 8, p: 1 });
   p.outline(rug, { w: 2, p: 0.8 });
-  person(p, {
-    x: -370,
-    y: 510,
-    h: 440,
-    pose: 'sit',
-    seat: 440,
-    facing: 1,
-    skin: C.skin3,
-    outfit: 'wrap',
-    color: C.saffron,
-    trim: C.vermilion,
-    hair: 'bun',
-    hairColor: C.charcoal,
-    beard: 'full',
-    beardColor: C.charcoal,
-    necklace: C.marigold,
-    hands: { l: [-280, 350], r: [-240, 310] },
-    arm: { layer: 'brahmagupta-arm', rot: [0.05, 1.9, 0] },
-    seed: 'brahmagupta',
+  p.glaze(ellipse(-375, 492, 110, 20, 22), C.cocoa, 0.22);
+  p.layer('brahmagupta', {
+    rho: 1.2,
+    sprite: {
+      src: '/assets/sprites/india_brahmagupta_10.jpg',
+      cols: 5,
+      rows: 2,
+      anchor: [-375, 495],
+      height: 335,
+      frames: [
+        { index: 0, dur: 0.6 },
+        { index: 1, dur: 0.68 },
+        { index: 2, dur: 0.72 },
+        { index: 3, dur: 0.82 },
+        { index: 4, dur: 0.64 },
+        { index: 5, dur: 0.6 },
+        { index: 7, dur: 0.62 },
+        { index: 8, dur: 0.68 },
+        { index: 9, dur: 0.6 },
+      ],
+      pokeFrame: { index: 3 },
+    },
+    anim: { pivot: [-375, 495], rot: [0.008, 4.7, 0.2], group: 'brahmagupta' },
   });
-  p.layer('brahmagupta-arm');
-  p.wax([[-240, 310], [-210, 270]], C.bark, { w: 5, p: 1, hand: 0 });
+  p.hot('brahmagupta', rect(-510, 150, 275, 355));
   p.layer('near');
   // student with a palm-leaf manuscript: debts and fortunes
   person(p, {
@@ -367,4 +370,10 @@ function draw(p: Painter): void {
   tally(p, 330, 60, 24, { ink: 'dark' });
 }
 
-export const india: SceneDef = { id: ID, hole: DOORWAY, draw };
+export const india: SceneDef = {
+  id: ID,
+  hole: DOORWAY,
+  draw,
+  paper: '#f4e4c4',
+  atmos: { haze: '#ebdcb8', light: [-0.65, -0.76], grade: { tint: '#d6974c', amount: 0.07, sat: 0.9 } },
+};

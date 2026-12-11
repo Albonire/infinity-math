@@ -4,7 +4,7 @@ import { Painter } from '../engine/painter';
 import { TAU, rng } from '../engine/rng';
 import { curtain, floor, rug, table } from '../kit/build';
 import { sky } from '../kit/nature';
-import { cat, person } from '../kit/people';
+import { cat } from '../kit/people';
 import { candle, candleHalo, gear } from '../kit/props';
 import { motes } from '../kit/life';
 import { SceneDef, portalOf } from './types';
@@ -262,34 +262,36 @@ function draw(p: Painter): void {
   candleHalo(p, -120, 290, 70);
   p.layer('near', { rho: 1.2 });
   table(p, -280, 500, 440, 200, C.cocoa);
-  const notes: Pt[] = [[-440, 285], [-230, 275], [-220, 320], [-435, 330]];
+  const notes: Pt[] = [[-410, 285], [-200, 275], [-190, 320], [-405, 330]];
   p.fill(notes, C.ivory, { w: 5, p: 1, passes: 1 });
   p.outline(notes, { ink: 'sepia', w: 1.6, p: 0.8 });
-  p.text('Nota G:  B₇ = −1/30', -335, 302, { size: 24, ink: 'sepia', rot: -0.04 });
+  p.text('Nota G:  B₇ = −1/30', -305, 302, { size: 24, ink: 'sepia', rot: -0.04 });
   for (let i = 0; i < 5; i++) card(p, -150 + i * 18, 280 - i * 6, 120, -0.05, `desk${i}`);
   p.layer('candle', { rho: 1.2 });
   candle(p, -120, 290, 70, { halo: false });
   p.layer('near');
-  person(p, {
-    x: -420,
-    y: 500,
-    h: 450,
-    pose: 'sit',
-    seat: 370,
-    facing: 1,
-    skin: C.skin1,
-    outfit: 'dress',
-    color: C.lapis,
-    trim: C.ivory,
-    hair: 'bun',
-    hairColor: C.cocoa,
-    necklace: C.ivory,
-    hands: { l: [-320, 300], r: [-270, 280] },
-    arm: { layer: 'ada-arm', rot: [0.05, 2, 0] },
-    seed: 'ada',
+  p.glaze(ellipse(-478, 496, 94, 16, 20), C.indigo, 0.2);
+  p.layer('ada', {
+    rho: 1.2,
+    sprite: {
+      src: '/assets/sprites/lovelace_ada_10.jpg',
+      cols: 5,
+      rows: 2,
+      anchor: [-478, 498],
+      height: 375,
+      frames: [
+        { index: 1, dur: 0.72 },
+        { index: 3, dur: 0.68 },
+        { index: 4, dur: 0.74 },
+        { index: 6, dur: 0.66 },
+        { index: 8, dur: 0.64 },
+        { index: 9, dur: 0.62 },
+      ],
+      pokeFrame: { index: 1 },
+    },
+    anim: { pivot: [-478, 498], rot: [0.008, 4.9, 0.25], group: 'ada' },
   });
-  p.layer('ada-arm');
-  p.wax([[-270, 280], [-240, 230]], C.ivory, { w: 4, p: 1, hand: 0 });
+  p.hot('ada', rect(-600, 115, 250, 390));
   p.layer('near');
   // the crank
   p.wax([[P.x + 160, 200], [P.x + 260, 200]], C.slate, { w: 14, p: 1 });
@@ -297,22 +299,31 @@ function draw(p: Painter): void {
   p.wax([[P.x + 260, 200], [P.x + 260, 140]], C.slate, { w: 12, p: 1, hand: 0 });
   p.spot(P.x + 260, 140, 12, C.charcoal);
   p.layer('near');
-  person(p, {
-    x: 520,
-    y: 500,
-    h: 460,
-    facing: -1,
-    skin: C.skin1,
-    outfit: 'suit',
-    color: C.charcoal,
-    second: C.charcoal,
-    trim: C.red,
-    hair: 'short',
-    hairColor: C.ash,
-    hands: { l: [P.x + 290, 180], r: [560, 330] },
-    arm: { layer: 'babbage-arm', rot: [0.08, 5.2, 0] },
-    seed: 'babbage',
+  p.glaze(ellipse(520, 498, 86, 15, 22), C.indigo, 0.16);
+  p.glaze(ellipse(520, 496, 56, 9, 18), C.umber, 0.18);
+  p.layer('babbage', {
+    rho: 1.2,
+    sprite: {
+      src: '/assets/sprites/lovelace_babbage_10.jpg',
+      cols: 5,
+      rows: 2,
+      anchor: [520, 502],
+      height: 465,
+      frames: [
+        { index: 3, dur: 0.74 },
+        { index: 4, dur: 0.66 },
+        { index: 5, dur: 0.72 },
+        { index: 6, dur: 0.76 },
+        { index: 7, dur: 0.74 },
+        { index: 8, dur: 0.64 },
+        { index: 9, dur: 0.62 },
+      ],
+      pokeFrame: { index: 6 },
+    },
+    anim: { pivot: [520, 502], rot: [0.008, 5.0, 0.3], group: 'babbage' },
   });
+  p.hot('babbage', rect(395, 30, 250, 475));
+  p.layer('near');
   p.layer('cat', { rho: 1.2, anim: { pivot: [120, 540], rot: [0.03, 3, 0.5] } });
   cat(p, 120, 550, 80, C.ivory, -1);
 
@@ -332,4 +343,10 @@ function draw(p: Painter): void {
   tally(p, -300, 120, 22, { ink: C.cream });
 }
 
-export const lovelace: SceneDef = { id: ID, hole: GEAR, draw };
+export const lovelace: SceneDef = {
+  id: ID,
+  hole: GEAR,
+  draw,
+  paper: '#e8dcc4',
+  atmos: { haze: '#c9c6be', light: [0.45, -0.89], grade: { tint: '#b89464', amount: 0.1, sat: 0.84 } },
+};

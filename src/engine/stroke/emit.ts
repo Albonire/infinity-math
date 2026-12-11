@@ -14,6 +14,7 @@ import { Atmos, INK, Ink, atmosFor, gradeRgb, hexToRgb, shade } from '../palette
 import { Rng, TAU, clamp, rng } from '../rng';
 import type { Anim, Box, Hot, LayerOpts, LayerSpec, Painter, PenOpts, Stop, WaxOpts } from '../painter';
 import { LINE_SCALE, SWEEP, inkOf, offsetLine, wobblePath } from '../painter';
+import { spriteRoughBox } from '../../render/sprite';
 import { LayerMesh, MeshBuilder, Style, TOOL } from './mesh';
 import glyphData from './glyphs.json';
 
@@ -100,13 +101,13 @@ export class StrokePainter implements Painter {
     return this.cur.spec.anim;
   }
 
-  /** Every layer with marks, in compositing order, with its triangles. */
+  /** Every layer with marks or a sprite sheet, in compositing order, with its triangles. */
   finish(): StrokeOut {
-    const ls = [...this.layersMap.values()].filter((l) => l.marks > 0).sort((a, b) => a.order - b.order);
+    const ls = [...this.layersMap.values()].filter((l) => l.marks > 0 || !!l.spec.sprite).sort((a, b) => a.order - b.order);
     return {
       layers: ls.map((l) => {
         const mesh = l.mesh.finish(l.marks, SWEEP);
-        l.spec.box = mesh.box;
+        l.spec.box = mesh.box ?? (l.spec.sprite ? spriteRoughBox(l.spec.sprite) : null);
         l.spec.count = l.marks;
         return { spec: l.spec, mesh };
       }),
@@ -127,10 +128,11 @@ export class StrokePainter implements Painter {
         enter: o.enter ?? null,
         anim: o.anim ?? null,
         hold: !!o.hold,
-        box: null,
+        sprite: o.sprite ?? null,
+        box: o.sprite ? spriteRoughBox(o.sprite) : null,
         count: 0,
       };
-      st = { spec, mesh: new MeshBuilder(), marks: 0, order: Infinity };
+      st = { spec, mesh: new MeshBuilder(), marks: 0, order: o.sprite ? this.marked++ : Infinity };
       this.layersMap.set(name, st);
     }
     this.cur = st;

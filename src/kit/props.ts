@@ -9,7 +9,7 @@ import { groundShadow } from './build';
 export function scroll(p: Painter, x: number, y: number, w: number, h: number, o: { color?: string; lines?: string[]; ink?: string; size?: number; rot?: number } = {}): void {
   const color = o.color ?? C.cream;
   const sheet = rotate(rect(x - w / 2, y - h / 2, w, h), x, y, o.rot ?? 0);
-  p.fill(sheet, color, { w: 6, p: 1, angle: 5 });
+  p.fill(sheet, color, { w: 6, p: 1, angle: 5, lit: 0.38 });
   p.outline(sheet, { ink: 'sepia', w: 1.8, p: 0.8 });
   for (const s of [-1, 1]) {
     const [cx, cy] = rotate([[x + (s * w) / 2, y]], x, y, o.rot ?? 0)[0];
@@ -40,7 +40,7 @@ export function scroll(p: Painter, x: number, y: number, w: number, h: number, o
 /** Clay tablet with rows of cuneiform wedges. */
 export function clayTablet(p: Painter, x: number, y: number, w: number, h: number, rot = 0, color: string = C.clay): Pt[] {
   const sh = rotate(smooth(rect(x - w / 2, y - h / 2, w, h), true, 2), x, y, rot);
-  p.fill(sh, color, { w: 6, p: 1, angle: 20 });
+  p.fill(sh, color, { w: 6, p: 1, angle: 20, lit: 0.5 });
   p.fill(rotate(smooth(rect(x - w / 2 + w * 0.5, y - h / 2, w * 0.5, h), true, 2), x, y, rot), shade(color, -0.12), { w: 5, p: 0.6, passes: 1, under: 0 });
   p.outline(sh, { ink: 'sepia', w: 1.8, p: 0.85 });
   const R = rng('cuneiform', x, y);
@@ -67,7 +67,7 @@ function wedge(p: Painter, x: number, y: number, s: number, rot: number): void {
  */
 export function ybc7289(p: Painter, x: number, y: number, r: number): Pt[] {
   const disc = circle(x, y, r, 48);
-  p.fill(disc, C.sand, { w: Math.max(5, r * 0.08), p: 1, angle: 30 });
+  p.fill(disc, C.sand, { w: Math.max(5, r * 0.08), p: 1, angle: 30, lit: 0.5 });
   p.fill(circle(x + r * 0.25, y + r * 0.25, r * 0.75, 40), C.clay, { w: Math.max(4, r * 0.06), p: 0.55, passes: 1, under: 0 });
   const s = r * 0.62;
   const sq = rotate(rect(x - s, y - s, 2 * s, 2 * s), x, y, 0.05);
@@ -111,7 +111,7 @@ export function book(p: Painter, x: number, y: number, w: number, h: number, o: 
       true,
       1
     );
-    p.fill(pg, pageC, { w: 5, p: 1, passes: 1, angle: 0 });
+    p.fill(pg, pageC, { w: 5, p: 1, passes: 1, angle: 0, lit: 0.34 });
     // the page curves down into the gutter: a shadow along the spine
     p.clip(pg, () => p.glaze(rect(s < 0 ? x - w * 0.09 : x, y - h / 2, w * 0.09, h + 8), C.umber, 0.2));
     p.outline(pg, { w: 1.6, p: 0.75 });
@@ -154,7 +154,7 @@ export function compass(p: Painter, x: number, y: number, len: number, spread = 
 export function astrolabe(p: Painter, x: number, y: number, r: number, o: { hollow?: boolean } = {}): Pt[] {
   const rim = circle(x, y, r * 1.12, 64);
   const inner = circle(x, y, r, 64);
-  p.fill(rim, C.brass, { w: Math.max(6, r * 0.06), p: 1, angle: 40 });
+  p.fill(rim, C.brass, { w: Math.max(6, r * 0.06), p: 1, angle: 40, lit: 0.5 });
   // the throne (kursi) with its ring
   const throne = smooth([[x - r * 0.25, y - r * 1.08], [x - r * 0.18, y - r * 1.32], [x, y - r * 1.4], [x + r * 0.18, y - r * 1.32], [x + r * 0.25, y - r * 1.08]], false, 2);
   p.fill(throne.concat([[x, y - r]]), C.brass, { w: 5, p: 1, passes: 1 });
@@ -222,7 +222,7 @@ export function gear(p: Painter, x: number, y: number, r: number, teeth: number,
     const rr = k === 1 || k === 2 ? r : r * 0.86;
     pts.push([x + Math.cos(a) * rr, y + Math.sin(a) * rr]);
   }
-  p.fill(pts, color, { w: Math.max(4, r * 0.08), p: 1, angle: 30 });
+  p.fill(pts, color, { w: Math.max(4, r * 0.08), p: 1, angle: 30, lit: 0.45 });
   p.fill(circle(x + r * 0.2, y + r * 0.2, r * 0.7, 30), shade(color, -0.15), { w: 4, p: 0.5, passes: 1, under: 0 });
   p.outline(pts, { w: Math.max(1.5, r * 0.025), p: 0.85 });
   if (o.spokes) {
@@ -411,9 +411,9 @@ export function potPlant(p: Painter, x: number, y: number, s: number, leaf: stri
     p.pen(smooth([[sx, sy], mid, tip], false, 2), { ink: shade(col, -0.26), w: 1.2, p: 0.58, dots: false });
     p.outline(leafShape, { ink: leafInk, w: 1.35, p: 0.68 });
   }
-  p.glaze(ellipse(x, y + 4, s * 0.44, s * 0.095, 18), C.indigo, 0.2);
+  groundShadow(p, x, y + 4, s * 0.48, s * 0.1);
   const pot: Pt[] = [[x - s * 0.4, rimY], [x + s * 0.4, rimY], [x + s * 0.3, y], [x - s * 0.3, y]];
-  p.fill(pot, C.terracotta, { w: 5, p: 1, passes: 1, angle: 80 });
+  p.fill(pot, C.terracotta, { w: 5, p: 1, passes: 1, angle: 80, lit: 0.48 });
   p.clip(pot, () => {
     p.glaze(rect(x + s * 0.08, rimY, s * 0.35, s * 0.62), shade(C.terracotta, -0.24), 0.34);
     p.glaze(rect(x - s * 0.36, rimY, s * 0.2, s * 0.62), shade(C.terracotta, 0.18), 0.26);
@@ -469,10 +469,10 @@ export function ship(p: Painter, x: number, y: number, s: number, o: { sail?: st
       }
       p.wax([[mx - hw - s * 0.05, top], [mx + hw + s * 0.05, top]], C.bark, { w: Math.max(2.5, s * 0.03), p: 1, hand: 0.3 });
     }
-    p.fill(sail, o.sail ?? C.ivory, { w: 6, p: 1, angle: 80 });
+    p.fill(sail, o.sail ?? C.ivory, { w: 6, p: 1, angle: 80, lit: 0.5 });
     p.outline(sail, { w: 1.8, p: 0.85 });
   }
-  p.fill(hullShape, o.hull ?? C.umber, { w: 6, p: 1, angle: 5 });
+  p.fill(hullShape, o.hull ?? C.umber, { w: 6, p: 1, angle: 5, lit: 0.42 });
   p.outline(hullShape, { w: 2, p: 0.85 });
   p.pen([[x - s * 0.65, y + 4], [x + s * 0.7, y + 4]], { ink: 'light', w: 1.6, p: 0.6, dots: false });
 }

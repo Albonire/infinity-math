@@ -13,6 +13,7 @@
 import { Pt, bbox, resample, smooth } from './geom';
 import { INK, Ink, hexToRgb, shade } from './palette';
 import { Rng, TAU, clamp, hashKeys, rng, seeded } from './rng';
+import { SpriteSpec, spriteRoughBox } from '../render/sprite';
 
 export type Ctx2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 export type AnyCanvas = HTMLCanvasElement | OffscreenCanvas;
@@ -138,6 +139,8 @@ export interface LayerOpts {
   anim?: Anim;
   /** A near layer that stays to the end of the step instead of fading. */
   hold?: boolean;
+  /** An animated character sprite sheet drawn directly by the compositor. */
+  sprite?: SpriteSpec;
 }
 
 export interface Box {
@@ -158,6 +161,8 @@ export interface LayerSpec {
   enter: [number, number] | null;
   anim: Anim | null;
   hold: boolean;
+  /** Optional sprite sheet drawn directly by the compositor instead of vector marks. */
+  sprite: SpriteSpec | null;
   /** Bounds of everything drawn in the layer, or null if it is empty. */
   box: Box | null;
   /** Number of marks, for the drawing-in order. */
@@ -305,10 +310,11 @@ export class RasterPainter implements Painter {
         enter: o.enter ?? null,
         anim: o.anim ?? null,
         hold: !!o.hold,
-        box: null,
+        sprite: o.sprite ?? null,
+        box: o.sprite ? spriteRoughBox(o.sprite) : null,
         count: 0,
       };
-      st = { spec, target: null, idx: 0, order: Infinity };
+      st = { spec, target: null, idx: 0, order: o.sprite ? this.marked++ : Infinity };
       if (!this.dry && this.targetOf) st.target = this.targetOf(spec);
       this.states.set(name, st);
     }

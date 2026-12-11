@@ -4,8 +4,7 @@ import { Painter } from '../engine/painter';
 import { rng } from '../engine/rng';
 import { birds, cloud, sky, water } from '../kit/nature';
 import { column, floor, shelf } from '../kit/build';
-import { person } from '../kit/people';
-import { compass, potPlant, scroll, ship } from '../kit/props';
+import { potPlant, ship } from '../kit/props';
 import { SceneDef, portalOf } from './types';
 import { offset } from './shapes';
 import { snail, tally } from '../kit/motif';
@@ -232,59 +231,87 @@ function draw(p: Painter): void {
 
   // ---------------------------------------------------------------- students and Euclid
   p.layer('near', { rho: 1.2 });
-  person(p, {
-    x: -520,
-    y: 470,
-    h: 420,
-    facing: 1,
-    skin: C.skin2,
-    outfit: 'toga',
-    color: C.ivory,
-    trim: C.cerulean,
-    hair: 'curly',
-    hairColor: C.cocoa,
-    hands: { l: [-570, 330], r: [-400, 280] },
-    seed: 'st1',
+  // Ground shadows beneath students and Euclid
+  p.glaze(ellipse(-515, 456, 86, 15, 22), C.indigo, 0.15);
+  p.glaze(ellipse(-515, 454, 56, 9, 18), C.umber, 0.17);
+  p.glaze(ellipse(-295, 476, 68, 13, 20), C.indigo, 0.15);
+  p.glaze(ellipse(-295, 474, 44, 8, 16), C.umber, 0.17);
+  p.glaze(ellipse(465, 456, 92, 16, 22), C.indigo, 0.16);
+  p.glaze(ellipse(465, 454, 62, 10, 18), C.umber, 0.18);
+
+  // Older student holding scroll IX.20 — 10-frame folk-art wax-crayon sprite sheet
+  p.layer('st1', {
+    rho: 1.2,
+    sprite: {
+      src: '/assets/sprites/alex_student_older_10.jpg',
+      cols: 5,
+      rows: 2,
+      anchor: [-515, 458],
+      height: 432,
+      frames: [
+        { index: 0, dur: 0.66 },
+        { index: 1, dur: 0.6 },
+        { index: 3, dur: 0.72 },
+        { index: 5, dur: 0.64 },
+        { index: 7, dur: 0.68 },
+        { index: 9, dur: 0.58 },
+      ],
+      pokeFrame: { index: 3 },
+    },
+    anim: { pivot: [-515, 458], rot: [0.008, 5.2, 0.3], group: 'st1' },
   });
-  scroll(p, -420, 270, 140, 70, { lines: ['IX.20'], ink: 'sepia', size: 26, rot: -0.1 });
-  person(p, {
-    x: -300,
-    y: 500,
-    h: 330,
-    child: true,
-    facing: 1,
-    skin: C.skin3,
-    outfit: 'tunic',
-    color: C.coral,
-    belt: C.ochre,
-    hair: 'short',
-    hairColor: C.cocoa,
-    mouth: 'open',
-    hands: { l: [-340, 330], r: [-220, 250] },
-    arm: { layer: 'student-arm', rot: [0.1, 1.1, 0.5] },
-    seed: 'st2',
+  p.hot('st1', rect(-630, 10, 230, 455));
+
+  // Child student in coral tunic — 10-frame folk-art wax-crayon sprite sheet
+  p.layer('st2', {
+    rho: 1.2,
+    sprite: {
+      src: '/assets/sprites/alex_student_young_10.jpg',
+      cols: 5,
+      rows: 2,
+      anchor: [-295, 478],
+      height: 345,
+      frames: [
+        { index: 0, dur: 0.62 },
+        { index: 1, dur: 0.52 },
+        { index: 2, dur: 0.66 },
+        { index: 4, dur: 0.58 },
+        { index: 5, dur: 0.64 },
+        { index: 6, dur: 0.54 },
+        { index: 7, dur: 0.62 },
+        { index: 9, dur: 0.56 },
+      ],
+      pokeFrame: { index: 2 },
+    },
+    anim: { pivot: [-295, 478], rot: [0.011, 4.1, 0.7], group: 'st2' },
   });
-  person(p, {
-    x: 440,
-    y: 480,
-    h: 470,
-    facing: -1,
-    skin: C.skin2,
-    outfit: 'toga',
-    color: C.ivory,
-    trim: C.terracotta,
-    hair: 'bald',
-    hairColor: C.ash,
-    beard: 'full',
-    beardColor: C.ash,
-    hands: { l: [300, 120], r: [520, 260] },
-    arm: { layer: 'euclid-arm', rot: [0.05, 2.6, 0] },
-    seed: 'euclid',
+  p.hot('st2', rect(-390, 130, 195, 355));
+  // Hand-painted 10-frame thick wax-crayon & dry-brush Euclid sprite sheet
+  p.layer('euclid', {
+    rho: 1.2,
+    sprite: {
+      src: '/assets/sprites/euclid_pastel_10.jpg',
+      cols: 5,
+      rows: 2,
+      anchor: [465, 458],
+      height: 468,
+      frames: [
+        { index: 0, flipX: true, dur: 0.64 },
+        { index: 1, flipX: true, dur: 0.72 },
+        { index: 2, flipX: true, dur: 0.64 },
+        { index: 3, flipX: true, dur: 0.8 },
+        { index: 4, flipX: true, dur: 0.66 },
+        { index: 5, flipX: true, dur: 0.68 },
+        { index: 6, flipX: true, dur: 0.64 },
+        { index: 7, flipX: true, dur: 0.7 },
+        { index: 8, dur: 0.62 },
+        { index: 9, flipX: true, dur: 0.56 },
+      ],
+      pokeFrame: { index: 3, flipX: true },
+    },
+    anim: { pivot: [465, 458], rot: [0.009, 4.8, 0], group: 'euclid' },
   });
-  p.layer('euclid-arm');
-  compass(p, 284, 200, 120, 0.3, -0.25);
-  p.layer('near');
-  scroll(p, 560, 250, 120, 60, { lines: ['Στοιχεῖα'], ink: 'sepia', size: 22, rot: 0.15 });
+  p.hot('euclid', rect(330, -20, 260, 485));
 
   // ---------------------------------------------------------------- foreground
   p.layer('fore', { rho: 1.45 });
@@ -310,4 +337,10 @@ function draw(p: Painter): void {
   tally(p, -330, 150, 22, { ink: 'dark' });
 }
 
-export const alejandria: SceneDef = { id: ID, hole: TRI, draw };
+export const alejandria: SceneDef = {
+  id: ID,
+  hole: TRI,
+  draw,
+  paper: '#f4ebd6',
+  atmos: { haze: '#dce8ee', light: [-0.5, -0.86], grade: { tint: '#d4b47c', amount: 0.06, sat: 0.9 } },
+};
